@@ -18,6 +18,7 @@ import elements.BaseGuiElement;
 import elements.GuiSkinElement;
 import elements.GuiMarkupText;
 from overlays.ShipInfoBar import AutoCollectAction;
+from targeting.TowTarget import TowToAction;
 from gui import getGuiFocus, getRootGuiElement;
 from obj_selection import clearSelection;
 from overlays.ContextMenu import openContextMenu;
@@ -33,6 +34,23 @@ double tipAt = 0.0;
 Object@ defensePlanet;
 double defenseAt = 0.0;
 GuiSkinElement@ shownTip;
+
+Object@ towObj;
+double towAt = 0.0;
+
+// Finds a visible "Tow to..." button in the GUI tree
+IGuiElement@ findTowTo(IGuiElement@ elem) {
+	if(elem is null || !elem.visible)
+		return null;
+	if(cast<TowToAction>(elem) !is null)
+		return elem;
+	for(uint i = 0, cnt = elem.childCount; i < cnt; ++i) {
+		IGuiElement@ found = findTowTo(elem.getChild(i));
+		if(found !is null)
+			return found;
+	}
+	return null;
+}
 
 // Finds the visible Auto-collect button of the ship info bar in the GUI tree
 IGuiElement@ findAutoCollect(IGuiElement@ elem) {
@@ -110,6 +128,12 @@ void tick(double time) {
 		@defensePlanet = null;
 	}
 
+	// Selected artifact or asteroid (tests/tow_button.as): the info bar has "Tow to..."
+	if(towObj !is null && gameTime >= towAt) {
+		testCheck(findTowTo(getRootGuiElement()) !is null, "info bar of the selected " + towObj.name + " has the Tow to... button");
+		@towObj = null;
+	}
+
 	if(tipShip !is null && gameTime >= tipAt) {
 		showButtonTooltip();
 		@tipShip = null;
@@ -149,7 +173,12 @@ void tick(double time) {
 		return;
 	}
 
-	if(testFilter.findFirst("defense_menu") >= 0 && obj.isPlanet && obj.owner is playerEmpire) {
+	if(testFilter.findFirst("tow_button") >= 0 && (obj.isArtifact || obj.isAsteroid)) {
+		selectObject(obj);
+		@towObj = obj;
+		towAt = gameTime + 1.0;
+	}
+	else if(testFilter.findFirst("defense_menu") >= 0 && obj.isPlanet && obj.owner is playerEmpire) {
 		@defensePlanet = obj;
 		defenseAt = gameTime + 0.5;
 	}

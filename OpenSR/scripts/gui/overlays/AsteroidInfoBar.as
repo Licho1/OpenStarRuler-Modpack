@@ -1,4 +1,6 @@
 import overlays.InfoBar;
+import tractor_tow;
+from targeting.TowTarget import TowToAction;
 import elements.BaseGuiElement;
 import elements.GuiResources;
 import elements.Gui3DObject;
@@ -79,6 +81,8 @@ class AsteroidInfoBar : InfoBar {
 			actions.addBasic(obj);
 			actions.addEmpireAbilities(playerEmpire, obj);
 		}
+		if(isTowable(obj))
+			actions.add(TowToAction());
 
 		actions.init(obj);
 	}

@@ -3,7 +3,7 @@ Bugfixes, UI improvements and AI improvements for Star Ruler 2, built on top of 
 **Standalone:** Licho's Edition contains all fixes and improvements of the OpenSR Modpack (v1.2.0) and adds the changes below. You do not need the OpenSR Modpack. Do not enable both at the same time. In multiplayer, all players need the same version of Licho's Edition.
 
 # Tractor beam towing
-- **Tow to...** in the right-click menu of an asteroid or artifact: click where it should go, and the nearest free tractor ship brings it there.
+- **Tow to...** in the right-click menu of an asteroid or artifact, or as a button in its info panel when it is selected: click where it should go, and the nearest free tractor ship brings it there.
 - **Collect:** right-click an asteroid or artifact with a tractor ship. The ship brings it home. Asteroids go to your planet with the highest labor income, where you can build a mining base on them.
 - **Auto-collect:** a new button for tractor ships. The ship finds free asteroids and artifacts nearby, also in your own systems, and brings them home one by one.
 - Towed objects arrive exactly at the destination and stay there.

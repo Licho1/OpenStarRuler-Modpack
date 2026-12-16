@@ -3,6 +3,7 @@
 import targeting.PointTarget;
 import tractor_tow;
 import elements.GuiContextMenu;
+import overlays.InfoBar;
 from obj_selection import hoveredObject, selectedObject;
 
 //Find the own tractor ship that brings the cargo to the destination fastest.
@@ -137,3 +138,17 @@ bool openTowPointMenu(const vec3d& position) {
 	menu.updateAbsolutePosition();
 	return true;
 }
+
+//Info bar button "Tow to..." for a selected asteroid or artifact.
+class TowToAction : BarAction {
+	void init() override {
+		auto@ type = getAbilityType(TOW_ABILITY);
+		if(type !is null)
+			icon = type.icon;
+		tooltip = locale::TT_TOW_TO;
+	}
+
+	void call() override {
+		targetTow(obj);
+	}
+};

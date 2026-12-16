@@ -1,4 +1,6 @@
 import overlays.InfoBar;
+import tractor_tow;
+from targeting.TowTarget import TowToAction;
 import elements.BaseGuiElement;
 import elements.GuiResources;
 import elements.Gui3DObject;
@@ -54,6 +56,8 @@ class ArtifactInfoBar : InfoBar {
 		actions.clear();
 		if(obj.owner is playerEmpire || obj.owner is null || !obj.owner.valid)
 			actions.addAbilities(obj, expanded=true);
+		if(isTowable(obj))
+			actions.add(TowToAction());
 		actions.init(obj);
 	}
 
