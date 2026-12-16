@@ -10,6 +10,7 @@ import abilities;
 import util.icon_view;
 import systems;
 import constructions;
+import tractor_tow;
 
 import dialogs.MessageDialog;
 import dialogs.QuestionDialog;
@@ -768,6 +769,82 @@ class Chase : SelectionOption {
 	}
 }
 
+class TowHere : Option {
+	Object@ tower;
+	Object@ cargo;
+	vec3d dest;
+
+	TowHere(Object@ tower, Object@ cargo, const vec3d& dest) {
+		@this.tower = tower;
+		@this.cargo = cargo;
+		this.dest = dest;
+	}
+
+	void call() {
+		if(tower is null || cargo is null)
+			return;
+		tower.addTowOrder(cargo, dest, shiftKey);
+		playOptionSound(sound::order_move);
+	}
+};
+
+class NoTowShip : Option {
+	void call() {
+	}
+};
+
+class CollectCargo : SelectionOption {
+	void call(Object@ obj) {
+		if(obj is null || obj.owner !is playerEmpire || !hasTractorBeam(obj))
+			return;
+		obj.addCollectOrder(clicked, shiftKey);
+		playOptionSound(sound::order_move);
+	}
+};
+
+class AutoCollect : SelectionOption {
+	void call(Object@ obj) {
+		if(obj is null || obj.owner !is playerEmpire || !hasTractorBeam(obj))
+			return;
+		obj.addAutoCollectOrder(shiftKey);
+		playOptionSound(sound::order_move);
+	}
+};
+
+//Find the own tractor ship that brings the cargo to the destination fastest.
+//Only ships without orders that do not tow anything are used.
+Object@ findTowShip(Object@ cargo, const vec3d& dest) {
+	double cargoMass = getTowCargoMass(cargo);
+	double cargoDist = cargo.position.distanceTo(dest);
+	Object@ best;
+	double bestTime = INFINITY;
+
+	DataList@ objs = playerEmpire.getFlagships();
+	Object@ obj;
+	while(receive(objs, obj)) {
+		if(obj is null || !obj.valid || !obj.hasLeaderAI || !obj.hasMover)
+			continue;
+		if(obj.hasOrders)
+			continue;
+		int ablId = getTractorAbilityId(obj);
+		if(ablId == -1)
+			continue;
+		bool disabled = false;
+		if(getTractorHeld(obj, ablId, disabled) !is null || disabled)
+			continue;
+		double towAccel = getTowAccel(obj, cargoMass);
+		if(towAccel < TOW_MIN_ACCEL)
+			continue;
+		double time = getTowTravelTime(obj.position.distanceTo(cargo.position), obj.maxAcceleration)
+			+ getTowTravelTime(cargoDist, towAccel);
+		if(time < bestTime) {
+			bestTime = time;
+			@best = obj;
+		}
+	}
+	return best;
+}
+
 class ConstructionOption : Option {
 	const ConstructionType@ type;
 	Object@ from;
@@ -1165,6 +1242,7 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 		}
 
 		//Asteroid base construction
+
 		if(clicked !is null && constructObj !is null && constructObj.hasConstruction
 			&& constructObj.canBuildAsteroids && clicked.isAsteroid &&
 			cast<Asteroid>(clicked).canDevelop(playerEmpire)
@@ -1335,6 +1413,27 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 			addOption(menu, selected, clicked, locale::SCUTTLE, ScuttleOrbital());
 		else if(clicked.isShip && clicked.hasLeaderAI)
 			addOption(menu, selected, clicked, locale::SCUTTLE, ScuttleFlagship());
+	}
+
+	//Towing with tractor beams
+	if(selected !is null && clicked !is null && selected !is clicked && isTowCargo(selected)) {
+		//Selected object is the cargo: tow it to the clicked object with the best free tractor ship
+		Object@ nameObj = clickedRegion is null ? @clicked : @clickedRegion;
+		vec3d dest = getTowDropPoint(nameObj, selected.position);
+		Object@ tower = findTowShip(selected, dest);
+		if(tower !is null)
+			addOption(menu, selected, clicked, format(locale::TOW_HERE, formatObjectName(nameObj), tower.name),
+					TowHere(tower, selected, dest), Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
+		else
+			addOption(menu, selected, clicked, locale::TOW_HERE_NONE, NoTowShip());
+	}
+	if(selected !is null && selected.owner is playerEmpire && hasTractorBeam(selected)) {
+		if(isTowCargo(clicked))
+			addOption(menu, selected, clicked, format(locale::TOW_COLLECT, formatObjectName(clicked)), CollectCargo(),
+					Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
+		else if(clicked is selected)
+			addOption(menu, selected, clicked, locale::TOW_AUTO_COLLECT, AutoCollect(),
+					Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
 	}
 
 	//Abilities

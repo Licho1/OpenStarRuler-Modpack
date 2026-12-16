@@ -15,6 +15,7 @@ enum OrderType {
 	OT_Wait,
 	OT_Jumpdrive,
 	OT_Chase,
+	OT_Tow,
 	OT_INVALID
 };
 

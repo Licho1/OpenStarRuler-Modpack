@@ -1,0 +1,341 @@
+import orders.Order;
+import systems;
+import regions.regions;
+import tractor_tow;
+import saving;
+
+//Number of system jumps the tow order searches for cargo and for a destination.
+const uint TOW_SEARCH_JUMPS = 6;
+//Seconds between searches for new cargo in auto-collect mode.
+const double TOW_SEARCH_INTERVAL = 10.0;
+//Seconds to wait after a tractor beam activation before the order checks the beam again.
+//The activation is asynchronous; activating twice on the same object would release it.
+const double TOW_ACTIVATE_DELAY = 1.0;
+
+//IDs of objects that a tow order currently works on.
+//Auto-collect skips them, so two ships do not go for the same object.
+set_int towReserved;
+
+void reserveTow(Object@ obj) {
+	if(obj !is null)
+		towReserved.insert(obj.id);
+}
+
+void unreserveTow(Object@ obj) {
+	if(obj !is null)
+		towReserved.erase(obj.id);
+}
+
+bool isTowReserved(Object@ obj) {
+	return obj !is null && towReserved.contains(obj.id);
+}
+
+//Tows an object with the ship's tractor beam.
+// - Tow: cargo and destination are given.
+// - Collect: cargo is given, the destination is the nearest system with own planets.
+// - Auto-collect: the order finds cargo and destination itself, again and again.
+tidy class TowOrder : Order {
+	Object@ cargo;
+	vec3d dest;
+	bool hasDest = false;
+	bool autoMode = false;
+	int moveId = -1;
+	double nextActivate = 0;
+	double nextSearch = 0;
+
+	TowOrder(Object@ cargo, vec3d dest, bool hasDest, bool autoMode) {
+		@this.cargo = cargo;
+		this.dest = dest;
+		this.hasDest = hasDest;
+		this.autoMode = autoMode;
+		reserveTow(cargo);
+	}
+
+	TowOrder(SaveFile& msg) {
+		Order::load(msg);
+		msg >> cargo;
+		msg >> dest;
+		msg >> hasDest;
+		msg >> autoMode;
+		reserveTow(cargo);
+	}
+
+	void save(SaveFile& msg) {
+		Order::save(msg);
+		msg << cargo;
+		msg << dest;
+		msg << hasDest;
+		msg << autoMode;
+	}
+
+	void destroy() override {
+		unreserveTow(cargo);
+	}
+
+	OrderType get_type() {
+		return OT_Tow;
+	}
+
+	string get_name() {
+		if(autoMode)
+			return "Auto-collecting";
+		if(cargo !is null)
+			return "Towing " + cargo.name;
+		return "Towing";
+	}
+
+	bool get_hasMovement() {
+		return cargo !is null;
+	}
+
+	vec3d getMoveDestination(const Object& obj) {
+		if(cargo is null)
+			return obj.position;
+		if(hasDest)
+			return dest;
+		return cargo.position;
+	}
+
+	void setCargo(Object@ obj) {
+		if(obj is cargo)
+			return;
+		unreserveTow(cargo);
+		@cargo = obj;
+		reserveTow(cargo);
+	}
+
+	void stopMove(Object& obj) {
+		if(moveId != -1) {
+			moveId = -1;
+			obj.stopMoving(false, false);
+		}
+	}
+
+	//Drop the cargo if the beam holds it, and forget it.
+	void release(Object& obj, int ablId, Object@ held) {
+		if(cargo !is null && cargo.valid && held is cargo && ablId != -1)
+			obj.activateAbilityFor(obj.owner, ablId, cargo);
+		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
+		setCargo(null);
+		if(autoMode)
+			hasDest = false;
+		stopMove(obj);
+	}
+
+	bool cargoStillValid(Object& obj) {
+		if(cargo is null || !cargo.valid)
+			return false;
+		if(autoMode)
+			return isTowCargo(cargo);
+		return true;
+	}
+
+	OrderStatus tick(Object& obj, double time) {
+		if(!obj.hasMover || !obj.hasAbilities || obj.owner is null || !obj.owner.valid)
+			return OS_COMPLETED;
+
+		int ablId = getTractorAbilityId(obj);
+		if(ablId == -1)
+			return OS_COMPLETED;
+
+		bool disabled = false;
+		Object@ held = getTractorHeld(obj, ablId, disabled);
+		if(disabled)
+			return OS_BLOCKING;
+
+		if(cargo !is null && !cargoStillValid(obj)) {
+			release(obj, ablId, held);
+			if(!autoMode)
+				return OS_COMPLETED;
+		}
+
+		if(cargo is null) {
+			if(!autoMode)
+				return OS_COMPLETED;
+			if(gameTime < nextSearch || gameTime < nextActivate)
+				return OS_BLOCKING;
+			nextSearch = gameTime + TOW_SEARCH_INTERVAL;
+			if(!findWork(obj))
+				return OS_BLOCKING;
+		}
+
+		if(!hasDest) {
+			if(!findDestination(obj)) {
+				release(obj, ablId, held);
+				if(!autoMode)
+					return OS_COMPLETED;
+				return OS_BLOCKING;
+			}
+		}
+
+		if(gameTime < nextActivate)
+			return OS_BLOCKING;
+
+		if(held is cargo) {
+			//Carry the cargo to the destination
+			double arriveDist = obj.radius + 10.0;
+			bool arrived = obj.position.distanceToSQ(dest) <= arriveDist * arriveDist;
+			if(!arrived)
+				arrived = obj.moveTo(dest, moveId, enterOrbit=false);
+			if(arrived) {
+				release(obj, ablId, held);
+				if(!autoMode)
+					return OS_COMPLETED;
+			}
+			return OS_BLOCKING;
+		}
+
+		//Go to the cargo and take it
+		double range = obj.getAbilityRange(ablId, cargo);
+		if(range == INFINITY || range <= 0)
+			range = 100.0;
+		range += obj.radius + cargo.radius;
+		if(obj.position.distanceToSQ(cargo.position) > range * range) {
+			obj.moveTo(cargo, moveId, range * 0.85, enterOrbit=false);
+			return OS_BLOCKING;
+		}
+		if(obj.inFTL || obj.isAbilityOnCooldown(ablId))
+			return OS_BLOCKING;
+		stopMove(obj);
+		obj.activateAbilityFor(obj.owner, ablId, cargo);
+		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
+		return OS_BLOCKING;
+	}
+
+	//Systems in rings of jumps around a start system, nearest ring first.
+	void visitRings(uint startSys, array<array<int>>& rings) {
+		set_int seen;
+		array<int> edge;
+		edge.insertLast(startSys);
+		seen.insert(startSys);
+		rings.insertLast(edge);
+		for(uint jump = 0; jump < TOW_SEARCH_JUMPS; ++jump) {
+			array<int> next;
+			for(uint i = 0, cnt = edge.length; i < cnt; ++i) {
+				auto@ sys = getSystem(edge[i]);
+				if(sys is null)
+					continue;
+				for(uint j = 0, jcnt = sys.adjacent.length; j < jcnt; ++j) {
+					int other = sys.adjacent[j];
+					if(seen.contains(other))
+						continue;
+					seen.insert(other);
+					next.insertLast(other);
+				}
+			}
+			if(next.length == 0)
+				break;
+			rings.insertLast(next);
+			edge = next;
+		}
+	}
+
+	int getSystemIndex(const vec3d& pos, Region@ reg) {
+		if(reg is null)
+			@reg = findNearestRegion(pos);
+		if(reg is null)
+			return -1;
+		return reg.SystemId;
+	}
+
+	//Auto-collect: find the nearest free asteroid or artifact outside our systems.
+	bool findWork(Object& obj) {
+		Empire@ owner = obj.owner;
+		uint mask = owner.mask;
+		int startSys = getSystemIndex(obj.position, obj.region);
+		if(startSys < 0)
+			return false;
+
+		array<array<int>> rings;
+		visitRings(startSys, rings);
+
+		for(uint r = 0, rcnt = rings.length; r < rcnt; ++r) {
+			Object@ best;
+			double bestDist = INFINITY;
+			for(uint i = 0, cnt = rings[r].length; i < cnt; ++i) {
+				auto@ sys = getSystem(rings[r][i]);
+				if(sys is null)
+					continue;
+				Region@ reg = sys.object;
+				if(reg.ExploredMask & mask == 0)
+					continue;
+				//Objects in our own systems are home already.
+				if(reg.PlanetsMask & mask != 0)
+					continue;
+				//Do not take things out of other empires' systems.
+				if(reg.PlanetsMask & ~mask != 0)
+					continue;
+
+				array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius));
+				for(uint n = 0, ncnt = objs.length; n < ncnt; ++n) {
+					Object@ cand = objs[n];
+					if(!isTowCargo(cand))
+						continue;
+					if(cand.region !is reg)
+						continue;
+					if(isTowReserved(cand))
+						continue;
+					if(!cand.isVisibleTo(owner) && !cand.isKnownTo(owner))
+						continue;
+					if(cand.isAsteroid && cast<Asteroid>(cand).getAvailableCount() == 0)
+						continue;
+					if(getTowAccel(obj, getTowCargoMass(cand)) < TOW_MIN_ACCEL)
+						continue;
+					double d = cand.position.distanceToSQ(obj.position);
+					if(d < bestDist) {
+						bestDist = d;
+						@best = cand;
+					}
+				}
+			}
+			if(best !is null) {
+				setCargo(best);
+				hasDest = false;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	//Find the nearest system with one of our planets, and a drop point next to that planet.
+	bool findDestination(Object& obj) {
+		if(cargo is null)
+			return false;
+		uint mask = obj.owner.mask;
+		int startSys = getSystemIndex(cargo.position, cargo.region);
+		if(startSys < 0)
+			return false;
+
+		array<array<int>> rings;
+		visitRings(startSys, rings);
+
+		for(uint r = 0, rcnt = rings.length; r < rcnt; ++r) {
+			Planet@ best;
+			double bestDist = INFINITY;
+			for(uint i = 0, cnt = rings[r].length; i < cnt; ++i) {
+				auto@ sys = getSystem(rings[r][i]);
+				if(sys is null)
+					continue;
+				Region@ reg = sys.object;
+				if(reg.PlanetsMask & mask == 0)
+					continue;
+				for(uint n = 0, ncnt = reg.planetCount; n < ncnt; ++n) {
+					Planet@ pl = reg.planets[n];
+					if(pl is null || !pl.valid || pl.owner !is obj.owner)
+						continue;
+					double d = pl.position.distanceToSQ(cargo.position);
+					if(d < bestDist) {
+						bestDist = d;
+						@best = pl;
+					}
+				}
+			}
+			if(best !is null) {
+				dest = getTowDropPoint(best, cargo.position);
+				hasDest = true;
+				return true;
+			}
+		}
+		return false;
+	}
+};

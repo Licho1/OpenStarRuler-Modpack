@@ -15,6 +15,8 @@ from orders.SlipstreamOrder import SlipstreamOrder;
 from orders.AutoExploreOrder import AutoExploreOrder;
 from orders.WaitOrder import WaitOrder;
 from orders.ChaseOrder import ChaseOrder;
+from orders.TowOrder import TowOrder;
+import tractor_tow;
 from resources import getBuildCost, getMaintenanceCost, MoneyType, getLaborCost;
 import abilities;
 import orbitals;
@@ -246,6 +248,9 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 				break;
 				case OT_Chase:
 					@ord = ChaseOrder(msg);
+				break;
+				case OT_Tow:
+					@ord = TowOrder(msg);
 				break;
 				case OT_Wait:
 					@ord = WaitOrder(msg);
@@ -1340,6 +1345,27 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			return;
 		}
 		addOrder(obj, ChaseOrder(targ), append);
+		obj.wake();
+	}
+
+	void addTowOrder(Object& obj, Object& cargo, vec3d dest, bool append) {
+		if(obj is cargo || !hasTractorBeam(obj))
+			return;
+		addOrder(obj, TowOrder(cargo, dest, true, false), append);
+		obj.wake();
+	}
+
+	void addCollectOrder(Object& obj, Object& cargo, bool append) {
+		if(obj is cargo || !hasTractorBeam(obj))
+			return;
+		addOrder(obj, TowOrder(cargo, vec3d(), false, false), append);
+		obj.wake();
+	}
+
+	void addAutoCollectOrder(Object& obj, bool append) {
+		if(!hasTractorBeam(obj))
+			return;
+		addOrder(obj, TowOrder(null, vec3d(), false, true), append);
 		obj.wake();
 	}
 
