@@ -1970,9 +1970,16 @@ tidy class SurfaceComponent : Component_SurfaceComponent, Savable {
 
 		defenseLabor -= time * defense;
 		if(defenseLabor <= 0) {
-			//Build defense here
-			defenseDesign.decBuilt(); //automatic built doesn't increment
-			createShip(obj, defenseDesign, obj.owner, obj, false, true);
+			if(int(obj.SupplyCapacity) - int(obj.SupplyUsed) >= int(defenseDesign.size)) {
+				//Build defense here
+				defenseDesign.decBuilt(); //automatic built doesn't increment
+				createShip(obj, defenseDesign, obj.owner, obj, false, true);
+			}
+			else {
+				//No room here: give the labor to the empire's defense, which puts the
+				//ship where there is room.
+				obj.owner.generateDefense(getLaborCost(defenseDesign, 1));
+			}
 
 			defenseLabor = -1.0;
 			@defenseDesign = null;
