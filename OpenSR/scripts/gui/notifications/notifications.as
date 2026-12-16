@@ -14,6 +14,7 @@ from obj_selection import selectObject;
 from overlays.AnomalyOverlay import AnomalyOverlay;
 from gui import animate_speed, animate_time;
 import hooks;
+import vote_stance;
 
 import tabs.tabbar;
 import void showInfluenceVote(uint voteId) from "tabs.DiplomacyTab";
@@ -640,6 +641,7 @@ void tick(double time) {
 class VoteDisplay : ClassDisplay {
 	double timer = 0.0;
 	InfluenceVote@ vote;
+	bool losing = false;
 
 	VoteDisplay(Notification@ n) {
 		super(n);
@@ -647,6 +649,7 @@ class VoteDisplay : ClassDisplay {
 		@vote = InfluenceVote();
 		VoteNotification@ vn = cast<VoteNotification>(n);
 		receive(getInfluenceVoteByID(vn.vote.id), vote);
+		losing = isVoteLosingFor(vote, playerEmpire);
 	}
 
 	bool update(NotifyClass@ cls, double time) override {
@@ -656,6 +659,7 @@ class VoteDisplay : ClassDisplay {
 
 			VoteNotification@ vn = cast<VoteNotification>(base);
 			receive(getInfluenceVoteByID(vn.vote.id), vote);
+			losing = isVoteLosingFor(vote, playerEmpire);
 
 			if(!vote.active && base.time + 10.0 < gameTime
 				&& (cls.active.length == 0 || settings::bIconifyNotifications))
@@ -665,11 +669,14 @@ class VoteDisplay : ClassDisplay {
 	}
 
 	string formatDescription() {
+		string desc;
 		if(vote !is null && vote.id != uint(-1)) {
+			if(losing)
+				desc += "\n"+locale::VOTE_LOSING_TT;
 			if(vote.startedBy is defaultEmpire)
-				return "\n[font=Small]"+vote.type.description+"[/font]";
+				desc += "\n[font=Small]"+vote.type.description+"[/font]";
 		}
-		return "";
+		return desc;
 	}
 
 	void draw(NotifyClass@ cls, const recti& iconPos) override {
@@ -713,6 +720,21 @@ class VoteDisplay : ClassDisplay {
 				netStr = "+"+netStr;
 			ft.draw(iconPos, netStr,
 				locale::SHORT_ELLIPSIS, voteColor, 0.75, 0.1);
+
+			//Pulse red when the player spent influence on this vote and is losing it
+			if(losing) {
+				float pulse = 0.5f + 0.5f * float(sin(frameTime * 6.0));
+				Color glow(0xff0000ff);
+				glow.a = 0x60 + pulse * 0x9f;
+				if(!settings::bIconifyNotifications) {
+					recti textBox = cls.getTextArea(cls.rect);
+					cls.skin.draw(SS_SubtleGlow, SF_Normal, textBox.padded(-8, -4), glow);
+					cls.skin.draw(SS_SubtleGlow, SF_Normal, textBox.padded(-8, -4), glow);
+				}
+				spritesheet::Notifications.draw(8, iconPos, glow);
+				ft.draw(iconPos, locale::VOTE_LOSING,
+					locale::SHORT_ELLIPSIS, Color(0xff3030ff), 0.5, 0.5);
+			}
 		}
 	}
 
@@ -830,6 +852,47 @@ ClassDisplay@ createClassDisplay(Notification@ n) {
 	if(cls is null)
 		@cls = ClassDisplay(n);
 	return cls;
+}
+
+//Called by notifications.diplomacy_alerts when a vote the player spent
+//influence on turns against them. Shows the vote notification at the top
+//of the list, even if the player dismissed it before, and flashes it.
+void alertLosingVote(uint voteId, bool playSound) {
+	NotifyClass@ cls;
+	for(uint i = 0, cnt = overlay.classes.length; i < cnt; ++i) {
+		VoteNotification@ vn = cast<VoteNotification>(overlay.classes[i].base);
+		if(vn !is null && vn.vote.id == voteId) {
+			@cls = overlay.classes[i];
+			if(i + 1 < cnt) {
+				overlay.classes.removeAt(i);
+				overlay.classes.insertLast(cls);
+			}
+			break;
+		}
+	}
+
+	if(cls is null) {
+		InfluenceVote@ vote = InfluenceVote();
+		receive(getInfluenceVoteByID(voteId), vote);
+		if(vote.id != voteId || vote.type is null)
+			return;
+
+		VoteNotification n;
+		n.time = gameTime;
+		n.vote.id = vote.id;
+		@n.vote.type = vote.type;
+		@n.vote.startedBy = vote.startedBy;
+		n.vote.targets.set(vote.targets);
+
+		@cls = NotifyClass(n);
+		overlay.classes.insertLast(cls);
+		while(overlay.classes.length > uint(settings::dMaxNotifications))
+			overlay.classes[0].dismiss();
+	}
+
+	cls.flashes += 6;
+	if(playSound)
+		sound::alert_lostasset.play(priority=true);
 }
 
 NotifyOverlay@ overlay;
