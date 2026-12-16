@@ -1,4 +1,5 @@
 # Unreleased
+- A selected asteroid or artifact has a "Tow to..." button in its info panel.
 - Auto-explore scouts scan debris fields on the far side of a system, and do not fly back into a system where they saw an enemy fleet.
 - Right-click on any of your planets offers "Start using defense", whatever is selected.
 - Support ship auto-buy keeps the shipyard busy: the next support starts right after the previous one, with no pause.
