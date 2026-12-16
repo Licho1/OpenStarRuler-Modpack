@@ -4,13 +4,15 @@ import regions.regions;
 import ftl;
 from empire import Creeps;
 
-//Anomalies with a visible armed hostile ship or a hostile station (creeps or
-//enemy empires) in the same system are considered guarded and are not scanned.
+//A system is guarded when it has an armed hostile ship or a hostile station
+//(creeps or enemy empires) that the empire sees now or has seen before.
+//Seen before is what the galaxy map shows as the last known position (for
+//example Remnant fleets), so the scout does not fly back blindly into them.
+//Anomalies in a guarded system are not scanned.
 //This runs inside the ship's order tick, so it must not call region
 //methods that return data (Region::findEnemy throws there). It uses
 //findInBox and safe object methods only.
-bool isAnomalyGuarded(Anomaly& anom, Empire& emp) {
-	Region@ reg = anom.region;
+bool isSystemGuarded(Region@ reg, Empire& emp) {
 	if(reg is null)
 		return false;
 	uint hostile = emp.hostileMask | Creeps.mask;
@@ -22,7 +24,7 @@ bool isAnomalyGuarded(Anomaly& anom, Empire& emp) {
 		Empire@ owner = other.owner;
 		if(owner is null || owner.mask & hostile == 0)
 			continue;
-		if(!other.isVisibleTo(emp))
+		if(!other.isVisibleTo(emp) && !other.isKnownTo(emp))
 			continue;
 		if(other.isOrbital)
 			return true;
@@ -71,6 +73,8 @@ const double SKIP_TIME_MIN = 60.0;
 const double SKIP_TIME_MAX = 600.0;
 //Shortest wait before searching again when everything is explored.
 const double SKIP_WAIT_MIN = 10.0;
+//How close to the system center the ship flies to look for unseen anomalies.
+const double SWEEP_CENTER_DIST = 400.0;
 
 tidy class AutoExploreOrder : Order {
 	Region@ dest;
@@ -92,6 +96,9 @@ tidy class AutoExploreOrder : Order {
 	array<Anomaly@> skipped;
 	array<double> skippedUntil;
 	array<double> skippedFor;
+	//System the ship has already flown through toward the center on this visit.
+	Region@ sweptRegion;
+	int sweepMoveId = -1;
 	//When everything is explored but skipped anomalies are left, the ship
 	//waits until this game time and then searches again.
 	double waitUntil = 0.0;
@@ -150,6 +157,18 @@ tidy class AutoExploreOrder : Order {
 		skippedUntil[index] = gameTime + skippedFor[index];
 	}
 
+	//Skips all anomalies of a guarded system. Skipping only one of them made the
+	//ship come back again and again for the others.
+	void skipSystem(Region@ reg, Empire& emp) {
+		if(reg is null)
+			return;
+		array<Anomaly@>@ list = regionAnomalies(reg);
+		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+			if(isAnomalyScannable(list[i], emp))
+				skip(list[i]);
+		}
+	}
+
 	bool isSkipped(Anomaly& anom) {
 		int index = skipIndex(anom);
 		return index >= 0 && gameTime < skippedUntil[index];
@@ -178,9 +197,12 @@ tidy class AutoExploreOrder : Order {
 		if(reg is null || reg.anomalyCount == 0)
 			return null;
 		Empire@ owner = obj.owner;
+		if(isSystemGuarded(reg, owner)) {
+			skipSystem(reg, owner);
+			return null;
+		}
 		Anomaly@ best;
 		double bestDist = INFINITY;
-		bool guardChecked = false;
 		array<Anomaly@>@ list = regionAnomalies(reg);
 		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
 			Anomaly@ anom = list[i];
@@ -188,13 +210,6 @@ tidy class AutoExploreOrder : Order {
 				continue;
 			if(!isAnomalyScannable(anom, owner))
 				continue;
-			if(!guardChecked) {
-				guardChecked = true;
-				if(isAnomalyGuarded(anom, owner)) {
-					skip(anom);
-					return null;
-				}
-			}
 			double d = obj.position.distanceToSQ(anom.position);
 			if(d < bestDist) {
 				@best = anom;
@@ -229,9 +244,9 @@ tidy class AutoExploreOrder : Order {
 				setScanTarget(findScanTarget(obj, obj.region));
 				continue;
 			}
-			if(isAnomalyGuarded(scanTarget, owner)) {
+			if(isSystemGuarded(scanTarget.region, owner)) {
 				removeBeam();
-				skip(scanTarget);
+				skipSystem(scanTarget.region, owner);
 				setScanTarget(null);
 				obj.stopMoving(enterOrbit = false);
 				return false;
@@ -347,11 +362,53 @@ tidy class AutoExploreOrder : Order {
 		@dest = to;
 	}
 
+	//The ship arrives at the edge of a system and does not see its far side.
+	//When the system has anomalies the empire has not seen yet, the ship flies
+	//toward the center once, so it sees them. This uses the system's anomaly
+	//count, which the player does not see; it only decides where the ship looks.
+	//Returns true while the ship is flying in.
+	bool tickSweep(Object& obj) {
+		Region@ reg = obj.region;
+		if(reg is null || reg.anomalyCount == 0 || sweptRegion is reg)
+			return false;
+		Empire@ owner = obj.owner;
+		bool done = obj.position.distanceTo(reg.position) < SWEEP_CENTER_DIST;
+		if(!done && isSystemGuarded(reg, owner)) {
+			obj.stopMoving(enterOrbit = false);
+			done = true;
+		}
+		if(!done) {
+			uint unseen = 0;
+			array<Anomaly@>@ list = regionAnomalies(reg);
+			for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+				if(!list[i].isVisibleTo(owner) && !list[i].isKnownTo(owner))
+					++unseen;
+			}
+			done = unseen == 0;
+		}
+		if(!done) {
+			vec3d pt = reg.position + (obj.position - reg.position).normalize(SWEEP_CENTER_DIST * 0.5);
+			//moveTo returns true when the ship has stopped
+			if(obj.moveTo(pt, sweepMoveId, enterOrbit=false))
+				done = true;
+		}
+		if(done) {
+			@sweptRegion = reg;
+			sweepMoveId = -1;
+			return false;
+		}
+		return true;
+	}
+
 	//Whether a system the empire has already seen contains an anomaly worth flying to.
 	bool hasScanTarget(Object& obj, Region@ reg) {
 		if(reg.anomalyCount == 0)
 			return false;
 		Empire@ owner = obj.owner;
+		if(isSystemGuarded(reg, owner)) {
+			skipSystem(reg, owner);
+			return false;
+		}
 		array<Anomaly@>@ list = regionAnomalies(reg);
 		bool found = false;
 		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
@@ -360,10 +417,6 @@ tidy class AutoExploreOrder : Order {
 				continue;
 			if(!isAnomalyScannable(anom, owner))
 				continue;
-			if(isAnomalyGuarded(anom, owner)) {
-				skip(anom);
-				continue;
-			}
 			found = true;
 		}
 		return found;
@@ -385,6 +438,8 @@ tidy class AutoExploreOrder : Order {
 		
 		//Scan unguarded anomalies in the current system before moving on
 		if(dest is null && tickScan(obj, time))
+			return OS_BLOCKING;
+		if(dest is null && tickSweep(obj))
 			return OS_BLOCKING;
 		
 		if(dest is null && gameTime < waitUntil)
