@@ -82,6 +82,9 @@ const Design@ getDefenseDesign(Empire& owner, double defenseRate, double toleran
 	return defenseDesign;
 }
 
+//Seconds a new defense ship counts as pending at its leader (see addDefensePending).
+const double DEFENSE_PENDING_TIME = 2.0;
+
 tidy class AutoImport : Savable, AutoImportDesc {
 	void save(SaveFile& file) {
 		file << to;
@@ -802,6 +805,122 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			spawnDefenseAt(emp, at, spawn);
 	}
 
+	//Defense ships created recently. A new ship joins its leader a little later, so
+	//until then its size does not show in the leader's SupplyUsed. Not saved.
+	array<Object@> defensePendingObj;
+	array<int> defensePendingSize;
+	array<double> defensePendingUntil;
+
+	void addDefensePending(Object@ obj, int size) {
+		defensePendingObj.insertLast(obj);
+		defensePendingSize.insertLast(size);
+		defensePendingUntil.insertLast(gameTime + DEFENSE_PENDING_TIME);
+	}
+
+	void pruneDefensePending() {
+		double now = gameTime;
+		for(int i = int(defensePendingObj.length) - 1; i >= 0; --i) {
+			if(defensePendingUntil[i] <= now) {
+				defensePendingObj.removeAt(i);
+				defensePendingSize.removeAt(i);
+				defensePendingUntil.removeAt(i);
+			}
+		}
+	}
+
+	int getDefensePending(Object@ obj) {
+		int total = 0;
+		for(uint i = 0, cnt = defensePendingObj.length; i < cnt; ++i) {
+			if(defensePendingObj[i] is obj)
+				total += defensePendingSize[i];
+		}
+		return total;
+	}
+
+	//True if obj can take one more support ship of this design.
+	bool hasDefenseRoom(Empire& owner, Object@ obj, const Design@ dsg) {
+		if(obj is null || !obj.valid || obj.owner !is owner || !obj.hasLeaderAI || !obj.canGainSupports)
+			return false;
+		return int(obj.SupplyCapacity) - int(obj.SupplyUsed) - getDefensePending(obj) >= int(dsg.size);
+	}
+
+	//A random planet of the owner in the region that has room for the design.
+	Planet@ findDefensePlanetIn(Empire& owner, Region@ reg, const Design@ dsg) {
+		Planet@ found;
+		uint matches = 0;
+		ReadLock lock(plMutex);
+		for(uint i = 0, cnt = planets.length; i < cnt; ++i) {
+			Planet@ pl = planets[i];
+			if(pl is null || pl.region !is reg || !hasDefenseRoom(owner, pl, dsg))
+				continue;
+			matches += 1;
+			if(randomi(1, matches) == 1)
+				@found = pl;
+		}
+		return found;
+	}
+
+	//Where the next defense ship goes:
+	// 1. a random place the empire set to defend, if it has room,
+	// 2. the capital, if it has room,
+	// 3. the planet closest to the capital that has room.
+	//Null if no place has room.
+	Object@ findDefenseTarget(Empire& owner, const Design@ dsg) {
+		uint cnt = defenseObjects.length;
+		if(cnt > 0) {
+			uint index = randomi(0, cnt-1);
+			for(uint i = 0; i < cnt; ++i) {
+				Object@ obj = defenseObjects[index];
+				index = (index+1) % cnt;
+				if(obj is null)
+					continue;
+				if(obj.isRegion) {
+					Region@ reg = cast<Region>(obj);
+					if(reg.PlanetsMask & owner.mask == 0)
+						continue;
+					Planet@ pl = findDefensePlanetIn(owner, reg, dsg);
+					if(pl !is null)
+						return pl;
+				}
+				else if(obj.isPlanet) {
+					if(hasDefenseRoom(owner, obj, dsg))
+						return obj;
+				}
+				else if(obj.hasLeaderAI) {
+					Region@ reg = obj.region;
+					if(reg is null || reg.TradeMask & owner.TradeMask.value == 0)
+						continue;
+					if(hasDefenseRoom(owner, obj, dsg))
+						return obj;
+				}
+			}
+		}
+
+		Planet@ capital = owner.Homeworld;
+		if(capital !is null && (!capital.valid || capital.owner !is owner))
+			@capital = null;
+		if(capital !is null && hasDefenseRoom(owner, capital, dsg))
+			return capital;
+
+		ReadLock lock(plMutex);
+		if(planets.length == 0)
+			return null;
+		vec3d from = capital !is null ? capital.position : planets[0].position;
+		Planet@ best;
+		double bestDist = 0;
+		for(uint i = 0, pcnt = planets.length; i < pcnt; ++i) {
+			Planet@ pl = planets[i];
+			if(pl is null || !hasDefenseRoom(owner, pl, dsg))
+				continue;
+			double dist = pl.position.distanceToSQ(from);
+			if(best is null || dist < bestDist) {
+				@best = pl;
+				bestDist = dist;
+			}
+		}
+		return best;
+	}
+
 	void generateDefense(Empire& owner, double defense) {
 		if(defenseStored < defenseStorage) {
 			double take = min(defenseStorage - defenseStored, defense);
@@ -814,93 +933,41 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 				return;
 		}
 
-		Planet@ fallback = null;
-		if(owner.Homeworld !is null) {
-			@fallback = owner.Homeworld;
-			if(fallback !is null) {
-				if(!fallback.valid || fallback.owner !is owner || !fallback.canGainSupports)
-					@fallback = null;
-			}
-		}
-		if(fallback is null) {
-			if(planets.length > 0) {
-				ReadLock lock(plMutex);
-				if(planets.length > 0)
-					@fallback = planets[0];
-			}
-			if(fallback !is null) {
-				if(!fallback.valid || fallback.owner !is owner || !fallback.canGainSupports)
-					@fallback = null;
-			}
-		}
-
 		WriteLock lck(defenseMtx);
-		while(defense > 0) {
+		pruneDefensePending();
+		while(true) {
 			if(defenseDesign is null) {
+				if(defense <= 0)
+					return;
 				@defenseDesign = getDefenseDesign(owner, max(defenseRate, defense / 60.0));
 				if(defenseDesign is null)
 					return;
 				defenseLabor = getLaborCost(defenseDesign, 1);
 			}
 
-			double take = min(defense, defenseLabor);
-			defenseLabor -= take;
-			defense -= take;
-
-			if(defenseLabor <= 0) {
-				uint cnt = defenseObjects.length;
-				uint index = randomi(0, cnt-1);
-				Object@ spawnAt;
-
-				uint i = 0;
-				while(spawnAt is null && i < cnt) {
-					@spawnAt = defenseObjects[index];
-
-					if(spawnAt.isRegion) {
-						Region@ reg = cast<Region>(spawnAt);
-						if(reg.PlanetsMask & owner.mask == 0)
-							@spawnAt = null;
-					}
-					else if(spawnAt.isPlanet) {
-						if(spawnAt.owner !is owner || !spawnAt.canGainSupports)
-							@spawnAt = null;
-					}
-					else if(spawnAt.hasLeaderAI) {
-						Region@ reg = spawnAt.region;
-						if(!spawnAt.valid || spawnAt.owner !is owner)
-							@spawnAt = null;
-						else if(reg is null || reg.TradeMask & owner.TradeMask.value == 0)
-							@spawnAt = null;
-						else if(spawnAt.SupplyUsed + uint(defenseDesign.size) > spawnAt.SupplyCapacity)
-							@spawnAt = null;
-					}
-					else {
-						@spawnAt = null;
-					}
-
-					++i;
-					index = (index+1)%cnt;
-				}
-
-				if(spawnAt is null)
-					@spawnAt = fallback;
-				if(spawnAt !is null) {
-					//Build defense at planets in the projected system
-					if(spawnAt.isRegion) {
-						spawnAt.spawnSupportAtRandomPlanet(owner, defenseDesign, fallback = fallback);
-					}
-					else if(spawnAt.hasLeaderAI) {
-						defenseDesign.decBuilt(); //automatic built doesn't increment
-						createShip(spawnAt, defenseDesign, owner, spawnAt, false, true);
-					}
-
-					defenseLabor = -1.0;
-					@defenseDesign = null;
-				}
-				else {
+			if(defenseLabor > 0) {
+				if(defense <= 0)
 					return;
-				}
+				double take = min(defense, defenseLabor);
+				defenseLabor -= take;
+				defense -= take;
+				if(defenseLabor > 0)
+					return;
 			}
+
+			//The ship is paid for. Create it only where it has room, so it is not
+			//created without a leader and then lost. If no place has room, the
+			//ship waits here until one has.
+			Object@ spawnAt = findDefenseTarget(owner, defenseDesign);
+			if(spawnAt is null)
+				return;
+
+			defenseDesign.decBuilt(); //automatic built doesn't increment
+			createShip(spawnAt, defenseDesign, owner, spawnAt, false, true);
+			addDefensePending(spawnAt, defenseDesign.size);
+
+			defenseLabor = -1.0;
+			@defenseDesign = null;
 		}
 	}
 
