@@ -37,6 +37,9 @@ bool allowConstructFrom(Object& obj, Object& constructFrom) {
 	return false;
 }
 
+//Seconds of support labor a shipyard keeps for its next support.
+const double SUPPORT_CARRY_TIME = 1.0;
+
 tidy class Construction : Component_Construction, Savable {
 	Constructible@[] queue;
 
@@ -69,6 +72,10 @@ tidy class Construction : Component_Construction, Savable {
 	const Design@ supportDesign;
 	Object@ supportFor;
 	double supportLabor = -1;
+	//Support labor left over from the last support, or not used while the slot
+	//waited for the next order. At most SUPPORT_CARRY_TIME seconds of support labor.
+	//Not saved.
+	double supportCarry = 0;
 	int consType = -1;
 	
 	bool repeating = false;
@@ -603,7 +610,9 @@ tidy class Construction : Component_Construction, Savable {
 			rallyPoint = rallyObj.position;
 	
 		//Handle support construction
-		double subLabor = time * LaborIncome * LaborFactor * double(get_supportBuildSpeed(obj)) / 100.0;
+		double supportRate = LaborIncome * LaborFactor * double(get_supportBuildSpeed(obj)) / 100.0;
+		double maxCarry = max(supportRate, 0.0) * SUPPORT_CARRY_TIME;
+		double subLabor = time * supportRate;
 		double resvLabor = 0.0;
 		if(supportDesign !is null) {
 			subLabor *= 0.5;
@@ -620,26 +629,35 @@ tidy class Construction : Component_Construction, Savable {
 		if(supportDesign !is null) {
 			subLabor += resvLabor;
 			if(subLabor > 0) {
+				//A new support starts with its full labor cost. The labor of this tick
+				//and the carried labor count too.
 				if(supportLabor < 0) {
 					supportLabor = getLaborCost(supportDesign, 1);
+					subLabor += supportCarry;
+					supportCarry = 0;
 				}
-				else {
-					supportLabor -= subLabor;
-					if(supportLabor <= 0) {
-						Object@ at = obj;
-						if(supportDesign.hasTag(ST_Satellite) && supportFor.isPlanet)
-							@at = supportFor;
-						Ship@ ship = createShip(at, supportDesign, obj.owner, null, false);
-						supportFor.supportBuildFinished(supportId, supportDesign, obj, ship);
-						if(hpBonus != 0)
-							ship.modHPFactor(+hpBonus);
+				supportLabor -= subLabor;
+				if(supportLabor <= 0) {
+					Object@ at = obj;
+					if(supportDesign.hasTag(ST_Satellite) && supportFor.isPlanet)
+						@at = supportFor;
+					Ship@ ship = createShip(at, supportDesign, obj.owner, null, false);
+					supportFor.supportBuildFinished(supportId, supportDesign, obj, ship);
+					if(hpBonus != 0)
+						ship.modHPFactor(+hpBonus);
 
-						@supportDesign = null;
-						@supportFor = null;
-						deltaConstruction = true;
-					}
+					@supportDesign = null;
+					@supportFor = null;
+					supportCarry = min(-supportLabor, maxCarry);
+					supportLabor = -1;
+					deltaConstruction = true;
 				}
 			}
+		}
+		else if(subLabor > 0) {
+			//Keep a little labor for the next support, so the time until the
+			//next order arrives is not lost.
+			supportCarry = min(supportCarry + subLabor, maxCarry);
 		}
 
 		//Handle the queue
@@ -1195,6 +1213,7 @@ tidy class Construction : Component_Construction, Savable {
 		@supportDesign = design;
 		@supportFor = buildFor;
 		supportId = id;
+		supportLabor = -1;
 
 		supportFor.supportBuildStarted(supportId, design, obj);
 		deltaConstruction = true;

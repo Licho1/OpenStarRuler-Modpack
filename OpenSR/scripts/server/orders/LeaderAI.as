@@ -114,6 +114,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	uint nextConstructionId = 0;
 	ActiveConstruction@[] activeConstructions;
 	double constructionTimer = 0;
+	//Auto-fill pause. Not saved: after a load the first auto-fill check comes at once.
+	double fillTimer = 0;
 	bool canGain = true;
 
 	bool delta = false;
@@ -1682,19 +1684,14 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 			//Handle construction of ordered ships
 			constructionTimer -= time;
+			fillTimer -= time;
 			if(constructionTimer <= 0 && canGain) {
 				Region@ region = obj.region;
 				if(region !is null) {
-					//Handle new construction orders
 					bool haveYard = reg.ShipyardMask & obj.owner.mask != 0;
 					bool haveOrdered = false, haveGhosts = false;
 					for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
 						GroupData@ dat = groupData[i];
-						if(dat.ordered > dat.waiting && haveYard) {
-							uint id = nextConstructionId++;
-							region.regionBuildSupport(id, obj, dat.dsg);
-							constructionTimer += randomd(0.1, min(2.0, dat.dsg.size * 0.3));
-						}
 						if(dat.ordered > 0 || dat.waiting > 0)
 							haveOrdered = true;
 						if(dat.ghost > 0)
@@ -1702,18 +1699,29 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 					}
 
 					if(supplyUsed - supplyGhost < supplyCapacity || haveGhosts) {
-						//Handle auto-fill
-						if(autoFill && region.AvailSupportMask & obj.owner.mask != 0
+						//Handle auto-fill. It has its own timer, so it does not delay auto-buy.
+						if(autoFill && fillTimer <= 0 && region.AvailSupportMask & obj.owner.mask != 0
 								&& double(supplyUsed - supplyGhost) < double(supplyCapacity) * 0.95
 								&& region.ContestedMask & obj.owner.mask == 0) {
 							obj.refreshSupportsFrom(region);
-							constructionTimer += 5.0;
+							fillTimer = 5.0;
 						}
-						//Handle auto-buy
+						//Handle auto-buy. The new order goes to a shipyard in the same pass below.
 						if(autoBuy && !haveOrdered) {
 							autoBuySupport(obj, maxAmount=1);
-							constructionTimer += randomd(0.1, 0.3);
 							haveOrdered = true;
+						}
+					}
+
+					//Handle new construction orders
+					if(haveYard) {
+						for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
+							GroupData@ dat = groupData[i];
+							if(dat.ordered > dat.waiting) {
+								uint id = nextConstructionId++;
+								region.regionBuildSupport(id, obj, dat.dsg);
+								constructionTimer += randomd(0.1, min(2.0, dat.dsg.size * 0.3));
+							}
 						}
 					}
 				}
@@ -1835,6 +1843,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 		--dat.waiting;
 		--dat.ordered;
+		//Check auto-buy at the next tick, so the shipyard does not wait for the timer.
+		constructionTimer = 0;
 		obj.owner.modMaintenance(-getMaintenanceCost(dsg), MoT_Ships);
 		supplyOrdered -= dat.dsg.size;
 		supplyUsed -= dat.dsg.size;
