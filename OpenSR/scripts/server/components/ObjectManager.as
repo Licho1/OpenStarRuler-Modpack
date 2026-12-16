@@ -82,9 +82,6 @@ const Design@ getDefenseDesign(Empire& owner, double defenseRate, double toleran
 	return defenseDesign;
 }
 
-//Seconds a new defense ship counts as pending at its leader (see addDefensePending).
-const double DEFENSE_PENDING_TIME = 2.0;
-
 tidy class AutoImport : Savable, AutoImportDesc {
 	void save(SaveFile& file) {
 		file << to;
@@ -805,43 +802,16 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			spawnDefenseAt(emp, at, spawn);
 	}
 
-	//Defense ships created recently. A new ship joins its leader a little later, so
-	//until then its size does not show in the leader's SupplyUsed. Not saved.
-	array<Object@> defensePendingObj;
-	array<int> defensePendingSize;
-	array<double> defensePendingUntil;
-
-	void addDefensePending(Object@ obj, int size) {
-		defensePendingObj.insertLast(obj);
-		defensePendingSize.insertLast(size);
-		defensePendingUntil.insertLast(gameTime + DEFENSE_PENDING_TIME);
-	}
-
-	void pruneDefensePending() {
-		double now = gameTime;
-		for(int i = int(defensePendingObj.length) - 1; i >= 0; --i) {
-			if(defensePendingUntil[i] <= now) {
-				defensePendingObj.removeAt(i);
-				defensePendingSize.removeAt(i);
-				defensePendingUntil.removeAt(i);
-			}
-		}
-	}
-
-	int getDefensePending(Object@ obj) {
-		int total = 0;
-		for(uint i = 0, cnt = defensePendingObj.length; i < cnt; ++i) {
-			if(defensePendingObj[i] is obj)
-				total += defensePendingSize[i];
-		}
-		return total;
-	}
+	//Game time of the last defense ship. A new ship joins its leader a little later,
+	//so its size shows in the leader's SupplyUsed only after this tick. Creating at
+	//most one ship per tick keeps the room checks correct. Not saved.
+	double defenseLastSpawn = -1;
 
 	//True if obj can take one more support ship of this design.
 	bool hasDefenseRoom(Empire& owner, Object@ obj, const Design@ dsg) {
 		if(obj is null || !obj.valid || obj.owner !is owner || !obj.hasLeaderAI || !obj.canGainSupports)
 			return false;
-		return int(obj.SupplyCapacity) - int(obj.SupplyUsed) - getDefensePending(obj) >= int(dsg.size);
+		return int(obj.SupplyCapacity) - int(obj.SupplyUsed) >= int(dsg.size);
 	}
 
 	//A random planet of the owner in the region that has room for the design.
@@ -934,7 +904,6 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 		}
 
 		WriteLock lck(defenseMtx);
-		pruneDefensePending();
 		while(true) {
 			if(defenseDesign is null) {
 				if(defense <= 0)
@@ -958,13 +927,15 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			//The ship is paid for. Create it only where it has room, so it is not
 			//created without a leader and then lost. If no place has room, the
 			//ship waits here until one has.
+			if(gameTime <= defenseLastSpawn)
+				return;
 			Object@ spawnAt = findDefenseTarget(owner, defenseDesign);
 			if(spawnAt is null)
 				return;
 
 			defenseDesign.decBuilt(); //automatic built doesn't increment
 			createShip(spawnAt, defenseDesign, owner, spawnAt, false, true);
-			addDefensePending(spawnAt, defenseDesign.size);
+			defenseLastSpawn = gameTime;
 
 			defenseLabor = -1.0;
 			@defenseDesign = null;

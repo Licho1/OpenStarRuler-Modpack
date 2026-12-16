@@ -72,12 +72,9 @@ uint newOrphans(DefenseScenario@ sc) {
 	return now > sc.orphansStart ? now - sc.orphansStart : 0;
 }
 
-//Give defense in small parts, like the empire tick does. A very large amount at
-//once makes getDefenseDesign find no design.
-void giveDefense(double amount) {
-	for(uint i = 0; i < 40; ++i)
-		playerEmpire.generateDefense(amount / 40.0);
-}
+//Defense is given in small parts every frame for a few seconds, like the empire
+//tick does. A very large amount at once makes getDefenseDesign find no design.
+const double FEED_PER_FRAME = 30.0;
 
 void makeFull(Object@ obj) {
 	obj.modSupplyCapacity(int(obj.SupplyUsed) - int(obj.SupplyCapacity));
@@ -92,11 +89,14 @@ class DefenseScenario {
 	uint otherStart = 0;
 	uint orphansStart = 0;
 	uint allStart = 0;
+	double feedUntil = 0;
 };
 
 DefenseScenario scen;
 bool test_defense_goes_where_there_is_room(double elapsed) {
 	DefenseScenario@ sc = scen;
+	if(elapsed < sc.feedUntil)
+		playerEmpire.generateDefense(FEED_PER_FRAME);
 	if(elapsed < sc.waitUntil)
 		return false;
 
@@ -155,9 +155,9 @@ bool test_defense_goes_where_there_is_room(double elapsed) {
 		sc.capitalStart = defenseCount(sc.capital);
 		sc.otherStart = defenseCount(sc.other);
 		sc.orphansStart = countOrphans(sc.capital);
-		giveDefense(1200.0);
+		sc.feedUntil = elapsed + 4.0;
 		sc.phase = 3;
-		sc.waitUntil = elapsed + 3.0;
+		sc.waitUntil = elapsed + 6.0;
 		return false;
 	}
 
@@ -182,9 +182,9 @@ bool test_defense_goes_where_there_is_room(double elapsed) {
 	if(sc.phase == 4) {
 		sc.capitalStart = defenseCount(sc.capital);
 		sc.otherStart = defenseCount(sc.other);
-		giveDefense(1200.0);
+		sc.feedUntil = elapsed + 4.0;
 		sc.phase = 5;
-		sc.waitUntil = elapsed + 3.0;
+		sc.waitUntil = elapsed + 6.0;
 		return false;
 	}
 
@@ -203,7 +203,7 @@ bool test_defense_goes_where_there_is_room(double elapsed) {
 
 	if(sc.phase == 6) {
 		sc.allStart = allDefenseCount();
-		giveDefense(1.0);
+		playerEmpire.generateDefense(1.0);
 		sc.phase = 7;
 		sc.waitUntil = elapsed + 3.0;
 		return false;
