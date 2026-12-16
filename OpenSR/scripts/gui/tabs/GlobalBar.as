@@ -451,7 +451,8 @@ class DeployTarget : ObjectTargeting {
 	bool valid(Object@ obj) {
 		if(!obj.isPlanet)
 			return false;
-		return obj.owner !is null && obj.owner.valid;
+		//Defense can only be deployed to our own planets
+		return obj.owner is playerEmpire;
 	}
 };
 

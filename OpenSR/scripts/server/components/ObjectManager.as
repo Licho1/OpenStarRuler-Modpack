@@ -785,6 +785,9 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			WriteLock lck(defenseMtx);
 			if(!at.hasSurfaceComponent)
 				return;
+			//Never give free supports to another empire
+			if(at.owner !is emp)
+				return;
 			if(defenseStorage <= 0)
 				return;
 			if(defenseStored < defenseStorage*0.9999)
