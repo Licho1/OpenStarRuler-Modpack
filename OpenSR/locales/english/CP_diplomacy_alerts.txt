@@ -1,0 +1,11 @@
+POPUP_DIPLOMACY_TITLE: Diplomacy
+POPUP_WAR_TITLE: War!
+POPUP_WAR_DECLARED: The $1 has [color=#f00][b]declared war[/b][/color] on you!
+POPUP_WAR_STARTED: You are now [color=#f00][b]at war[/b][/color] with the $1.
+POPUP_TREATY_FROM: The $1 sends you a proposal:
+POPUP_VASSAL_WARNING: [color=#f88]If you accept, you become their vassal. This is permanent.[/color]
+POPUP_OPEN_DIPLOMACY: Open Diplomacy
+POPUP_LATER: Later
+POPUP_OK: OK
+VOTE_LOSING: LOSING
+VOTE_LOSING_TT: [color=#f44][b]You are losing this vote.[/b][/color] You spent influence on it, and the vote now goes against your side.
