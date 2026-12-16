@@ -15,5 +15,5 @@
 	# Change it when the Workshop Modpack is updated.
 	ParentCommit = "e57cfd4439546dccb62255021d0fdcfb1c677152"
 	# Steam Workshop item of this mod. Empty until the first upload; tools\publish-mod.ps1 fills it in.
-	WorkshopId = ""
+	WorkshopId = "3857267948"
 }
