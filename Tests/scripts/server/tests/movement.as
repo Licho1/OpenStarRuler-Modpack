@@ -3,6 +3,7 @@ import object_creation;
 
 Ship@ ship;
 vec3d target;
+double arrivedAt = -1;
 
 bool test_ship_moves_to_target(double elapsed) {
 	if(ship is null) {
@@ -24,11 +25,21 @@ bool test_ship_moves_to_target(double elapsed) {
 		return false;
 	}
 
+	if(arrivedAt >= 0) {
+		// Wait for the camera to move, then take the picture
+		if(elapsed < arrivedAt + 2.0)
+			return false;
+		testScreenshot("movement_ship_arrived");
+		return true;
+	}
+
 	double dist = ship.position.distanceTo(target);
 	if(dist < 20.0) {
-		testLog("arrived after " + elapsed + " game seconds");
+		testLog("arrived after " + elapsed + " game seconds, ship radius " + ship.radius);
 		gameSpeed = 1.0;
-		return true;
+		testFocusCamera(ship, ship.radius * 12.0);
+		arrivedAt = elapsed;
+		return false;
 	}
 	if(elapsed > 600.0) {
 		testFail("ship did not arrive, distance left=" + dist);

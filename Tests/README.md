@@ -64,6 +64,16 @@ Available functions (only in the test engine; do not use them in `OpenSR/`):
 - `testFail(const string& message)`: records a failure.
 - `testLog(const string& message)`: prints a line to the output.
 - `isTestRun`, `isHeadless`, `testFilter`: read-only globals.
+- `testScreenshot(const string& name)`: saves the screen (1280x720, with the GUI) as
+  `<name>.png` after the next rendered frame. The runner puts the images in
+  `.test-output/screenshots/` of the repository (option `-ScreenshotDir`). Use them in PRs.
+- `testFocusCamera(Object@ obj, double distance = 0)`: moves the galaxy camera to `obj`.
+  `distance > 0` also sets the camera distance (for example `planet.radius * 8`).
+  The camera moves over a few frames: wait about 2 seconds of game time before
+  `testScreenshot`. The camera goes to the object's position at that moment; it does
+  not follow a moving object.
+
+The client part of these helpers is `Tests/scripts/client/test_camera.as`.
 
 Notes:
 

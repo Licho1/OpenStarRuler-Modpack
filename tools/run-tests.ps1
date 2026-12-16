@@ -18,6 +18,9 @@
   Tests\scripts\server\tests\*.as whose name "<file>.<test>" matches -Filter.
   Compile mode (-CompileOnly) only compiles all scripts.
 
+  Tests can save screenshots with testScreenshot("name"); they go to
+  -ScreenshotDir (default <repo>\.test-output\screenshots) as name.png.
+
   Exit codes: 0 = passed, 1 = a test failed, 2 = no test matched,
               3 = timeout, 4 = script compile errors, 5 = a window became visible
               (only with -CheckWindows), other = engine crash.
@@ -49,6 +52,8 @@ param(
 	[int]$Timeout = 600,
 	# Real seconds one test may run.
 	[int]$TestTimeout = 120,
+	# Folder for testScreenshot() images. Default: <repo>\.test-output\screenshots
+	[string]$ScreenshotDir = "",
 	# Print the whole engine output.
 	[switch]$ShowLog,
 	# Fail (exit code 5) if any window of the engine process becomes visible.
@@ -71,6 +76,9 @@ $Engine = (Resolve-Path $Engine).Path
 $DataDir = (Resolve-Path $DataDir).Path
 $ModpackDir = (Resolve-Path $ModpackDir).Path
 $TestsDir = (Resolve-Path $TestsDir).Path
+if (-not $ScreenshotDir) { $ScreenshotDir = Join-Path $repo ".test-output\screenshots" }
+New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
+$ScreenshotDir = (Resolve-Path $ScreenshotDir).Path
 
 $tempProfile = $false
 if (-not $ProfileDir) {
@@ -97,7 +105,7 @@ $argList = @("--profile", "`"$ProfileDir`"", "--profile-mods-only", "--no-steam"
 if ($CompileOnly) {
 	$argList += @("--headless", "--test-scripts", "--no-window")
 } else {
-	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout")
+	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout", "--test-screenshots", "`"$ScreenshotDir`"")
 }
 
 $stdout = Join-Path $ProfileDir "stdout.txt"
