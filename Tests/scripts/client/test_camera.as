@@ -19,12 +19,16 @@ import elements.GuiSkinElement;
 import elements.GuiMarkupText;
 from overlays.ShipInfoBar import AutoCollectAction;
 from gui import getGuiFocus, getRootGuiElement;
+from obj_selection import clearSelection;
+from overlays.ContextMenu import openContextMenu;
 
 Object@ menuPlanet;
 GuiContextMenu@ shownMenu;
 double menuAt = 0.0;
 Object@ tipShip;
 double tipAt = 0.0;
+Object@ defensePlanet;
+double defenseAt = 0.0;
 GuiSkinElement@ shownTip;
 
 // Finds the visible Auto-collect button of the ship info bar in the GUI tree
@@ -77,6 +81,32 @@ void tick(double time) {
 		@menuPlanet = null;
 	}
 
+	// Right-click menu of an own planet while the planet is not selected
+	// (tests/defense_menu.as): it must offer "Start using defense"
+	if(defensePlanet !is null && gameTime >= defenseAt) {
+		clearSelection();
+		if(openContextMenu(defensePlanet)) {
+			GuiContextMenu@ menu = cast<GuiContextMenu>(getGuiFocus());
+			if(menu !is null) {
+				menu.origin = vec2i(screenSize.x / 2 + 90, screenSize.y / 2 - 120);
+				menu.list.position = menu.origin;
+				@shownMenu = menu;
+				string want = format(locale::DEFENSE_ON_OPTION, defensePlanet.name);
+				bool found = false;
+				for(uint i = 0, cnt = menu.list.itemCount; i < cnt; ++i) {
+					if(menu.list.getItem(i) == want)
+						found = true;
+				}
+				testCheck(found, "context menu of an unselected own planet has '" + want + "'");
+			}
+			else
+				testFail("context menu of the planet has no focus");
+		}
+		else
+			testFail("context menu of the planet did not open");
+		@defensePlanet = null;
+	}
+
 	if(tipShip !is null && gameTime >= tipAt) {
 		showButtonTooltip();
 		@tipShip = null;
@@ -104,7 +134,11 @@ void tick(double time) {
 	if(distance > 0 && tab.cam.distance > 0)
 		tab.cam.camera.zoom(distance / tab.cam.distance);
 
-	if(testFilter.findFirst("showcase") >= 0 && obj.owner is playerEmpire) {
+	if(testFilter.findFirst("defense_menu") >= 0 && obj.isPlanet && obj.owner is playerEmpire) {
+		@defensePlanet = obj;
+		defenseAt = gameTime + 0.5;
+	}
+	else if(testFilter.findFirst("showcase") >= 0 && obj.owner is playerEmpire) {
 		selectObject(obj);
 		if(obj.isPlanet) {
 			@menuPlanet = obj;
