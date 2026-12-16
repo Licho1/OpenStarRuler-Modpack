@@ -2,6 +2,26 @@ import orders.Order;
 import systems;
 import regions.regions;
 import ftl;
+from empire import Creeps;
+
+//Anomalies with a visible armed hostile (creeps or enemy empires)
+//in the same system are considered guarded and are not scanned.
+bool isAnomalyGuarded(Anomaly& anom, Empire& emp) {
+	Region@ reg = anom.region;
+	if(reg is null)
+		return false;
+	return reg.findEnemy(emp, emp.hostileMask | Creeps.mask, fleets=true, stations=true, planets=false) !is null;
+}
+
+bool isAnomalyScannable(Anomaly& anom, Empire& emp) {
+	if(!anom.valid)
+		return false;
+	if(anom.getEmpireProgress(emp) >= 1.f)
+		return false;
+	if(!anom.isVisibleTo(emp) && !anom.isKnownTo(emp))
+		return false;
+	return true;
+}
 
 tidy class AutoExploreOrder : Order {
 	Region@ dest;
@@ -9,6 +29,14 @@ tidy class AutoExploreOrder : Order {
 	set_int inner;
 	array<int> edge;
 	uint scoutMask = 0;
+
+	//Anomaly currently being scanned. Not saved: after a load the
+	//order finds it again in the current system.
+	Anomaly@ scanTarget;
+	int scanMoveId = -1;
+	int64 beam = 0;
+	//Anomalies skipped because they were guarded when checked.
+	set_int skipAnomalies;
 
 	AutoExploreOrder(bool useFTL) {
 		ftl = useFTL;
@@ -23,6 +51,7 @@ tidy class AutoExploreOrder : Order {
 	~AutoExploreOrder() {
 		if(dest !is null)
 			dest.ScoutingMask &= ~scoutMask;
+		removeBeam();
 	}
 	
 	void destroy() override {
@@ -30,6 +59,84 @@ tidy class AutoExploreOrder : Order {
 			dest.ScoutingMask &= ~scoutMask;
 			@dest = null;
 		}
+		removeBeam();
+		@scanTarget = null;
+	}
+
+	void removeBeam() {
+		if(beam != 0) {
+			removeGfxEffect(ALL_PLAYERS, beam);
+			beam = 0;
+		}
+	}
+
+	//Finds an anomaly in the region that the empire can scan and that is not guarded.
+	Anomaly@ findScanTarget(Object& obj, Region@ reg) {
+		if(reg is null || reg.anomalyCount == 0)
+			return null;
+		Empire@ owner = obj.owner;
+		Anomaly@ best;
+		double bestDist = INFINITY;
+		bool guardChecked = false;
+		auto@ list = reg.getAnomalies();
+		Object@ cur;
+		while(receive(list, cur)) {
+			Anomaly@ anom = cast<Anomaly>(cur);
+			if(anom is null || skipAnomalies.contains(anom.id))
+				continue;
+			if(!isAnomalyScannable(anom, owner))
+				continue;
+			if(!guardChecked) {
+				guardChecked = true;
+				if(isAnomalyGuarded(anom, owner)) {
+					skipAnomalies.insert(anom.id);
+					return null;
+				}
+			}
+			double d = obj.position.distanceToSQ(anom.position);
+			if(d < bestDist) {
+				@best = anom;
+				bestDist = d;
+			}
+		}
+		return best;
+	}
+
+	//Returns true while the ship is busy scanning an anomaly.
+	bool tickScan(Object& obj, double time) {
+		if(scanTarget is null)
+			@scanTarget = findScanTarget(obj, obj.region);
+		while(scanTarget !is null) {
+			Empire@ owner = obj.owner;
+			if(!isAnomalyScannable(scanTarget, owner) || scanTarget.region !is obj.region) {
+				removeBeam();
+				@scanTarget = findScanTarget(obj, obj.region);
+				continue;
+			}
+			if(isAnomalyGuarded(scanTarget, owner)) {
+				removeBeam();
+				skipAnomalies.insert(scanTarget.id);
+				@scanTarget = null;
+				obj.stopMoving(enterOrbit = false);
+				return false;
+			}
+			break;
+		}
+		if(scanTarget is null)
+			return false;
+
+		if(obj.position.distanceTo(scanTarget.position) < 30.0 + scanTarget.radius + obj.radius) {
+			scanTarget.addProgress(obj.owner, time);
+			if(beam == 0) {
+				beam = (obj.id << 32) | (0x2 << 24);
+				makeBeamEffect(ALL_PLAYERS, beam, obj, scanTarget, 0xffffffff, obj.radius, "Tractor", -1.0);
+			}
+		}
+		else {
+			obj.moveTo(scanTarget, scanMoveId, 15.0 + scanTarget.radius + obj.radius, enterOrbit=false);
+			removeBeam();
+		}
+		return true;
 	}
 
 	void save(SaveFile& msg) {
@@ -43,14 +150,18 @@ tidy class AutoExploreOrder : Order {
 	}
 
 	string get_name() {
-		return "Automically Exploring";
+		if(scanTarget !is null)
+			return "Automatically Exploring: Scan " + scanTarget.name;
+		return "Automatically Exploring";
 	}
 
 	bool get_hasMovement() {
-		return false;
+		return scanTarget !is null;
 	}
 
 	vec3d getMoveDestination(const Object& obj) override {
+		if(scanTarget !is null)
+			return scanTarget.position;
 		return obj.position;
 	}
 	
@@ -110,15 +221,46 @@ tidy class AutoExploreOrder : Order {
 		@dest = to;
 	}
 
+	//Whether a system the empire has already seen contains an anomaly worth flying to.
+	bool hasScanTarget(Object& obj, Region@ reg) {
+		if(reg.anomalyCount == 0)
+			return false;
+		Empire@ owner = obj.owner;
+		auto@ list = reg.getAnomalies();
+		Object@ cur;
+		bool found = false;
+		while(receive(list, cur)) {
+			Anomaly@ anom = cast<Anomaly>(cur);
+			if(anom is null || skipAnomalies.contains(anom.id))
+				continue;
+			if(!isAnomalyScannable(anom, owner))
+				continue;
+			if(isAnomalyGuarded(anom, owner)) {
+				skipAnomalies.insert(anom.id);
+				continue;
+			}
+			found = true;
+		}
+		return found;
+	}
+
 	OrderStatus tick(Object& obj, double time) {
-		if(!obj.hasMover)
+		if(!obj.hasMover) {
+			removeBeam();
 			return OS_COMPLETED;
+		}
 		
 		//Search for nearby systems, by number of jumps
 		if(dest !is null) {
-			if(obj.region is dest)
+			if(obj.region is dest) {
+				dest.ScoutingMask &= ~scoutMask;
 				@dest = null;
+			}
 		}
+		
+		//Scan unguarded anomalies in the current system before moving on
+		if(dest is null && tickScan(obj, time))
+			return OS_BLOCKING;
 		
 		if(dest is null) {
 			if(edge.length == 0) {
@@ -150,7 +292,9 @@ tidy class AutoExploreOrder : Order {
 			double dist = 1.0e35;
 			for(uint i = 0, cnt = newEdge.length; i < cnt; ++i) {
 				auto@ reg = getSystem(newEdge[i]).object;
-				if(reg.SeenMask & mask == 0 && reg.ScoutingMask.value & mask == 0) {
+				if(reg.ScoutingMask.value & mask != 0)
+					continue;
+				if(reg.SeenMask & mask == 0 || hasScanTarget(obj, reg)) {
 					double d = obj.position.distanceTo(reg.position);
 					if(d < dist) {
 						@nearest = reg;
