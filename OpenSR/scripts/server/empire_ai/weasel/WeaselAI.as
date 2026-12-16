@@ -24,6 +24,7 @@ import IAIComponent@ createDiplomacy() from "empire_ai.weasel.Diplomacy";
 import AIComponent@ createConsider() from "empire_ai.weasel.Consider";
 import AIComponent@ createOrbitals() from "empire_ai.weasel.Orbitals";
 import AIComponent@ createInfrastructure() from "empire_ai.weasel.Infrastructure";
+import AIComponent@ createSalvage() from "empire_ai.weasel.Salvage";
 
 import AIComponent@ createHyperdrive() from "empire_ai.weasel.ftl.Hyperdrive";
 import AIComponent@ createGate() from "empire_ai.weasel.ftl.Gate";
@@ -390,6 +391,7 @@ final class AI : AIController, Savable {
 	IAIComponent@ race;
 
 	IAIComponent@ invasion;
+	IAIComponent@ salvage;
 
 	void createComponents() {
 		//NOTE: This is also save/load order, so
@@ -465,6 +467,9 @@ final class AI : AIController, Savable {
 			@invasion = add(createInvasion());
 			addedComponents |= AC_Invasion;
 		}
+
+		//Added last, so saves without it still load the other components in order
+		@salvage = add(createSalvage());
 
 		//if(empire is playerEmpire) {
 			//log(race);
