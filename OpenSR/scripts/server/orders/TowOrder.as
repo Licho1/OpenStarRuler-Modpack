@@ -30,6 +30,21 @@ bool isTowReserved(Object@ obj) {
 	return obj !is null && towReserved.contains(obj.id);
 }
 
+//Whether an empire that is hostile to the owner has planets in the region.
+bool hasHostilePlanets(Empire@ owner, Region@ reg) {
+	uint others = reg.PlanetsMask & ~owner.mask;
+	if(others == 0)
+		return false;
+	for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+		Empire@ other = getEmpire(i);
+		if(other is owner || other.mask & others == 0)
+			continue;
+		if(owner.isHostile(other))
+			return true;
+	}
+	return false;
+}
+
 //Tows an object with the ship's tractor beam.
 // - Tow: cargo and destination are given.
 // - Collect: cargo is given, the destination is the nearest system with own planets.
@@ -262,8 +277,9 @@ tidy class TowOrder : Order {
 				//Objects in our own systems are home already.
 				if(reg.PlanetsMask & mask != 0)
 					continue;
-				//Do not take things out of other empires' systems.
-				if(reg.PlanetsMask & ~mask != 0)
+				//Do not go into systems of empires we are at war with.
+				//Manual towing still works there.
+				if(hasHostilePlanets(owner, reg))
 					continue;
 
 				array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius));
