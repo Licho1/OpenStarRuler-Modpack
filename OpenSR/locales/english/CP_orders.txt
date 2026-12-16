@@ -9,6 +9,8 @@ KEEP_DISTANCE_DESC: <<
 >>
 
 TOW_HERE: Tow here ($1) with $2
+TOW_TO: Tow $1 to...
+TOW_TO_SHIP: Tow $1 here with $2
 TOW_HERE_NONE: Tow here: no idle tractor ship can pull this
 TOW_COLLECT: Tow $1 into own territory
 TOW_AUTO_COLLECT: Auto-collect asteroids and artifacts

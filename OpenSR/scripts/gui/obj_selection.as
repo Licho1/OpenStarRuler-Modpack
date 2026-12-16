@@ -29,6 +29,8 @@ import void openOverlay(Object@ obj) from "tabs.GalaxyTab";
 import void openSupportOverlay(Object@ obj) from "tabs.GalaxyTab";
 import bool canOpenStationBuildMenu() from "overlays.StationBuildMenu";
 import bool openStationBuildMenu(const vec3d& position) from "overlays.StationBuildMenu";
+import bool canOpenTowPointMenu() from "targeting.TowTarget";
+import bool openTowPointMenu(const vec3d& position) from "targeting.TowTarget";
 
 set_int selectedIDs;
 array<Object@> selection;
@@ -186,6 +188,7 @@ vec3d getSelectionPosition(bool onlyMovable = false) {
 Object@ pressedObject;
 double pressedTime;
 bool stationMenuPressed = false;
+bool towMenuPressed = false;
 
 void selectionClick(uint button, bool pressed) {
 	Object@ Hovered = hoveredObject;
@@ -233,6 +236,13 @@ void selectionClick(uint button, bool pressed) {
 				return;
 		}
 
+		//Right-click on empty space with an asteroid or artifact selected: tow it to that point
+		if(button == 1 && Hovered is null && towMenuPressed) {
+			towMenuPressed = false;
+			if(activeCamera !is null && openTowPointMenu(mouseToGrid(mousePos)))
+				return;
+		}
+
 		Tab@ activeTab = ActiveTab;
 		if(activeTab !is null && Hovered !is null)
 			if(activeTab.objectInteraction(Hovered, button, doubleClicked))
@@ -251,6 +261,7 @@ void selectionClick(uint button, bool pressed) {
 	//Go into movement targeting mode
 	else if(button == 1 && Hovered is null) {
 		stationMenuPressed = false;
+		towMenuPressed = false;
 		if(selection.length != 0) {
 			bool hasMovement = false;
 			for(uint i = 0, cnt = selection.length; i < cnt; ++i) {
@@ -265,10 +276,13 @@ void selectionClick(uint button, bool pressed) {
 				targetMovement();
 			else if(canOpenStationBuildMenu())
 				stationMenuPressed = true;
+			else if(canOpenTowPointMenu())
+				towMenuPressed = true;
 		}
 	}
 	else if(button == 1) {
 		stationMenuPressed = false;
+		towMenuPressed = false;
 	}
 }
 

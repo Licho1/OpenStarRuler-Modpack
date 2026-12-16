@@ -11,6 +11,7 @@ import util.icon_view;
 import systems;
 import constructions;
 import tractor_tow;
+from targeting.TowTarget import targetTow, findTowShip;
 
 import dialogs.MessageDialog;
 import dialogs.QuestionDialog;
@@ -811,39 +812,11 @@ class AutoCollect : SelectionOption {
 	}
 };
 
-//Find the own tractor ship that brings the cargo to the destination fastest.
-//Only ships without orders that do not tow anything are used.
-Object@ findTowShip(Object@ cargo, const vec3d& dest) {
-	double cargoMass = getTowCargoMass(cargo);
-	double cargoDist = cargo.position.distanceTo(dest);
-	Object@ best;
-	double bestTime = INFINITY;
-
-	DataList@ objs = playerEmpire.getFlagships();
-	Object@ obj;
-	while(receive(objs, obj)) {
-		if(obj is null || !obj.valid || !obj.hasLeaderAI || !obj.hasMover)
-			continue;
-		if(obj.hasOrders)
-			continue;
-		int ablId = getTractorAbilityId(obj);
-		if(ablId == -1)
-			continue;
-		bool disabled = false;
-		if(getTractorHeld(obj, ablId, disabled) !is null || disabled)
-			continue;
-		double towAccel = getTowAccel(obj, cargoMass);
-		if(towAccel < TOW_MIN_ACCEL)
-			continue;
-		double time = getTowTravelTime(obj.position.distanceTo(cargo.position), obj.maxAcceleration)
-			+ getTowTravelTime(cargoDist, towAccel);
-		if(time < bestTime) {
-			bestTime = time;
-			@best = obj;
-		}
+class TowTo : Option {
+	void call() {
+		targetTow(clicked);
 	}
-	return best;
-}
+};
 
 class ConstructionOption : Option {
 	const ConstructionType@ type;
@@ -1416,7 +1389,12 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 	}
 
 	//Towing with tractor beams
-	if(selected !is null && clicked !is null && selected !is clicked && isTowCargo(selected)) {
+	if(clicked !is null && isTowable(clicked)) {
+		//Clicked object is the cargo: pick a destination, the best free tractor ship tows it
+		addOption(menu, selected, clicked, format(locale::TOW_TO, formatObjectName(clicked)), TowTo(),
+				Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
+	}
+	if(selected !is null && clicked !is null && selected !is clicked && isTowable(selected)) {
 		//Selected object is the cargo: tow it to the clicked object with the best free tractor ship
 		Object@ nameObj = clickedRegion is null ? @clicked : @clickedRegion;
 		vec3d dest = getTowDropPoint(nameObj, selected.position);
@@ -1428,7 +1406,7 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 			addOption(menu, selected, clicked, locale::TOW_HERE_NONE, NoTowShip());
 	}
 	if(selected !is null && selected.owner is playerEmpire && hasTractorBeam(selected)) {
-		if(isTowCargo(clicked))
+		if(isTowable(clicked))
 			addOption(menu, selected, clicked, format(locale::TOW_COLLECT, formatObjectName(clicked)), CollectCargo(),
 					Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
 		else if(clicked is selected)

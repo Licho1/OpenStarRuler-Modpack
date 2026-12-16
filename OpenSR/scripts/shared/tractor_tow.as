@@ -59,6 +59,14 @@ bool isTowCargo(Object@ obj) {
 	return false;
 }
 
+//Objects a player can order to be towed: any asteroid (also one with a
+//mining base, which loses its owner outside that owner's space) and artifacts.
+bool isTowable(Object@ obj) {
+	if(obj is null || !obj.valid)
+		return false;
+	return obj.isAsteroid || obj.isArtifact;
+}
+
 double getTowCargoMass(Object@ obj) {
 	if(obj is null)
 		return 0;
