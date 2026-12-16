@@ -9,6 +9,7 @@ import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.Systems;
 import empire_ai.weasel.Designs;
 import empire_ai.weasel.Movement;
+import bool isSalvageDesign(const Design@ dsg) from "empire_ai.weasel.Salvage";
 
 enum FleetClass {
 	FC_Scout,
@@ -16,6 +17,7 @@ enum FleetClass {
 	FC_Slipstream,
 	FC_Mothership,
 	FC_Defense, // NON-MIT CODE - DOF (AI)
+	FC_Salvage, //Tractor ships that run Auto-collect (Salvage.as)
 
 	FC_ALL
 };
@@ -539,6 +541,8 @@ class Fleets : AIComponent {
 				flAI.fleetClass = FC_Mothership;
 			else if(designClass == DP_Defense)
 				flAI.fleetClass = FC_Defense;
+			else if(obj.isShip && isSalvageDesign(cast<Ship>(obj).blueprint.design))
+				flAI.fleetClass = FC_Salvage;
 			else
 				flAI.fleetClass = FC_Combat;
 
