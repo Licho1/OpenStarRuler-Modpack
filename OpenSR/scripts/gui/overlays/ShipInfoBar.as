@@ -19,6 +19,7 @@ from overlays.Construction import ConstructionOverlay;
 from obj_selection import isSelected, selectObject, clearSelection, addToSelection;
 from tabs.GalaxyTab import zoomTabTo, openOverlay, toggleSupportOverlay;
 import ancient_buffs;
+import tractor_tow;
 
 bool SHIP_INFOBAR_EXPANDED = false;
 
@@ -199,6 +200,8 @@ class ShipInfoBar : InfoBar {
 			actions.addAbilities(ship);
 			actions.addEmpireAbilities(ship.owner, ship);
 			actions.addScouting(ship);
+			if(ship.owner is playerEmpire && hasTractorBeam(ship))
+				actions.add(AutoCollectAction());
 		}
 
 		actions.init(ship);
@@ -659,3 +662,16 @@ int levelStatus = -1;
 void init() {
 	levelStatus = getStatusID("ShipLevel");
 }
+
+class AutoCollectAction : BarAction {
+	void init() override {
+		auto@ type = getAbilityType(TOW_ABILITY);
+		if(type !is null)
+			icon = type.icon;
+		tooltip = locale::TT_TOW_AUTO_COLLECT;
+	}
+
+	void call() override {
+		obj.addAutoCollectOrder(shiftKey);
+	}
+};

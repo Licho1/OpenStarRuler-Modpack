@@ -65,6 +65,9 @@ restricted remote:
 	void addSlipstreamOrder(vec3d target, bool append = false);
 	void addAutoExploreOrder(bool useFTL, bool append = false);
 	void addChaseOrder(Object& target, bool append = false);
+	void addTowOrder(Object& cargo, vec3d dest, bool append = false);
+	void addCollectOrder(Object& cargo, bool append = false);
+	void addAutoCollectOrder(bool append = false);
 
 	void addSecondaryToSlipstream(Object& other);
 	void addWaitOrder(Object@ waitingFor = null, bool append = false, bool moveTo = false);
