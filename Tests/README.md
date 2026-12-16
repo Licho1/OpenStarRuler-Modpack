@@ -30,6 +30,10 @@ Exit codes: 0 passed, 1 a test failed, 2 no test matched the filter, 3 timeout,
 4 script compile errors, 5 a window became visible (`-CheckWindows`), other values
 are engine crashes (the log path is printed; a crash prints a native stack trace).
 
+To test the built Workshop mod (`dist/LichosEdition` on top of the Workshop version of the
+Modpack) instead of `OpenSR/`, use `.\tools\test-mod.ps1` with the same options. It calls this
+runner with `-ModpackDir <parent Modpack> -PackageDir <built mod>`; see `Mod/README.md`.
+
 Useful options: `-ShowLog` (full engine output), `-KeepProfile`, `-CheckWindows`,
 `-TestTimeout <s>`, `-Timeout <s>`, `-ModpackDir`, `-TestsDir`, `-DataDir`, `-Engine`.
 

@@ -45,6 +45,9 @@ param(
 	[string]$TestsDir = "",
 	# Compile/run without the test mod (only the Modpack).
 	[switch]$NoTestMod,
+	# A built mod that derives from the Modpack (tools\build-mod.ps1). It is linked next to
+	# -ModpackDir (which should then be the parent Modpack version), and the tests derive from it.
+	[string]$PackageDir = "",
 	# Profile folder. Default: a new folder in %TEMP%, deleted after a passing run.
 	[string]$ProfileDir = "",
 	[switch]$KeepProfile,
@@ -92,13 +95,34 @@ $ProfileDir = (Resolve-Path $ProfileDir).Path
 $modsDir = Join-Path $ProfileDir "mods"
 New-Item -ItemType Directory -Force $modsDir | Out-Null
 $links = @{ "OpenSR-Modpack" = $ModpackDir }
-if (-not $NoTestMod) { $links["OpenSR-Tests"] = $TestsDir }
+$mod = "OpenSR-Modpack"
+$testScriptsLink = ""
+if ($PackageDir) {
+	$PackageDir = (Resolve-Path $PackageDir).Path
+	$packageFolder = Split-Path -Leaf $PackageDir
+	$packageName = ((Get-Content (Join-Path $PackageDir "modinfo.txt") | Where-Object { $_ -match '^Name:' } |
+		Select-Object -First 1) -replace '^Name:\s*', '').Trim()
+	$links[$packageFolder] = $PackageDir
+	$mod = $packageFolder
+	if (-not $NoTestMod) {
+		# Test mod that derives from the package: own modinfo, test scripts through a junction
+		$testMod = Join-Path $modsDir "OpenSR-Tests"
+		New-Item -ItemType Directory -Force $testMod | Out-Null
+		Set-Content (Join-Path $testMod "modinfo.txt") @("Name: OpenSR Tests", "Derives From: $packageName", "Listed: false", "Compatibility: 200")
+		$testScriptsLink = Join-Path $testMod "scripts"
+		if (Test-Path $testScriptsLink) { cmd /c rmdir "`"$testScriptsLink`"" | Out-Null }
+		New-Item -ItemType Junction -Path $testScriptsLink -Target (Join-Path $TestsDir "scripts") | Out-Null
+		$mod = "OpenSR-Tests"
+	}
+} elseif (-not $NoTestMod) {
+	$links["OpenSR-Tests"] = $TestsDir
+	$mod = "OpenSR-Tests"
+}
 foreach ($name in $links.Keys) {
 	$link = Join-Path $modsDir $name
 	if (Test-Path $link) { cmd /c rmdir "`"$link`"" | Out-Null }
 	New-Item -ItemType Junction -Path $link -Target $links[$name] | Out-Null
 }
-$mod = if ($NoTestMod) { "OpenSR-Modpack" } else { "OpenSR-Tests" }
 
 $argList = @("--profile", "`"$ProfileDir`"", "--profile-mods-only", "--no-steam", "--no-sound",
 	"--timeout", "$Timeout", "--mod", $mod)
@@ -114,6 +138,7 @@ $stderr = Join-Path $ProfileDir "stderr.txt"
 Write-Host "Engine:  $Engine"
 Write-Host "Data:    $DataDir"
 Write-Host "Modpack: $ModpackDir"
+if ($PackageDir) { Write-Host "Package: $PackageDir" }
 if (-not $NoTestMod) { Write-Host "Tests:   $TestsDir" }
 Write-Host "Profile: $ProfileDir"
 
@@ -192,6 +217,7 @@ foreach ($name in $links.Keys) {
 	$link = Join-Path $modsDir $name
 	if (Test-Path $link) { cmd /c rmdir "`"$link`"" | Out-Null }
 }
+if ($testScriptsLink -and (Test-Path $testScriptsLink)) { cmd /c rmdir "`"$testScriptsLink`"" | Out-Null }
 if ($tempProfile -and -not $KeepProfile -and $code -eq 0) {
 	Remove-Item -Recurse -Force $ProfileDir -ErrorAction SilentlyContinue
 } else {

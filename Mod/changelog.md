@@ -1,0 +1,9 @@
+# 1.0
+- First release. Based on OpenSR Modpack v1.2.0 and contains all its fixes.
+- Tractor beam towing: Tow to..., Collect and Auto-collect for asteroids and artifacts.
+- Build stations from the right-click menu.
+- Diplomacy popups for war, peace and surrender offers, with the other empire's portrait.
+- Alert when a vote turns against you.
+- Auto-explore scans unguarded anomalies.
+- AI builds tractor ships and collects artifacts.
+- Fixes: auto-explore stopping at anomalies, deploying stored defense to other empires' planets, guarded debris moving after its guard dies.

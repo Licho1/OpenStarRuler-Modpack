@@ -1,0 +1,129 @@
+<#
+.SYNOPSIS
+  Upload "Licho's Edition" to the Steam Workshop with SteamCMD (new item or update).
+
+.DESCRIPTION
+  1. Builds the mod (tools\build-mod.ps1), unless -NoBuild.
+  2. Writes .cache\workshop\item.vdf: content dist\<Folder>, preview Mod\logo.png,
+     title and description from Mod\mod.psd1 and Mod\description.md, the change note,
+     the visibility, and the item id (WorkshopId in Mod\mod.psd1; empty = new item).
+  3. Runs: steamcmd +login <user> +workshop_build_item item.vdf +quit
+     SteamCMD asks for the password and the Steam Guard code in this console.
+  4. After the first upload, SteamCMD writes the new item id into item.vdf. The script
+     copies it to WorkshopId in Mod\mod.psd1. Commit that change: every later upload
+     then updates the same item, so subscribers get the update.
+
+  -DryRun writes item.vdf and prints it, without SteamCMD.
+
+  Things SteamCMD cannot do; do them once on the item's Workshop page:
+  - "Add/Remove Required Items": add the OpenSR Modpack (Workshop id ParentWorkshopId).
+  - "Add/edit images & videos": add the pictures from Mod\screenshots.
+
+  The account must own Star Ruler 2 (app 282590). The first upload of a new item also
+  needs the Workshop legal agreement accepted on the Steam website.
+
+.EXAMPLE
+  .\tools\publish-mod.ps1 -DryRun
+  .\tools\publish-mod.ps1 -SteamUser myname -Visibility FriendsOnly
+  .\tools\publish-mod.ps1 -SteamUser myname -ChangeNote "Fixed tow order"
+#>
+param(
+	[string]$SteamUser = "",
+	# Public, FriendsOnly, Hidden (only the owner sees it) or Unlisted (anyone with the link)
+	[ValidateSet("Public", "FriendsOnly", "Hidden", "Unlisted")]
+	[string]$Visibility = "FriendsOnly",
+	# Default: the first section of Mod\changelog.md
+	[string]$ChangeNote = "",
+	[string]$SteamCmd = "",
+	[switch]$NoBuild,
+	[switch]$DryRun
+)
+
+$ErrorActionPreference = "Stop"
+$repo = Split-Path -Parent $PSScriptRoot
+$modCfgDir = Join-Path $repo "Mod"
+$cfgPath = Join-Path $modCfgDir "mod.psd1"
+$cfg = Import-PowerShellDataFile $cfgPath
+$appId = "282590"
+
+if (-not $NoBuild) {
+	& (Join-Path $PSScriptRoot "build-mod.ps1")
+	if (-not $?) { throw "build-mod.ps1 failed" }
+}
+$content = Join-Path $repo "dist\$($cfg.Folder)"
+if (-not (Test-Path (Join-Path $content "modinfo.txt"))) { throw "No built mod in $content" }
+
+# Description: the BBCode block of the built modinfo.txt
+$modinfo = Get-Content (Join-Path $content "modinfo.txt") -Encoding UTF8
+$start = [Array]::IndexOf($modinfo, "Description: <<")
+$end = [Array]::IndexOf($modinfo, ">>")
+$description = ($modinfo[($start + 1)..($end - 1)] | ForEach-Object { $_ -replace "^`t", "" }) -join "`n"
+
+if (-not $ChangeNote) {
+	$lines = Get-Content (Join-Path $modCfgDir "changelog.md") -Encoding UTF8
+	$section = @()
+	foreach ($l in $lines) {
+		if ($l -match '^# ') {
+			if ($section.Count) { break }
+			$section += $l.Substring(2)
+			continue
+		}
+		if ($section.Count -and $l.Trim()) { $section += $l }
+	}
+	$ChangeNote = $section -join "`n"
+}
+
+function Format-Vdf([string]$s) { return '"' + $s.Replace('\', '\\').Replace('"', '\"') + '"' }
+
+$visibilityCode = @{ Public = 0; FriendsOnly = 1; Hidden = 2; Unlisted = 3 }[$Visibility]
+$itemId = if ($cfg.WorkshopId) { $cfg.WorkshopId } else { "0" }
+$vdfDir = Join-Path $repo ".cache\workshop"
+New-Item -ItemType Directory -Force $vdfDir | Out-Null
+$vdf = Join-Path $vdfDir "item.vdf"
+$vdfText = @(
+	'"workshopitem"'
+	'{'
+	"`t`"appid`" `"$appId`""
+	"`t`"publishedfileid`" `"$itemId`""
+	"`t`"contentfolder`" $(Format-Vdf $content)"
+	"`t`"previewfile`" $(Format-Vdf (Join-Path $modCfgDir 'logo.png'))"
+	"`t`"visibility`" `"$visibilityCode`""
+	"`t`"title`" $(Format-Vdf $cfg.Name)"
+	"`t`"description`" $(Format-Vdf $description)"
+	"`t`"changenote`" $(Format-Vdf $ChangeNote)"
+	'}'
+) -join "`n"
+[IO.File]::WriteAllText($vdf, $vdfText, (New-Object Text.UTF8Encoding $false))
+
+$what = if ($itemId -eq "0") { "a NEW Workshop item" } else { "Workshop item $itemId" }
+Write-Host "Upload target: $what, visibility $Visibility"
+Write-Host "Content: $content"
+Write-Host "Item file: $vdf"
+if ($DryRun) {
+	Get-Content $vdf | ForEach-Object { Write-Host "  $_" }
+	return
+}
+
+if (-not $SteamUser) { throw "Pass -SteamUser <Steam account name>." }
+if (-not $SteamCmd) {
+	$candidates = @($env:STEAMCMD, "C:\steamcmd\steamcmd.exe", "C:\tools\steamcmd\steamcmd.exe",
+		(Join-Path $repo ".cache\steamcmd\steamcmd.exe")) | Where-Object { $_ }
+	$SteamCmd = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+	if (-not $SteamCmd) { throw "SteamCMD not found. Pass -SteamCmd <path to steamcmd.exe> or set STEAMCMD." }
+}
+
+& $SteamCmd +login $SteamUser +workshop_build_item $vdf +quit
+if ($LASTEXITCODE -ne 0) { throw "SteamCMD failed (exit code $LASTEXITCODE)" }
+
+# SteamCMD writes the item id of a new item back into item.vdf
+$newId = (Select-String -Path $vdf -Pattern '"publishedfileid"\s+"(\d+)"').Matches[0].Groups[1].Value
+if ($newId -and $newId -ne "0" -and $newId -ne $cfg.WorkshopId) {
+	$text = Get-Content $cfgPath -Raw
+	$text = $text -replace 'WorkshopId = "[^"]*"', "WorkshopId = `"$newId`""
+	[IO.File]::WriteAllText($cfgPath, $text, (New-Object Text.UTF8Encoding $false))
+	Write-Host "New Workshop item $newId saved to Mod\mod.psd1. Commit this change."
+	Write-Host "Next: on https://steamcommunity.com/sharedfiles/filedetails/?id=$newId"
+	Write-Host "  - Add/Remove Required Items: OpenSR Modpack (id $($cfg.ParentWorkshopId))"
+	Write-Host "  - Add/edit images & videos: the pictures in Mod\screenshots"
+}
+Write-Host "Done."

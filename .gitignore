@@ -1,3 +1,5 @@
 *.db
 .steam
 .test-output/
+dist/
+.cache/
