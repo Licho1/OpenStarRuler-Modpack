@@ -2,7 +2,8 @@
 // The own tractor ship that brings it there fastest gets the tow order.
 import targeting.PointTarget;
 import tractor_tow;
-from obj_selection import hoveredObject;
+import elements.GuiContextMenu;
+from obj_selection import hoveredObject, selectedObject;
 
 //Find the own tractor ship that brings the cargo to the destination fastest.
 //Only ships without orders that do not tow anything are used.
@@ -88,4 +89,51 @@ void targetTow(Object@ cargo) {
 	if(cargo is null)
 		return;
 	targetPoint(TowTargeting(cargo));
+}
+
+//Right-click on empty space with an asteroid or artifact selected:
+//a menu that tows it to the clicked point.
+class TowPointOption : GuiContextOption {
+	Object@ tower;
+	Object@ cargo;
+	vec3d dest;
+
+	TowPointOption(Object@ tower, Object@ cargo, const vec3d& dest) {
+		@this.tower = tower;
+		@this.cargo = cargo;
+		this.dest = dest;
+	}
+
+	void call(GuiContextMenu@ menu) override {
+		if(tower is null || cargo is null)
+			return;
+		tower.addTowOrder(cargo, dest, shiftKey);
+		sound::order_move.play(priority=true);
+	}
+};
+
+bool canOpenTowPointMenu() {
+	Object@ sel = selectedObject;
+	return sel !is null && isTowable(sel);
+}
+
+bool openTowPointMenu(const vec3d& position) {
+	Object@ cargo = selectedObject;
+	if(cargo is null || !isTowable(cargo))
+		return false;
+	GuiContextMenu menu(mousePos);
+	Object@ tower = findTowShip(cargo, position);
+	GuiContextOption@ opt;
+	if(tower !is null) {
+		@opt = TowPointOption(tower, cargo, position);
+		opt.text = format(locale::TOW_TO_SHIP, cargo.name, tower.name);
+		opt.icon = Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff));
+	}
+	else {
+		@opt = GuiContextOption();
+		opt.text = locale::TOW_HERE_NONE;
+	}
+	menu.addOption(opt);
+	menu.updateAbsolutePosition();
+	return true;
 }
