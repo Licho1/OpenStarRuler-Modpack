@@ -26,6 +26,10 @@ tidy class PickupScript {
 tidy class PickupControl : Component_PickupControl {
 	const PickupType@ type;
 	Object@[] protectors;
+	//The pickup moves together with this protector (the first one).
+	//When it is gone, the pickup stays where it is.
+	Object@ anchor;
+	bool anchorSet = false;
 	vec3d offset;
 
 	PickupControl() {
@@ -62,14 +66,30 @@ tidy class PickupControl : Component_PickupControl {
 		return protectors.length != 0;
 	}
 
+	bool isProtector(Object@ obj) {
+		for(uint i = 0, cnt = protectors.length; i < cnt; ++i) {
+			if(protectors[i] is obj)
+				return true;
+		}
+		return false;
+	}
+
 	void tickPickup(Object& pickup, double time) {
-		if(protectors.length != 0) {
-			if(offset.zero)
-				offset = protectors[0].position - pickup.position;
-			auto@ prot = protectors[0];
-			pickup.position = prot.position + offset;
-			pickup.velocity = prot.velocity;
-			pickup.acceleration = prot.acceleration;
+		if(!anchorSet && protectors.length != 0) {
+			anchorSet = true;
+			@anchor = protectors[0];
+			offset = anchor.position - pickup.position;
+		}
+		if(anchor !is null && (!anchor.valid || !isProtector(anchor)))
+			@anchor = null;
+		if(anchor !is null) {
+			pickup.position = anchor.position - offset;
+			pickup.velocity = anchor.velocity;
+			pickup.acceleration = anchor.acceleration;
+		}
+		else {
+			pickup.velocity = vec3d();
+			pickup.acceleration = vec3d();
 		}
 	}
 
