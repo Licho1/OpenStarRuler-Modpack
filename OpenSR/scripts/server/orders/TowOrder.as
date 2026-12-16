@@ -11,6 +11,11 @@ const double TOW_SEARCH_INTERVAL = 10.0;
 //Seconds to wait after a tractor beam activation before the order checks the beam again.
 //The activation is asynchronous; activating twice on the same object would release it.
 const double TOW_ACTIVATE_DELAY = 1.0;
+//The beam is engaged only when the ship moves slower than this relative to the cargo.
+const double TOW_ENGAGE_SPEED = 1.0;
+//While carrying, the ship waits when the cargo is further away than this.
+//The tractor beam itself drops objects further than 200.
+const double TOW_MAX_LAG = 160.0;
 
 //IDs of objects that a tow order currently works on.
 //Auto-collect skips them, so two ships do not go for the same object.
@@ -188,6 +193,11 @@ tidy class TowOrder : Order {
 
 		if(held is cargo) {
 			//Carry the cargo to the destination
+			if(cargo.position.distanceTo(obj.position) > TOW_MAX_LAG) {
+				//The cargo falls behind; wait so the beam does not lose it
+				stopMove(obj);
+				return OS_BLOCKING;
+			}
 			double arriveDist = obj.radius + 10.0;
 			bool arrived = obj.position.distanceToSQ(dest) <= arriveDist * arriveDist;
 			if(!arrived)
@@ -200,18 +210,37 @@ tidy class TowOrder : Order {
 			return OS_BLOCKING;
 		}
 
-		//Go to the cargo and take it
+		//Drop anything else the beam holds before going for the cargo
+		if(held !is null) {
+			stopMove(obj);
+			obj.activateAbilityFor(obj.owner, ablId, held);
+			nextActivate = gameTime + TOW_ACTIVATE_DELAY;
+			return OS_BLOCKING;
+		}
+
+		//Go to the cargo, stop next to it, then take it
 		double range = obj.getAbilityRange(ablId, cargo);
 		if(range == INFINITY || range <= 0)
 			range = 100.0;
 		range += obj.radius + cargo.radius;
-		if(obj.position.distanceToSQ(cargo.position) > range * range) {
-			obj.moveTo(cargo, moveId, range * 0.85, enterOrbit=false);
+		double distSQ = obj.position.distanceToSQ(cargo.position);
+		bool arrived = false;
+		if(distSQ > range * range * 0.8 * 0.8)
+			arrived = obj.moveTo(cargo, moveId, range * 0.6, enterOrbit=false);
+		if(distSQ > range * range)
+			return OS_BLOCKING;
+		//Do not engage while moving, or the beam pushes the cargo away
+		double relSpeed = (obj.velocity - cargo.velocity).length;
+		if(!arrived && relSpeed > TOW_ENGAGE_SPEED) {
+			if(distSQ <= range * range * 0.8 * 0.8)
+				stopMove(obj);
 			return OS_BLOCKING;
 		}
 		if(obj.inFTL || obj.isAbilityOnCooldown(ablId))
 			return OS_BLOCKING;
 		stopMove(obj);
+		if(relSpeed > TOW_ENGAGE_SPEED)
+			return OS_BLOCKING;
 		obj.activateAbilityFor(obj.owner, ablId, cargo);
 		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
 		return OS_BLOCKING;
@@ -293,7 +322,7 @@ tidy class TowOrder : Order {
 						continue;
 					if(!cand.isVisibleTo(owner) && !cand.isKnownTo(owner))
 						continue;
-					if(cand.isAsteroid && cast<Asteroid>(cand).getAvailableCount() == 0)
+					if(cand.isAsteroid && cast<Asteroid>(cand).getAvailableCount() == 0 && cand.cargoTypes == 0)
 						continue;
 					if(getTowAccel(obj, getTowCargoMass(cand)) < TOW_MIN_ACCEL)
 						continue;
