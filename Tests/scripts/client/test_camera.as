@@ -21,6 +21,9 @@ from overlays.ShipInfoBar import AutoCollectAction;
 from gui import getGuiFocus, getRootGuiElement;
 from obj_selection import clearSelection;
 from overlays.ContextMenu import openContextMenu;
+from tabs.tabbar import newTab, switchToTab, findTab;
+import tabs.Tab;
+from tabs.PlanetsTab import PlanetsTab, createPlanetsTab, PlanetModes;
 
 Object@ menuPlanet;
 GuiContextMenu@ shownMenu;
@@ -133,6 +136,18 @@ void tick(double time) {
 	tab.zoomTo(obj);
 	if(distance > 0 && tab.cam.distance > 0)
 		tab.cam.camera.zoom(distance / tab.cam.distance);
+
+	// Planets tab in production mode (tests/planets_tab.as)
+	if(testFilter.findFirst("planets_tab") >= 0) {
+		PlanetsTab@ ptab = cast<PlanetsTab>(findTab(TC_Planets));
+		if(ptab is null) {
+			@ptab = cast<PlanetsTab>(createPlanetsTab());
+			newTab(ptab);
+		}
+		switchToTab(ptab);
+		ptab.switchMode(PM_PRODUCTION);
+		return;
+	}
 
 	if(testFilter.findFirst("defense_menu") >= 0 && obj.isPlanet && obj.owner is playerEmpire) {
 		@defensePlanet = obj;

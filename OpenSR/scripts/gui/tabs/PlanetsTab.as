@@ -21,6 +21,8 @@ import void zoomTo(Object@ obj) from "tabs.GalaxyTab";
 import void openOverlay(Object@ obj) from "tabs.GalaxyTab";
 
 const int ICON_SIZE = 46;
+const int PROD_ICON = 19;
+const int PROD_GAP = 4;
 
 Color COLOR_DROP(0xaaffaa80);
 Color COLOR_CLEAR(0xaaaaff60);
@@ -54,6 +56,9 @@ class PlanetElement {
 	const ResourceRequirements@ reqs;
 	array<int>@ remaining = null;
 	array<double>@ production = null;
+	array<string> productionText;
+	array<int> productionTextWidth;
+	int productionWidth = 0;
 
 	int numUsed = -1;
 	int numTotal = -1;
@@ -173,9 +178,11 @@ class PlanetElement {
 					else
 						production[i] = obj.getResourceProduction(i);
 				}
+				cacheProductionText();
 			}
 			else {
 				@production = null;
+				productionWidth = 0;
 			}
 
 			//Check statuses
@@ -207,9 +214,33 @@ class PlanetElement {
 			obj.exportResource(0, to.obj);
 	}
 
+	//Production numbers are drawn as [icon][text] pairs above the planet.
+	//Measure the texts, so the numbers are never cut and the planet gets
+	//enough room for them.
+	void cacheProductionText() {
+		const Font@ ft = font::DroidSans_11_Bold;
+		productionText.length = TR_COUNT;
+		productionTextWidth.length = TR_COUNT;
+		productionWidth = 0;
+		for(uint i = 0; i < TR_COUNT; ++i) {
+			if(production[i] > 0.0) {
+				productionText[i] = standardize(production[i], true);
+				productionTextWidth[i] = ft.getDimension(productionText[i]).x;
+				if(productionWidth != 0)
+					productionWidth += PROD_GAP;
+				productionWidth += PROD_ICON + productionTextWidth[i];
+			}
+			else {
+				productionText[i] = "";
+				productionTextWidth[i] = 0;
+			}
+		}
+	}
+
 	void calc() {
 		height = 0;
 		width = 0;
+		coffset = 0;
 		if(showChildren) {
 			for(uint i = 0, cnt = children.length; i < cnt; ++i) {
 				auto@ child = children[i];
@@ -219,9 +250,10 @@ class PlanetElement {
 				width += child.width;
 			}
 		}
-		if(width < minWidth) {
-			coffset = (minWidth - width) / 2;
-			width = minWidth;
+		int needWidth = max(minWidth, productionWidth);
+		if(width < needWidth) {
+			coffset = (needWidth - width) / 2;
+			width = needWidth;
 		}
 		if(width == 0)
 			width = 50;
@@ -409,35 +441,26 @@ class PlanetElement {
 				ft.draw(pos=area+vec2i(1,1), text=moneyText, color=colors::Black, horizAlign=0.5);
 				ft.draw(pos=area, text=moneyText, color=color, horizAlign=0.5);
 			}
-			if(production !is null) {
-				int tot = 0;
+			if(production !is null && productionWidth > 0) {
+				const Font@ ft = font::DroidSans_11_Bold;
+				vec2i pos(iconPos.center.x - productionWidth/2, iconPos.topLeft.y - 16);
 				for(uint i = 0; i < TR_COUNT; ++i) {
-					if(production[i] > 0.0)
-						tot += 1;
-				}
-				if(tot > 0) {
-					int tw = min(width, tot * 40);
-					int step = tw / tot;
+					if(production[i] <= 0.0)
+						continue;
+					Sprite sprt = getTileResourceSprite(i);
+					sprt.draw(recti_area(pos, vec2i(20)));
+					string text = productionText[i];
+					int tw = productionTextWidth[i];
+					//The area is as wide as the text, so the text is never cut
+					recti area = recti_area(pos+vec2i(PROD_ICON,-1), vec2i(tw + 2, 24));
+					Color color = getTileResourceColor(i);
+					ft.draw(pos=area+vec2i(-1,-1), text=text, color=colors::Black);
+					ft.draw(pos=area+vec2i(1,-1), text=text, color=colors::Black);
+					ft.draw(pos=area+vec2i(-1,1), text=text, color=colors::Black);
+					ft.draw(pos=area+vec2i(1,1), text=text, color=colors::Black);
+					ft.draw(pos=area, text=text, color=color);
 
-					vec2i pos(iconPos.center.x - tw/2, iconPos.topLeft.y - 16);
-					for(uint i = 0; i < TR_COUNT; ++i) {
-						double amt = production[i];
-						if(amt > 0) {
-							Sprite sprt = getTileResourceSprite(i);
-							sprt.draw(recti_area(pos, vec2i(20)));
-							string text = standardize(amt, true);
-							const Font@ ft = font::DroidSans_11_Bold;
-							recti area = recti_area(pos+vec2i(18,-1), vec2i(24));
-							Color color = getTileResourceColor(i);
-							ft.draw(pos=area+vec2i(-1,-1), text=text, color=colors::Black, horizAlign=0.5);
-							ft.draw(pos=area+vec2i(1,-1), text=text, color=colors::Black, horizAlign=0.5);
-							ft.draw(pos=area+vec2i(-1,1), text=text, color=colors::Black, horizAlign=0.5);
-							ft.draw(pos=area+vec2i(1,1), text=text, color=colors::Black, horizAlign=0.5);
-							ft.draw(pos=area, text=text, color=color, horizAlign=0.5);
-
-							pos.x += step;
-						}
-					}
+					pos.x += PROD_ICON + tw + PROD_GAP;
 				}
 			}
 			if(numTotal != -1) {
