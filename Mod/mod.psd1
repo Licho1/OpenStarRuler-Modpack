@@ -3,7 +3,10 @@
 	Name = "Licho's Edition"
 	# Folder name of the built mod (dist\<Folder>). Players never see it.
 	Folder = "LichosEdition"
-	# The mod derives from this mod. It must be installed too (Workshop: required item).
+	# $true: the mod contains the whole OpenSR Modpack with our changes and needs nothing else.
+	# $false: the mod contains only our changes and derives from Parent (players install both).
+	Standalone = $true
+	# Parent mod, used only by a derived build.
 	Parent = "OpenSR Modpack"
 	# Steam Workshop item of the parent mod.
 	ParentWorkshopId = "2340626368"

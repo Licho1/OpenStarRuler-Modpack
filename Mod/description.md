@@ -1,6 +1,6 @@
 Bugfixes, UI improvements and AI improvements for Star Ruler 2, built on top of the OpenSR Modpack.
 
-**Requires the OpenSR Modpack.** Subscribe to it too. Licho's Edition contains all fixes and improvements of the OpenSR Modpack and adds the changes below. Multiplayer works when all players have the same version of both mods.
+**Standalone:** Licho's Edition contains all fixes and improvements of the OpenSR Modpack (v1.2.0) and adds the changes below. You do not need the OpenSR Modpack. Do not enable both at the same time. In multiplayer, all players need the same version of Licho's Edition.
 
 # Tractor beam towing
 - **Tow to...** in the right-click menu of an asteroid or artifact: click where it should go, and the nearest free tractor ship brings it there.

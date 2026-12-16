@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Build the mod (tools\build-mod.ps1) and check it the way players get it:
-  the parent OpenSR Modpack at ParentCommit (the Workshop version) plus the built mod.
+  Build the mod (tools\build-mod.ps1) and check it the way players get it.
 
 .DESCRIPTION
-  The parent Modpack files are exported once to .cache\parent-<commit>\OpenSR.
-  Then tools\run-tests.ps1 runs with -ModpackDir <parent> -PackageDir dist\<Folder>,
-  so the tests and the compile check use only what a player has installed.
+  Standalone mod: tools\run-tests.ps1 runs with only dist\<Folder> (-PackageDir, -NoModpack).
+  Derived mod: the parent Modpack at ParentCommit (the Workshop version) is exported once to
+  .cache\parent-<commit>\OpenSR and linked next to the built mod.
+  So the tests and the compile check use only what a player has installed.
 
   -DataDir selects the base game scripts. Default is OpenStarRuler-Data. Use the Steam
   install (for example "C:\programy\hry\steam\steamapps\common\Star Ruler 2") to check
@@ -36,8 +36,9 @@ if (-not $NoBuild) {
 }
 $package = Join-Path $repo "dist\$($cfg.Folder)"
 
+$standalone = (Get-Content (Join-Path $package "modinfo.txt") | Where-Object { $_ -match '^Derives From:' }).Count -eq 0
 $parent = Join-Path $repo ".cache\parent-$($cfg.ParentCommit.Substring(0, 10))"
-if (-not (Test-Path (Join-Path $parent "OpenSR\modinfo.txt"))) {
+if (-not $standalone -and -not (Test-Path (Join-Path $parent "OpenSR\modinfo.txt"))) {
 	if (Test-Path $parent) { Remove-Item -Recurse -Force $parent }
 	New-Item -ItemType Directory -Force $parent | Out-Null
 	$tar = Join-Path $parent "parent.tar"
@@ -49,11 +50,12 @@ if (-not (Test-Path (Join-Path $parent "OpenSR\modinfo.txt"))) {
 }
 
 $runArgs = @{
-	ModpackDir = (Join-Path $parent "OpenSR")
+	ModpackDir = $(if ($standalone) { $package } else { Join-Path $parent "OpenSR" })
 	PackageDir = $package
 	DataDir = $DataDir
 	Filter = $Filter
 }
+if ($standalone) { $runArgs.NoModpack = $true }
 if ($CompileOnly) { $runArgs.CompileOnly = $true }
 if ($CheckWindows) { $runArgs.CheckWindows = $true }
 if ($ShowLog) { $runArgs.ShowLog = $true }

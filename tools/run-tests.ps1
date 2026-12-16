@@ -45,9 +45,11 @@ param(
 	[string]$TestsDir = "",
 	# Compile/run without the test mod (only the Modpack).
 	[switch]$NoTestMod,
-	# A built mod that derives from the Modpack (tools\build-mod.ps1). It is linked next to
-	# -ModpackDir (which should then be the parent Modpack version), and the tests derive from it.
+	# A built mod (tools\build-mod.ps1). The tests derive from it. A derived mod needs its parent:
+	# -ModpackDir is then the parent Modpack version. A standalone mod needs -NoModpack.
 	[string]$PackageDir = "",
+	# With -PackageDir: the package is standalone, so do not link -ModpackDir.
+	[switch]$NoModpack,
 	# Profile folder. Default: a new folder in %TEMP%, deleted after a passing run.
 	[string]$ProfileDir = "",
 	[switch]$KeepProfile,
@@ -102,6 +104,7 @@ if ($PackageDir) {
 	$packageFolder = Split-Path -Leaf $PackageDir
 	$packageName = ((Get-Content (Join-Path $PackageDir "modinfo.txt") | Where-Object { $_ -match '^Name:' } |
 		Select-Object -First 1) -replace '^Name:\s*', '').Trim()
+	if ($NoModpack) { $links.Remove("OpenSR-Modpack") }
 	$links[$packageFolder] = $PackageDir
 	$mod = $packageFolder
 	if (-not $NoTestMod) {
@@ -137,7 +140,7 @@ $stderr = Join-Path $ProfileDir "stderr.txt"
 
 Write-Host "Engine:  $Engine"
 Write-Host "Data:    $DataDir"
-Write-Host "Modpack: $ModpackDir"
+if ($PackageDir -and $NoModpack) { Write-Host "Modpack: (not used)" } else { Write-Host "Modpack: $ModpackDir" }
 if ($PackageDir) { Write-Host "Package: $PackageDir" }
 if (-not $NoTestMod) { Write-Host "Tests:   $TestsDir" }
 Write-Host "Profile: $ProfileDir"

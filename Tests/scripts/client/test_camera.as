@@ -3,7 +3,9 @@
 //
 // Showcase tests (filter names "showcase", see tests/showcase.as) also select the
 // focused object when the player owns it. For a planet, the station build menu
-// opens next to it one second later.
+// opens next to it one second later. For a ship, the tooltip of its Auto-collect
+// button is shown one second later (a tooltip box at the button, because the test
+// does not move the mouse).
 from tabs.tabbar import ActiveTab;
 from tabs.GalaxyTab import GalaxyTab;
 from obj_selection import selectObject;
@@ -11,11 +13,48 @@ import bool openStationBuildMenu(const vec3d& position) from "overlays.StationBu
 import bool canOpenStationBuildMenu() from "overlays.StationBuildMenu";
 from obj_selection import get_selectedObject;
 import elements.GuiContextMenu;
-from gui import getGuiFocus;
+import elements.IGuiElement;
+import elements.BaseGuiElement;
+import elements.GuiSkinElement;
+import elements.GuiMarkupText;
+from overlays.ShipInfoBar import AutoCollectAction;
+from gui import getGuiFocus, getRootGuiElement;
 
 Object@ menuPlanet;
 GuiContextMenu@ shownMenu;
 double menuAt = 0.0;
+Object@ tipShip;
+double tipAt = 0.0;
+GuiSkinElement@ shownTip;
+
+// Finds the visible Auto-collect button of the ship info bar in the GUI tree
+IGuiElement@ findAutoCollect(IGuiElement@ elem) {
+	if(elem is null || !elem.visible)
+		return null;
+	if(cast<AutoCollectAction>(elem) !is null)
+		return elem;
+	for(uint i = 0, cnt = elem.childCount; i < cnt; ++i) {
+		IGuiElement@ found = findAutoCollect(elem.getChild(i));
+		if(found !is null)
+			return found;
+	}
+	return null;
+}
+
+void showButtonTooltip() {
+	IGuiElement@ btn = findAutoCollect(getRootGuiElement());
+	if(btn is null) {
+		testLog("showcase: Auto-collect button not found");
+		return;
+	}
+	// Same look as the button's tooltip: SS_Tooltip background, width 400, 10 padding
+	@shownTip = GuiSkinElement(null, recti_area(vec2i(), vec2i(400, 100)), SS_Tooltip);
+	GuiMarkupText txt(shownTip, recti_area(vec2i(10, 10), vec2i(380, 20)), locale::TT_TOW_AUTO_COLLECT);
+	recti bpos = btn.absolutePosition;
+	int height = txt.size.height + 20;
+	shownTip.size = vec2i(400, height);
+	shownTip.position = vec2i(bpos.topLeft.x, bpos.topLeft.y - height - 6);
+}
 
 void tick(double time) {
 	if(!isTestRun)
@@ -38,6 +77,11 @@ void tick(double time) {
 		@menuPlanet = null;
 	}
 
+	if(tipShip !is null && gameTime >= tipAt) {
+		showButtonTooltip();
+		@tipShip = null;
+	}
+
 	double distance = 0;
 	Object@ obj = testTakeCameraFocus(distance);
 	if(obj is null)
@@ -46,6 +90,10 @@ void tick(double time) {
 	if(shownMenu !is null) {
 		shownMenu.remove();
 		@shownMenu = null;
+	}
+	if(shownTip !is null) {
+		shownTip.remove();
+		@shownTip = null;
 	}
 	GalaxyTab@ tab = cast<GalaxyTab>(ActiveTab);
 	if(tab is null) {
@@ -61,6 +109,10 @@ void tick(double time) {
 		if(obj.isPlanet) {
 			@menuPlanet = obj;
 			menuAt = gameTime + 1.0;
+		}
+		else if(obj.isShip) {
+			@tipShip = obj;
+			tipAt = gameTime + 1.0;
 		}
 	}
 }

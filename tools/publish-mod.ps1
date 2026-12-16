@@ -16,8 +16,9 @@
   -DryRun writes item.vdf and prints it, without SteamCMD.
 
   Things SteamCMD cannot do; do them once on the item's Workshop page:
-  - "Add/Remove Required Items": add the OpenSR Modpack (Workshop id ParentWorkshopId).
   - "Add/edit images & videos": add the pictures from Mod\screenshots.
+  - Only for a derived build: "Add/Remove Required Items", add the OpenSR Modpack
+    (Workshop id ParentWorkshopId).
 
   The account must own Star Ruler 2 (app 282590). The first upload of a new item also
   needs the Workshop legal agreement accepted on the Steam website.
@@ -124,7 +125,7 @@ if ($newId -and $newId -ne "0" -and $newId -ne $cfg.WorkshopId) {
 	[IO.File]::WriteAllText($cfgPath, $text, (New-Object Text.UTF8Encoding $false))
 	Write-Host "New Workshop item $newId saved to Mod\mod.psd1. Commit this change."
 	Write-Host "Next: on https://steamcommunity.com/sharedfiles/filedetails/?id=$newId"
-	Write-Host "  - Add/Remove Required Items: OpenSR Modpack (id $($cfg.ParentWorkshopId))"
 	Write-Host "  - Add/edit images & videos: the pictures in Mod\screenshots"
+	if (-not $cfg.Standalone) { Write-Host "  - Add/Remove Required Items: OpenSR Modpack (id $($cfg.ParentWorkshopId))" }
 }
 Write-Host "Done."

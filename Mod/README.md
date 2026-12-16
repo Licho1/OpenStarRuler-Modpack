@@ -15,18 +15,20 @@ This folder holds what is needed to make the "Licho's Edition" mod from this rep
 
 ## What the mod contains
 
-The mod has `Derives From: OpenSR Modpack`. It contains only the files of `OpenSR/` that
-differ from the Modpack version on the Workshop (`ParentCommit`, OpenSR Modpack v1.2.0).
-Players must subscribe to the OpenSR Modpack too. A derived mod cannot delete a file of
-its parent, so the build stops if such a file was deleted.
+The mod is standalone (`Standalone = $true` in `mod.psd1`): it contains the whole `OpenSR/`
+(the OpenSR Modpack with our changes), `credits.md` and `COPYING.md`, with its own
+`modinfo.txt` and logo. Players do not need the OpenSR Modpack and must not enable both.
 
-`.\tools\build-mod.ps1 -Standalone` makes a copy of the whole `OpenSR/` that does not need
-the Modpack (not used for the Workshop).
+`.\tools\build-mod.ps1 -Derived` makes a mod with `Derives From: OpenSR Modpack` instead.
+It contains only the files of `OpenSR/` that differ from the Modpack version on the
+Workshop (`ParentCommit`, OpenSR Modpack v1.2.0), and players need the Modpack too.
+A derived mod cannot delete a file of its parent, so that build stops if such a file was deleted.
 
 ## Release steps
 
 1. Write the new section in `changelog.md` and, if needed, update `description.md`.
-2. Check the mod as players get it (Workshop Modpack + this mod):
+2. Check the mod as players get it (only the built mod; for a derived build, on top of the
+   Workshop Modpack):
    ```powershell
    .\tools\test-mod.ps1
    .\tools\test-mod.ps1 -CompileOnly -DataDir "C:\programy\hry\steam\steamapps\common\Star Ruler 2"
@@ -38,9 +40,8 @@ the Modpack (not used for the Workshop).
    Default visibility is Public (`-Visibility FriendsOnly|Unlisted|Hidden` for others).
    SteamCMD (found in `C:\programy\devel\steamcmd` or `$env:STEAMCMD`) asks for the password and the Steam Guard code. After the first upload the
    script writes the new item id to `mod.psd1`; commit it. Later uploads update the same item.
-4. Only after the first upload, on the item's Workshop page:
-   - "Add/Remove Required Items": add the OpenSR Modpack.
-   - "Add/edit images & videos": add the pictures from `screenshots/`.
+4. Only after the first upload, on the item's Workshop page: "Add/edit images & videos",
+   add the pictures from `screenshots/`.
 
 Another way to upload: `.\tools\build-mod.ps1 -Install` copies the mod to
 `Documents\My Games\Star Ruler 2\mods\LichosEdition`. In the game, Mods > Edit
@@ -50,6 +51,5 @@ from `WorkshopId`, so set `WorkshopId` after the first in-game upload too.
 
 ## Playing
 
-All players need the same version of the OpenSR Modpack and of Licho's Edition, and
-enable "Licho's Edition" in the Mods menu. The game loads the OpenSR Modpack files under it
-(the test runs start only `--mod` of the derived mod, and the log shows the Modpack applied).
+All players need the same version of Licho's Edition. In the Mods menu, enable
+"Licho's Edition" and disable the OpenSR Modpack.

@@ -5,13 +5,15 @@
 .DESCRIPTION
   Settings are in Mod\mod.psd1. The result is dist\<Folder> (default dist\LichosEdition).
 
-  Default (derived mod): the folder contains only the files of OpenSR\ that differ from
-  the Modpack version on the Workshop (ParentCommit), plus a modinfo.txt with
-  "Derives From: OpenSR Modpack". Players must also have the OpenSR Modpack.
+  Standalone (Standalone = $true in mod.psd1, or -Standalone): the folder contains the
+  whole OpenSR\, its own modinfo.txt and logo, and COPYING.md. It does not need the
+  OpenSR Modpack; players must not enable both.
+
+  Derived (Standalone = $false, or -Derived): the folder contains only the files of OpenSR\
+  that differ from the Modpack version on the Workshop (ParentCommit), plus a modinfo.txt
+  with "Derives From: OpenSR Modpack". Players must also have the OpenSR Modpack.
   A derived mod cannot delete a file of its parent, so the build fails if a file of
   OpenSR\ was deleted since ParentCommit.
-
-  -Standalone: the folder contains the whole OpenSR\ and does not need the Modpack.
 
   The files come from the working tree, so uncommitted changes are included (the
   script prints a warning). Tests\, tools\ and the repository files are never included.
@@ -28,6 +30,7 @@
 param(
 	[string]$OutDir = "",
 	[switch]$Standalone,
+	[switch]$Derived,
 	# Copy the built mod to <game profile>\mods\<Folder> (the folder the Steam game reads local mods from).
 	[switch]$Install,
 	[string]$ProfileModsDir = (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "My Games\Star Ruler 2\mods")
@@ -40,6 +43,7 @@ $cfg = Import-PowerShellDataFile (Join-Path $modCfgDir "mod.psd1")
 if (-not $OutDir) { $OutDir = Join-Path $repo "dist" }
 $out = Join-Path $OutDir $cfg.Folder
 $src = Join-Path $repo "OpenSR"
+$Standalone = (-not $Derived) -and ($Standalone -or $cfg.Standalone)
 
 function Invoke-Git {
 	$res = & git -C $repo @args
@@ -68,7 +72,8 @@ function ConvertTo-BBCode([string[]]$lines) {
 }
 
 # Files to copy, relative to OpenSR\
-$skip = @("modinfo.txt", "logo.png", "credits.md")
+$skip = @("modinfo.txt", "logo.png")
+if (-not $Standalone) { $skip += "credits.md" }
 if ($Standalone) {
 	$files = Get-ChildItem $src -Recurse -File | ForEach-Object { $_.FullName.Substring($src.Length + 1).Replace('\', '/') }
 } else {
@@ -117,6 +122,7 @@ $modinfo += "Compatibility: 200"
 Set-Content -Path (Join-Path $out "modinfo.txt") -Value $modinfo -Encoding UTF8
 
 Copy-Item (Join-Path $modCfgDir "logo.png") (Join-Path $out "logo.png")
+if ($Standalone) { Copy-Item (Join-Path $repo "COPYING.md") (Join-Path $out "COPYING.md") }
 if ($cfg.WorkshopId) { Set-Content -Path (Join-Path $out ".steam") -Value $cfg.WorkshopId -NoNewline -Encoding ASCII }
 
 $kind = if ($Standalone) { "standalone" } else { "derives from '$($cfg.Parent)' at $($cfg.ParentCommit.Substring(0, 7))" }

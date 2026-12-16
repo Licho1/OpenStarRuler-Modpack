@@ -1,5 +1,5 @@
 # 1.0
-- First release. Based on OpenSR Modpack v1.2.0 and contains all its fixes.
+- First release. Contains the whole OpenSR Modpack v1.2.0 with all its fixes; it does not need the Modpack.
 - Tractor beam towing: Tow to..., Collect and Auto-collect for asteroids and artifacts.
 - Build stations from the right-click menu.
 - Diplomacy popups for war, peace and surrender offers, with the other empire's portrait.
