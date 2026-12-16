@@ -261,6 +261,7 @@ bool test_scans_anomaly_in_current_system(double elapsed) {
 // must keep its auto-explore order. When the guard is gone, the scout must come
 // back to it and scan it.
 Scenario@ guarded;
+array<uint> savedSeen;
 Ship@ guard;
 double arrivedAt = -1.0;
 double guardKilledAt = -1.0;
@@ -290,7 +291,11 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 		testCheck(s.target !is null, "found a system without hostiles");
 		if(s.target is null)
 			return true;
-		// All other systems count as explored, so the target is the only place to go
+		// All other systems count as explored, so the target is the only place to go.
+		// finishGuarded() puts the old state back for later tests.
+		savedSeen.length = systemCount;
+		for(uint i = 0, cnt = systemCount; i < cnt; ++i)
+			savedSeen[i] = getSystem(i).object.SeenMask;
 		for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 			Region@ reg = getSystem(i).object;
 			if(reg is s.target)
@@ -380,6 +385,8 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 }
 
 bool finishGuarded() {
+	for(uint i = 0, cnt = savedSeen.length; i < cnt; ++i)
+		getSystem(i).object.SeenMask = savedSeen[i];
 	guarded.removeScout();
 	if(guard !is null && guard.valid)
 		guard.destroy();

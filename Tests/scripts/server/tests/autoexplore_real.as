@@ -1,0 +1,143 @@
+// Auto-explore in the normal generated galaxy, without test setup in the systems.
+// Every anomaly in a system the scout visited must be scanned, unless the system
+// has hostile armed ships or stations.
+import object_creation;
+import systems;
+import orders;
+from empire import Creeps;
+
+Ship@ realScout;
+bool realOrdered = false;
+double realNextLog = 0.0;
+array<Region@> visited;
+array<uint> entries;
+Region@ lastRegion;
+// Screenshot of the scout while it scans a debris field
+int shotState = 0;
+double shotAt = 0.0;
+
+bool realHostiles(Region& reg) {
+	uint mask = playerEmpire.hostileMask | Creeps.mask;
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.OuterRadius), reg.position + vec3d(reg.OuterRadius), mask);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ obj = objs[i];
+		if(obj.region !is reg || !obj.valid)
+			continue;
+		if(obj.isOrbital)
+			return true;
+		if(obj.isShip && cast<Ship>(obj).MaxDPS > 0.0)
+			return true;
+	}
+	return false;
+}
+
+array<Anomaly@>@ anomaliesIn(Region& reg) {
+	array<Anomaly@> result;
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.OuterRadius), reg.position + vec3d(reg.OuterRadius), 0);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ obj = objs[i];
+		if(obj.type == OT_Anomaly && obj.valid && obj.region is reg)
+			result.insertLast(cast<Anomaly>(obj));
+	}
+	return result;
+}
+
+bool test_scans_anomalies_in_visited_systems(double elapsed) {
+	if(realScout is null) {
+		if(playerEmpire.planetCount == 0)
+			return elapsed > 10.0;
+		Planet@ planet = playerEmpire.planetList[0];
+		const Design@ dsg = playerEmpire.getDesign("Scout");
+		testCheck(dsg !is null, "player has the Scout design");
+		if(dsg is null)
+			return true;
+		@realScout = createShip(planet.position + vec3d(planet.radius + 100.0, 0, 0), dsg, playerEmpire, free=true);
+		gameSpeed = 10.0;
+		return false;
+	}
+	if(!realOrdered) {
+		if(realScout.region is null && elapsed < 10.0)
+			return false;
+		realScout.addAutoExploreOrder(true);
+		realOrdered = true;
+		return false;
+	}
+
+	if(realScout.valid && realScout.region !is null && realScout.region !is lastRegion) {
+		@lastRegion = realScout.region;
+		int index = -1;
+		for(uint i = 0, cnt = visited.length; i < cnt; ++i) {
+			if(visited[i] is lastRegion)
+				index = int(i);
+		}
+		if(index < 0) {
+			visited.insertLast(lastRegion);
+			entries.insertLast(1);
+		}
+		else {
+			entries[index] += 1;
+		}
+	}
+	if(elapsed >= realNextLog) {
+		realNextLog = elapsed + 60.0;
+		testLog("t=" + int(elapsed) + " visited=" + visited.length + " region="
+			+ (realScout.region is null ? "none" : realScout.region.name) + " valid=" + realScout.valid);
+	}
+	if(shotState == 0 && realScout.valid && realScout.region !is null) {
+		array<Anomaly@>@ near = anomaliesIn(realScout.region);
+		for(uint i = 0, cnt = near.length; i < cnt; ++i) {
+			float p = near[i].getEmpireProgress(playerEmpire);
+			if(p > 0.2f && p < 0.6f && near[i].position.distanceTo(realScout.position) < 60.0) {
+				gameSpeed = 1.0;
+				testFocusCamera(realScout, 250.0);
+				shotState = 1;
+				shotAt = elapsed;
+				break;
+			}
+		}
+	}
+	else if(shotState == 1 && elapsed - shotAt > 3.0) {
+		testScreenshot("autoexplore_scanning_debris");
+		gameSpeed = 10.0;
+		shotState = 2;
+	}
+	if(elapsed < 900.0 && realScout.valid)
+		return false;
+
+	// Report and check every visited system with anomalies
+	uint total = 0, scanned = 0, missed = 0;
+	for(uint i = 0, cnt = visited.length; i < cnt; ++i) {
+		Region@ reg = visited[i];
+		array<Anomaly@>@ list = anomaliesIn(reg);
+		if(list.length == 0)
+			continue;
+		bool hostile = realHostiles(reg);
+		for(uint j = 0, jcnt = list.length; j < jcnt; ++j) {
+			Anomaly@ anom = list[j];
+			++total;
+			bool done = anom.getEmpireProgress(playerEmpire) >= 1.f;
+			if(done)
+				++scanned;
+			string info = reg.name + ": " + anom.name + " scanned=" + done + " known=" + anom.isKnownTo(playerEmpire)
+				+ " hostiles=" + hostile + " fromCenter=" + int(anom.position.distanceTo(reg.position))
+				+ " radius=" + int(reg.radius);
+			testLog(info);
+			// The system the scout is in at the end may still be in progress
+			if(!done && !hostile && reg !is realScout.region) {
+				++missed;
+				testFail("not scanned: " + info);
+			}
+		}
+	}
+	// The scout must not keep coming back into systems with hostiles.
+	// Passing through on the way to another system counts too, so allow a few.
+	for(uint i = 0, cnt = visited.length; i < cnt; ++i) {
+		if(realHostiles(visited[i]))
+			testCheck(entries[i] <= 3, "entered system with hostiles " + visited[i].name + " " + entries[i] + " times");
+	}
+	testLog("visited=" + visited.length + " anomalies=" + total + " scanned=" + scanned + " missed=" + missed);
+	if(realScout.valid)
+		realScout.destroy();
+	gameSpeed = 1.0;
+	return true;
+}
