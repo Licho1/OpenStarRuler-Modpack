@@ -1,3 +1,6 @@
+# 1.1
+- Support ship auto-buy keeps the shipyard busy: the next support starts right after the previous one, with no pause.
+
 # 1.0
 - First release. Contains the whole OpenSR Modpack v1.2.0 with all its fixes; it does not need the Modpack.
 - Tractor beam towing: Tow to..., Collect and Auto-collect for asteroids and artifacts.
