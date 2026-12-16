@@ -1336,7 +1336,8 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 	}
 
 	//Defense projection
-	if((selected is clicked && selected.owner is playerEmpire && selected.isPlanet)
+	//Any own planet, also when another object (a fleet, another planet) is selected
+	if((clicked.isPlanet && clickedOwner is playerEmpire)
 			|| (clickedRegion !is null && clickedRegion.PlanetsMask & playerEmpire.mask != 0)
 			|| (clickedOwner is playerEmpire && clicked.isOrbital && clicked.hasLeaderAI && clicked.region !is null && clicked.region.TradeMask & playerEmpire.TradeMask.value != 0 && clicked.SupplyCapacity > 0)
 			|| playerEmpire.isDefending(clicked)) {
