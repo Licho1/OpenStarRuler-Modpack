@@ -1,7 +1,7 @@
 import systems;
 import navigation.SmartCamera;
 from navigation.elevation import getElevationIntersect, getElevation;
-from input import activeCamera;
+from input import activeCamera, mouseToGrid;
 import ftl;
 import tabs.Tab;
 import orbitals;
@@ -27,6 +27,8 @@ import void pinObject(Tab@ _tab, Object@ obj, bool floating) from "tabs.GalaxyTa
 import void zoomTabTo(Object@ obj) from "tabs.GalaxyTab";
 import void openOverlay(Object@ obj) from "tabs.GalaxyTab";
 import void openSupportOverlay(Object@ obj) from "tabs.GalaxyTab";
+import bool canOpenStationBuildMenu() from "overlays.StationBuildMenu";
+import bool openStationBuildMenu(const vec3d& position) from "overlays.StationBuildMenu";
 
 set_int selectedIDs;
 array<Object@> selection;
@@ -183,6 +185,7 @@ vec3d getSelectionPosition(bool onlyMovable = false) {
 
 Object@ pressedObject;
 double pressedTime;
+bool stationMenuPressed = false;
 
 void selectionClick(uint button, bool pressed) {
 	Object@ Hovered = hoveredObject;
@@ -223,6 +226,13 @@ void selectionClick(uint button, bool pressed) {
 			return;
 		}
 
+		//Right-click on empty space with a builder selected: build stations at that point
+		if(button == 1 && Hovered is null && stationMenuPressed) {
+			stationMenuPressed = false;
+			if(activeCamera !is null && openStationBuildMenu(mouseToGrid(mousePos)))
+				return;
+		}
+
 		Tab@ activeTab = ActiveTab;
 		if(activeTab !is null && Hovered !is null)
 			if(activeTab.objectInteraction(Hovered, button, doubleClicked))
@@ -240,6 +250,7 @@ void selectionClick(uint button, bool pressed) {
 	}
 	//Go into movement targeting mode
 	else if(button == 1 && Hovered is null) {
+		stationMenuPressed = false;
 		if(selection.length != 0) {
 			bool hasMovement = false;
 			for(uint i = 0, cnt = selection.length; i < cnt; ++i) {
@@ -252,7 +263,12 @@ void selectionClick(uint button, bool pressed) {
 
 			if(hasMovement)
 				targetMovement();
+			else if(canOpenStationBuildMenu())
+				stationMenuPressed = true;
 		}
+	}
+	else if(button == 1) {
+		stationMenuPressed = false;
 	}
 }
 
