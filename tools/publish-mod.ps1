@@ -24,14 +24,14 @@
 
 .EXAMPLE
   .\tools\publish-mod.ps1 -DryRun
-  .\tools\publish-mod.ps1 -SteamUser myname -Visibility FriendsOnly
+  .\tools\publish-mod.ps1 -SteamUser myname
   .\tools\publish-mod.ps1 -SteamUser myname -ChangeNote "Fixed tow order"
 #>
 param(
 	[string]$SteamUser = "",
 	# Public, FriendsOnly, Hidden (only the owner sees it) or Unlisted (anyone with the link)
 	[ValidateSet("Public", "FriendsOnly", "Hidden", "Unlisted")]
-	[string]$Visibility = "FriendsOnly",
+	[string]$Visibility = "Public",
 	# Default: the first section of Mod\changelog.md
 	[string]$ChangeNote = "",
 	[string]$SteamCmd = "",
@@ -104,9 +104,10 @@ if ($DryRun) {
 	return
 }
 
-if (-not $SteamUser) { throw "Pass -SteamUser <Steam account name>." }
+if (-not $SteamUser) { $SteamUser = Read-Host "Steam account name" }
+if (-not $SteamUser) { throw "No Steam account name." }
 if (-not $SteamCmd) {
-	$candidates = @($env:STEAMCMD, "C:\steamcmd\steamcmd.exe", "C:\tools\steamcmd\steamcmd.exe",
+	$candidates = @($env:STEAMCMD, "C:\programy\devel\steamcmd\steamcmd.exe", "C:\steamcmd\steamcmd.exe", "C:\tools\steamcmd\steamcmd.exe",
 		(Join-Path $repo ".cache\steamcmd\steamcmd.exe")) | Where-Object { $_ }
 	$SteamCmd = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 	if (-not $SteamCmd) { throw "SteamCMD not found. Pass -SteamCmd <path to steamcmd.exe> or set STEAMCMD." }

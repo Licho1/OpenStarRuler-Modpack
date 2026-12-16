@@ -33,9 +33,10 @@ the Modpack (not used for the Workshop).
    ```
 3. Upload:
    ```powershell
-   .\tools\publish-mod.ps1 -SteamUser <account> -Visibility FriendsOnly
+   .\tools\publish-mod.ps1 -SteamUser <account>
    ```
-   SteamCMD asks for the password and the Steam Guard code. After the first upload the
+   Default visibility is Public (`-Visibility FriendsOnly|Unlisted|Hidden` for others).
+   SteamCMD (found in `C:\programy\devel\steamcmd` or `$env:STEAMCMD`) asks for the password and the Steam Guard code. After the first upload the
    script writes the new item id to `mod.psd1`; commit it. Later uploads update the same item.
 4. Only after the first upload, on the item's Workshop page:
    - "Add/Remove Required Items": add the OpenSR Modpack.
