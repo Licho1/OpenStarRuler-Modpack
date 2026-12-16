@@ -11,6 +11,7 @@ import influence;
 import util.formatting;
 import vote_stance;
 import dialogs.QuestionDialog;
+import notifications.empire_popup;
 from dialog import addDialog;
 
 import tabs.tabbar;
@@ -31,8 +32,8 @@ uint knownContact = 0;
 array<double> warPendingSince;
 array<double> warNotifiedAt;
 array<double> ownWarAt;
-array<QuestionDialog@> warPopups;
-array<QuestionDialog@> treatyPopups;
+array<EmpirePopupDialog@> warPopups;
+array<EmpirePopupDialog@> treatyPopups;
 array<int> treatyPopupIds;
 
 double voteWatchTimer = 0.0;
@@ -84,14 +85,13 @@ class WarPopupCallback : QuestionDialogCallback {
 };
 
 void showWarPopup(Empire@ emp, bool declaredByThem) {
-	QuestionDialog@ prev = warPopups[emp.index];
+	EmpirePopupDialog@ prev = warPopups[emp.index];
 	if(prev !is null && !prev.Closed)
 		return;
 
 	string text = format(declaredByThem ? locale::POPUP_WAR_DECLARED : locale::POPUP_WAR_STARTED,
 			formatEmpireName(emp));
-	QuestionDialog dlg(locale::POPUP_WAR_TITLE, text, WarPopupCallback(), null);
-	dlg.titleBox.color = Color(0xe00000ff);
+	EmpirePopupDialog dlg(locale::POPUP_WAR_TITLE, emp, text, WarPopupCallback(), Color(0xe00000ff));
 	dlg.addButton(locale::POPUP_OK);
 	dlg.addButton(locale::POPUP_OPEN_DIPLOMACY);
 	addDialog(dlg);
@@ -198,8 +198,8 @@ void showTreatyPopup(TreatyEventNotification@ tn) {
 		text += "\n\n"+locale::POPUP_VASSAL_WARNING;
 
 	//The first button is the safe choice, so pressing enter does nothing harmful
-	QuestionDialog dlg(locale::POPUP_DIPLOMACY_TITLE, text,
-			TreatyPopupCallback(id, tn.treaty.hasClause("ConstClause")), null);
+	EmpirePopupDialog dlg(locale::POPUP_DIPLOMACY_TITLE, tn.empOne, text,
+			TreatyPopupCallback(id, tn.treaty.hasClause("ConstClause")));
 	dlg.addButton(locale::POPUP_LATER);
 	dlg.addButton(locale::ACCEPT, colors::Green);
 	dlg.addButton(locale::DECLINE, colors::Red);
