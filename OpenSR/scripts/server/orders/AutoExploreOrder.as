@@ -4,13 +4,55 @@ import regions.regions;
 import ftl;
 from empire import Creeps;
 
-//Anomalies with a visible armed hostile (creeps or enemy empires)
-//in the same system are considered guarded and are not scanned.
+//Anomalies with a visible armed hostile ship or a hostile station (creeps or
+//enemy empires) in the same system are considered guarded and are not scanned.
+//This runs inside the ship's order tick, so it must not call region
+//methods that return data (Region::findEnemy throws there). It uses
+//findInBox and safe object methods only.
 bool isAnomalyGuarded(Anomaly& anom, Empire& emp) {
 	Region@ reg = anom.region;
 	if(reg is null)
 		return false;
-	return reg.findEnemy(emp, emp.hostileMask | Creeps.mask, fleets=true, stations=true, planets=false) !is null;
+	uint hostile = emp.hostileMask | Creeps.mask;
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.OuterRadius), reg.position + vec3d(reg.OuterRadius), hostile);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ other = objs[i];
+		if(!other.valid || other.region !is reg)
+			continue;
+		Empire@ owner = other.owner;
+		if(owner is null || owner.mask & hostile == 0)
+			continue;
+		if(!other.isVisibleTo(emp))
+			continue;
+		if(other.isOrbital)
+			return true;
+		if(other.isShip) {
+			//A fleet leader with real strength, or any armed ship. Support ships
+			//have no leader AI, but they still guard after their flagship is gone.
+			if(other.hasLeaderAI && other.getFleetStrength() >= 100.0)
+				return true;
+			if(cast<Ship>(other).MaxDPS > 0.0)
+				return true;
+		}
+	}
+	return false;
+}
+
+//Anomalies in a system. Region::getAnomalies() is not reliable when it is called
+//from a ship's order tick (tests saw an empty list while anomalyCount > 0),
+//so this uses findInBox.
+array<Anomaly@>@ regionAnomalies(Region& reg) {
+	array<Anomaly@> result;
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.OuterRadius), reg.position + vec3d(reg.OuterRadius), 0);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ obj = objs[i];
+		if(obj.type != OT_Anomaly || !obj.valid || obj.region !is reg)
+			continue;
+		Anomaly@ anom = cast<Anomaly>(obj);
+		if(anom !is null)
+			result.insertLast(anom);
+	}
+	return result;
 }
 
 bool isAnomalyScannable(Anomaly& anom, Empire& emp) {
@@ -23,6 +65,13 @@ bool isAnomalyScannable(Anomaly& anom, Empire& emp) {
 	return true;
 }
 
+//Game seconds an anomaly is skipped after it was found guarded the first time.
+const double SKIP_TIME_MIN = 60.0;
+//Longest skip after it was found guarded many times.
+const double SKIP_TIME_MAX = 600.0;
+//Shortest wait before searching again when everything is explored.
+const double SKIP_WAIT_MIN = 10.0;
+
 tidy class AutoExploreOrder : Order {
 	Region@ dest;
 	bool ftl = false;
@@ -34,9 +83,18 @@ tidy class AutoExploreOrder : Order {
 	//order finds it again in the current system.
 	Anomaly@ scanTarget;
 	int scanMoveId = -1;
+	uint scanRetries = 0;
 	int64 beam = 0;
-	//Anomalies skipped because they were guarded when checked.
-	set_int skipAnomalies;
+	//Anomalies skipped because they were guarded (or could not be reached) when
+	//checked. A skip lasts for a time only, so the ship comes back when the guard
+	//is gone. Each new skip of the same anomaly doubles the time, up to a limit,
+	//so a ship that cannot see the guard does not fly back too often.
+	array<Anomaly@> skipped;
+	array<double> skippedUntil;
+	array<double> skippedFor;
+	//When everything is explored but skipped anomalies are left, the ship
+	//waits until this game time and then searches again.
+	double waitUntil = 0.0;
 
 	AutoExploreOrder(bool useFTL) {
 		ftl = useFTL;
@@ -70,6 +128,51 @@ tidy class AutoExploreOrder : Order {
 		}
 	}
 
+	int skipIndex(Anomaly& anom) {
+		for(uint i = 0, cnt = skipped.length; i < cnt; ++i) {
+			if(skipped[i] is anom)
+				return int(i);
+		}
+		return -1;
+	}
+
+	void skip(Anomaly& anom) {
+		int index = skipIndex(anom);
+		if(index < 0) {
+			skipped.insertLast(anom);
+			skippedFor.insertLast(SKIP_TIME_MIN);
+			skippedUntil.insertLast(gameTime + SKIP_TIME_MIN);
+			return;
+		}
+		//Skipped again: the earlier skip has ended, so wait longer this time
+		if(gameTime >= skippedUntil[index])
+			skippedFor[index] = min(skippedFor[index] * 2.0, SKIP_TIME_MAX);
+		skippedUntil[index] = gameTime + skippedFor[index];
+	}
+
+	bool isSkipped(Anomaly& anom) {
+		int index = skipIndex(anom);
+		return index >= 0 && gameTime < skippedUntil[index];
+	}
+
+	//Skipped anomalies that the empire still has to scan. Returns the
+	//earliest game time at which one of them can be checked again, or -1.
+	double nextSkippedCheck(Empire& emp) {
+		double next = -1.0;
+		for(int i = int(skipped.length) - 1; i >= 0; --i) {
+			Anomaly@ anom = skipped[i];
+			if(anom is null || !anom.valid || anom.getEmpireProgress(emp) >= 1.f) {
+				skipped.removeAt(i);
+				skippedUntil.removeAt(i);
+				skippedFor.removeAt(i);
+				continue;
+			}
+			if(next < 0.0 || skippedUntil[i] < next)
+				next = skippedUntil[i];
+		}
+		return next;
+	}
+
 	//Finds an anomaly in the region that the empire can scan and that is not guarded.
 	Anomaly@ findScanTarget(Object& obj, Region@ reg) {
 		if(reg is null || reg.anomalyCount == 0)
@@ -78,18 +181,17 @@ tidy class AutoExploreOrder : Order {
 		Anomaly@ best;
 		double bestDist = INFINITY;
 		bool guardChecked = false;
-		auto@ list = reg.getAnomalies();
-		Object@ cur;
-		while(receive(list, cur)) {
-			Anomaly@ anom = cast<Anomaly>(cur);
-			if(anom is null || skipAnomalies.contains(anom.id))
+		array<Anomaly@>@ list = regionAnomalies(reg);
+		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+			Anomaly@ anom = list[i];
+			if(isSkipped(anom))
 				continue;
 			if(!isAnomalyScannable(anom, owner))
 				continue;
 			if(!guardChecked) {
 				guardChecked = true;
 				if(isAnomalyGuarded(anom, owner)) {
-					skipAnomalies.insert(anom.id);
+					skip(anom);
 					return null;
 				}
 			}
@@ -102,21 +204,35 @@ tidy class AutoExploreOrder : Order {
 		return best;
 	}
 
+	//The move id belongs to the move toward one anomaly. Reusing it for another
+	//anomaly makes moveTo report the old move as finished, and the ship stops.
+	void setScanTarget(Anomaly@ target) {
+		if(target is scanTarget)
+			return;
+		@scanTarget = target;
+		scanMoveId = -1;
+		scanRetries = 0;
+	}
+
 	//Returns true while the ship is busy scanning an anomaly.
 	bool tickScan(Object& obj, double time) {
 		if(scanTarget is null)
-			@scanTarget = findScanTarget(obj, obj.region);
-		while(scanTarget !is null) {
+			setScanTarget(findScanTarget(obj, obj.region));
+		for(uint tries = 0; scanTarget !is null; ++tries) {
+			if(tries >= 8) {
+				setScanTarget(null);
+				break;
+			}
 			Empire@ owner = obj.owner;
 			if(!isAnomalyScannable(scanTarget, owner) || scanTarget.region !is obj.region) {
 				removeBeam();
-				@scanTarget = findScanTarget(obj, obj.region);
+				setScanTarget(findScanTarget(obj, obj.region));
 				continue;
 			}
 			if(isAnomalyGuarded(scanTarget, owner)) {
 				removeBeam();
-				skipAnomalies.insert(scanTarget.id);
-				@scanTarget = null;
+				skip(scanTarget);
+				setScanTarget(null);
 				obj.stopMoving(enterOrbit = false);
 				return false;
 			}
@@ -133,7 +249,17 @@ tidy class AutoExploreOrder : Order {
 			}
 		}
 		else {
-			obj.moveTo(scanTarget, scanMoveId, 15.0 + scanTarget.radius + obj.radius, enterOrbit=false);
+			//moveTo returns true when the mover has stopped. That can happen before the
+			//ship is in scan range, so give a new move order then. Give up on the
+			//anomaly after a few tries, so the ship cannot get stuck on it.
+			if(obj.moveTo(scanTarget, scanMoveId, 15.0 + scanTarget.radius + obj.radius, enterOrbit=false)) {
+				scanMoveId = -1;
+				if(++scanRetries > 5) {
+					skip(scanTarget);
+					setScanTarget(null);
+					return false;
+				}
+			}
 			removeBeam();
 		}
 		return true;
@@ -226,17 +352,16 @@ tidy class AutoExploreOrder : Order {
 		if(reg.anomalyCount == 0)
 			return false;
 		Empire@ owner = obj.owner;
-		auto@ list = reg.getAnomalies();
-		Object@ cur;
+		array<Anomaly@>@ list = regionAnomalies(reg);
 		bool found = false;
-		while(receive(list, cur)) {
-			Anomaly@ anom = cast<Anomaly>(cur);
-			if(anom is null || skipAnomalies.contains(anom.id))
+		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+			Anomaly@ anom = list[i];
+			if(isSkipped(anom))
 				continue;
 			if(!isAnomalyScannable(anom, owner))
 				continue;
 			if(isAnomalyGuarded(anom, owner)) {
-				skipAnomalies.insert(anom.id);
+				skip(anom);
 				continue;
 			}
 			found = true;
@@ -262,6 +387,9 @@ tidy class AutoExploreOrder : Order {
 		if(dest is null && tickScan(obj, time))
 			return OS_BLOCKING;
 		
+		if(dest is null && gameTime < waitUntil)
+			return OS_BLOCKING;
+
 		if(dest is null) {
 			if(edge.length == 0) {
 				uint sysIndex = obj.region !is null ? obj.region.SystemId : findNearestRegion(obj.position).SystemId;
@@ -283,9 +411,17 @@ tidy class AutoExploreOrder : Order {
 				}
 			}
 			
-			//TODO: Notify the player that their auto-explore is done
-			if(newEdge.length == 0)
-				return OS_COMPLETED;
+			if(newEdge.length == 0) {
+				//Everything is explored. If guarded anomalies are left, wait and
+				//check them again later, so they are scanned once the guard is gone.
+				edge.length = 0;
+				inner.clear();
+				double next = nextSkippedCheck(obj.owner);
+				if(next < 0.0)
+					return OS_COMPLETED;
+				waitUntil = max(next, gameTime + SKIP_WAIT_MIN);
+				return OS_BLOCKING;
+			}
 			
 			uint mask = obj.owner.mask;
 			Region@ nearest;
