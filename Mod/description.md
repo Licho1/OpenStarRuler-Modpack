@@ -4,15 +4,17 @@ Bugfixes, UI improvements and AI improvements for Star Ruler 2, built on top of 
 
 # Tractor beam towing
 - **Tow to...** in the right-click menu of an asteroid or artifact: click where it should go, and the nearest free tractor ship brings it there.
-- **Collect:** right-click an asteroid or artifact with a tractor ship. The ship brings it home. Asteroids go to a planet that can build mining bases on them.
-- **Auto-collect:** a new button for tractor ships. The ship finds free asteroids and artifacts nearby and brings them home one by one.
+- **Collect:** right-click an asteroid or artifact with a tractor ship. The ship brings it home. Asteroids go to your planet with the highest labor income, where you can build a mining base on them.
+- **Auto-collect:** a new button for tractor ships. The ship finds free asteroids and artifacts nearby, also in your own systems, and brings them home one by one.
 - Towed objects arrive exactly at the destination and stay there.
 
 # Interface
 - **Build stations from the right-click menu:** select a planet, right-click empty space in a system, and choose an orbital or station to build there.
 - **Diplomacy popups:** war declarations, peace offers and surrender offers show a popup with the other empire's portrait, flag and name. You can accept or decline directly.
 - **Losing votes:** when a vote you take part in turns against you, its notification comes back, flashes and shows LOSING.
-- **Auto-explore** scans anomalies that are not guarded, and comes back to guarded ones when the guard is gone.
+- **Auto-explore** scans anomalies that are not guarded, also on the far side of a system, and comes back to guarded ones when the guard is gone. Scouts avoid systems where they saw an enemy fleet.
+- **Start using defense** is in the right-click menu of any of your planets, whatever is selected.
+- **Support auto-buy** keeps the shipyard busy, with no pause between supports.
 
 # AI
 - The AI builds tractor ships and collects free artifacts and asteroids with them.
