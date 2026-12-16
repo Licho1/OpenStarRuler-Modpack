@@ -1,0 +1,8 @@
+Name: OpenSR Tests
+Description: <<
+	Script tests for the OpenSR Modpack. Not a gameplay mod.
+	Run them with tools/run-tests.ps1 (needs the engine with --test support).
+>>
+Derives From: OpenSR Modpack
+Listed: false
+Compatibility: 200

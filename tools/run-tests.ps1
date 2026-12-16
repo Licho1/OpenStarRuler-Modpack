@@ -1,0 +1,192 @@
+<#
+.SYNOPSIS
+  Run OpenSR Modpack script tests, or a script compile check, without any visible window.
+
+.DESCRIPTION
+  Starts the engine headless: the game window is created hidden, there is no sound,
+  no Steam, no autosave, no mouse capture. Each run uses a new profile folder in
+  %TEMP%, so it does not touch Documents\My Games\Star Ruler 2 and parallel runs
+  do not share logs, settings or the script cache.
+
+  The mods come from this repository, not from <Data>\mods:
+    <profile>\mods\OpenSR-Modpack -> <repo>\OpenSR   (the gameplay mod)
+    <profile>\mods\OpenSR-Tests   -> <repo>\Tests    (test scripts, derives from the Modpack)
+  The engine is started with --profile-mods-only, so only these two mods exist.
+  This works from any Modpack worktree.
+
+  Test mode (default) starts a new game and runs every "test_*" function in
+  Tests\scripts\server\tests\*.as whose name "<file>.<test>" matches -Filter.
+  Compile mode (-CompileOnly) only compiles all scripts.
+
+  Exit codes: 0 = passed, 1 = a test failed, 2 = no test matched,
+              3 = timeout, 4 = script compile errors, 5 = a window became visible
+              (only with -CheckWindows), other = engine crash.
+
+.EXAMPLE
+  .\tools\run-tests.ps1
+  .\tools\run-tests.ps1 -Filter movement
+  .\tools\run-tests.ps1 -Filter "smoke.*,movement.ship_moves_to_target"
+  .\tools\run-tests.ps1 -CompileOnly
+#>
+param(
+	# Comma separated names or wildcards, matched against "<file>.<test>" (without "test_").
+	[string]$Filter = "*",
+	[switch]$CompileOnly,
+	# Base game data folder (scripts\, data\ of OpenStarRuler-Data). Used as working directory.
+	[string]$DataDir = "C:\work\OpenStarRuler\OpenStarRuler-Data",
+	# Engine with --headless/--test support.
+	[string]$Engine = "",
+	# Modpack mod folder. Default: <repo>\OpenSR
+	[string]$ModpackDir = "",
+	# Test mod folder. Default: <repo>\Tests
+	[string]$TestsDir = "",
+	# Compile/run without the test mod (only the Modpack).
+	[switch]$NoTestMod,
+	# Profile folder. Default: a new folder in %TEMP%, deleted after a passing run.
+	[string]$ProfileDir = "",
+	[switch]$KeepProfile,
+	# Real seconds before the engine stops itself.
+	[int]$Timeout = 600,
+	# Real seconds one test may run.
+	[int]$TestTimeout = 120,
+	# Print the whole engine output.
+	[switch]$ShowLog,
+	# Fail (exit code 5) if any window of the engine process becomes visible.
+	[switch]$CheckWindows
+)
+
+$ErrorActionPreference = "Stop"
+$repo = Split-Path -Parent $PSScriptRoot
+if (-not $ModpackDir) { $ModpackDir = Join-Path $repo "OpenSR" }
+if (-not $TestsDir) { $TestsDir = Join-Path $repo "Tests" }
+if (-not $Engine) {
+	$candidates = @(
+		"C:\work\OpenStarRuler\headless-bin\win64\Star Ruler 2.exe",
+		"C:\work\OpenStarRuler\OpenStarRuler\bin\win64\Star Ruler 2.exe"
+	)
+	$Engine = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+	if (-not $Engine) { throw "Engine not found. Pass -Engine <path to Star Ruler 2.exe>." }
+}
+$Engine = (Resolve-Path $Engine).Path
+$DataDir = (Resolve-Path $DataDir).Path
+$ModpackDir = (Resolve-Path $ModpackDir).Path
+$TestsDir = (Resolve-Path $TestsDir).Path
+
+$tempProfile = $false
+if (-not $ProfileDir) {
+	$ProfileDir = Join-Path ([IO.Path]::GetTempPath()) ("osr-test-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+	$tempProfile = $true
+}
+New-Item -ItemType Directory -Force $ProfileDir | Out-Null
+$ProfileDir = (Resolve-Path $ProfileDir).Path
+
+# Link the mod folders into the profile
+$modsDir = Join-Path $ProfileDir "mods"
+New-Item -ItemType Directory -Force $modsDir | Out-Null
+$links = @{ "OpenSR-Modpack" = $ModpackDir }
+if (-not $NoTestMod) { $links["OpenSR-Tests"] = $TestsDir }
+foreach ($name in $links.Keys) {
+	$link = Join-Path $modsDir $name
+	if (Test-Path $link) { cmd /c rmdir "`"$link`"" | Out-Null }
+	New-Item -ItemType Junction -Path $link -Target $links[$name] | Out-Null
+}
+$mod = if ($NoTestMod) { "OpenSR-Modpack" } else { "OpenSR-Tests" }
+
+$argList = @("--profile", "`"$ProfileDir`"", "--profile-mods-only", "--no-steam", "--no-sound",
+	"--timeout", "$Timeout", "--mod", $mod)
+if ($CompileOnly) {
+	$argList += @("--headless", "--test-scripts", "--no-window")
+} else {
+	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout")
+}
+
+$stdout = Join-Path $ProfileDir "stdout.txt"
+$stderr = Join-Path $ProfileDir "stderr.txt"
+
+Write-Host "Engine:  $Engine"
+Write-Host "Data:    $DataDir"
+Write-Host "Modpack: $ModpackDir"
+if (-not $NoTestMod) { Write-Host "Tests:   $TestsDir" }
+Write-Host "Profile: $ProfileDir"
+
+if ($CheckWindows -and -not ("OsrWindowCheck" -as [type])) {
+	Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class OsrWindowCheck {
+	delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+	[DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+	[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+	[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+	[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);
+	public static List<string> Visible(uint pid, out int total) {
+		var res = new List<string>(); int count = 0;
+		EnumWindows((h, l) => {
+			uint p; GetWindowThreadProcessId(h, out p);
+			if (p == pid) {
+				count++;
+				if (IsWindowVisible(h)) { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); res.Add("'" + sb.ToString() + "'"); }
+			}
+			return true;
+		}, IntPtr.Zero);
+		total = count; return res;
+	}
+}
+"@
+}
+
+# -WindowStyle Hidden: no console window for the engine process
+$proc = Start-Process -FilePath $Engine -ArgumentList $argList -WorkingDirectory $DataDir `
+	-WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+
+$visibleSeen = @()
+$maxWindows = 0
+while (-not $proc.HasExited) {
+	if ($CheckWindows) {
+		$total = 0
+		$vis = [OsrWindowCheck]::Visible([uint32]$proc.Id, [ref]$total)
+		if ($total -gt $maxWindows) { $maxWindows = $total }
+		foreach ($v in $vis) { if ($visibleSeen -notcontains $v) { $visibleSeen += $v } }
+	}
+	Start-Sleep -Milliseconds 100
+}
+$proc.WaitForExit()
+$code = $proc.ExitCode
+
+$lines = @()
+if (Test-Path $stdout) { $lines = Get-Content $stdout }
+# Show real source paths instead of the junction paths in the profile
+foreach ($name in $links.Keys) {
+	$from = Join-Path $modsDir $name
+	$lines = $lines | ForEach-Object { $_.Replace($from, $links[$name]) }
+}
+if ($ShowLog) {
+	$lines | ForEach-Object { Write-Host $_ }
+} else {
+	$lines | Where-Object { $_ -match '^\[TEST\]|ERROR|Error \(|\.as:$|^ Compiling |Script Exception|Failed to build|Unhandled exception|Exception code|^\s+#\d+ |compile errors' } |
+		ForEach-Object { Write-Host $_ }
+}
+
+if ($CheckWindows) {
+	if ($visibleSeen.Count -gt 0) {
+		Write-Host "WINDOW CHECK FAILED: visible windows: $($visibleSeen -join ', ')"
+		if ($code -eq 0) { $code = 5 }
+	} else {
+		Write-Host "Window check: no visible window (the process had up to $maxWindows hidden top-level windows)."
+	}
+}
+
+Write-Host "Exit code: $code"
+# Remove the junctions first: deleting a junction with Remove-Item -Recurse can delete the target's files
+foreach ($name in $links.Keys) {
+	$link = Join-Path $modsDir $name
+	if (Test-Path $link) { cmd /c rmdir "`"$link`"" | Out-Null }
+}
+if ($tempProfile -and -not $KeepProfile -and $code -eq 0) {
+	Remove-Item -Recurse -Force $ProfileDir -ErrorAction SilentlyContinue
+} else {
+	Write-Host "Log: $(Join-Path $ProfileDir 'log.txt')"
+}
+exit $code

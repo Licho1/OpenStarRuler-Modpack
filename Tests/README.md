@@ -1,0 +1,77 @@
+# OpenSR Tests
+
+Script tests for the OpenSR Modpack. This folder is a separate mod ("OpenSR Tests",
+derives from "OpenSR Modpack"). It is not part of the gameplay mod in `OpenSR/`, and
+the gameplay mod does not need it.
+
+The tests need an engine with headless test support (Licho1/OpenStarRuler, branch
+`feature/headless-testing`). A build is in `C:\work\OpenStarRuler\headless-bin\win64`.
+With that engine nothing becomes visible: the game window is created hidden, and
+there is no sound, Steam, autosave or mouse capture.
+
+## Run
+
+From the repository root (any Modpack worktree):
+
+```powershell
+.\tools\run-tests.ps1                      # all tests
+.\tools\run-tests.ps1 -Filter movement     # tests whose name contains "movement"
+.\tools\run-tests.ps1 -Filter "smoke.*"    # wildcards, comma separated
+.\tools\run-tests.ps1 -CompileOnly         # only compile all scripts (about 3 s)
+.\tools\run-tests.ps1 -CompileOnly -NoTestMod   # compile the Modpack without the tests
+```
+
+Each run uses a new profile folder in `%TEMP%` (settings, log, script cache), so runs
+from different worktrees can run at the same time and `Documents\My Games\Star Ruler 2`
+is not touched. The script links `OpenSR\` and `Tests\` of this repository into that
+profile; `<Data>\mods` is not used.
+
+Exit codes: 0 passed, 1 a test failed, 2 no test matched the filter, 3 timeout,
+4 script compile errors, 5 a window became visible (`-CheckWindows`), other values
+are engine crashes (the log path is printed; a crash prints a native stack trace).
+
+Useful options: `-ShowLog` (full engine output), `-KeepProfile`, `-CheckWindows`,
+`-TestTimeout <s>`, `-Timeout <s>`, `-ModpackDir`, `-TestsDir`, `-DataDir`, `-Engine`.
+
+## Write a test
+
+Put a `.as` file in `Tests/scripts/server/tests/`. It is a normal server script module
+(module name `tests.<file>`), so it can `import` anything server scripts can.
+Every global function whose name starts with `test_` is a test. The test name is
+`<file>.<function without test_>`.
+
+Two forms:
+
+```angelscript
+// Runs once, after the new game has started.
+void test_galaxy_generated() {
+	testCheck(systemCount > 0, "galaxy has systems");
+}
+
+// Runs every frame until it returns true. 'elapsed' is game time since the test began.
+bool test_ship_arrives(double elapsed) {
+	if(elapsed > 60.0) {
+		testFail("ship did not arrive");
+		return true;
+	}
+	return ship.position.distanceTo(target) < 20.0;
+}
+```
+
+Available functions (only in the test engine; do not use them in `OpenSR/`):
+
+- `testCheck(bool condition, const string& message)`: records a failure if false. The test continues.
+- `testFail(const string& message)`: records a failure.
+- `testLog(const string& message)`: prints a line to the output.
+- `isTestRun`, `isHeadless`, `testFilter`: read-only globals.
+
+Notes:
+
+- The game is a quick-start game with default settings (one galaxy, AI empires).
+- Tests run one after another in the same game, in file and function order. A test can
+  change the game state for later tests; keep tests independent where you can.
+- Game time follows real time multiplied by `gameSpeed`. To wait for something, raise
+  `gameSpeed` and check a condition with a game-time limit, not a fixed number of frames.
+  Set `gameSpeed` back to 1 at the end.
+- A script exception fails the test and prints the exception and line.
+- Test functions run on the main thread while the game simulation runs on other threads.
