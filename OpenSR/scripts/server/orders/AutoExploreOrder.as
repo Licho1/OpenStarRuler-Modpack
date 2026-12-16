@@ -6,11 +6,47 @@ from empire import Creeps;
 
 //Anomalies with a visible armed hostile (creeps or enemy empires)
 //in the same system are considered guarded and are not scanned.
+//This runs inside the ship's order tick, so it must not call region
+//methods that return data (Region::findEnemy throws there). It uses
+//findInBox and safe object methods only.
 bool isAnomalyGuarded(Anomaly& anom, Empire& emp) {
 	Region@ reg = anom.region;
 	if(reg is null)
 		return false;
-	return reg.findEnemy(emp, emp.hostileMask | Creeps.mask, fleets=true, stations=true, planets=false) !is null;
+	uint hostile = emp.hostileMask | Creeps.mask;
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.OuterRadius), reg.position + vec3d(reg.OuterRadius), hostile);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ other = objs[i];
+		if(!other.valid || other.region !is reg)
+			continue;
+		Empire@ owner = other.owner;
+		if(owner is null || owner.mask & hostile == 0)
+			continue;
+		if(!other.isVisibleTo(emp))
+			continue;
+		if(other.isOrbital)
+			return true;
+		if(other.isShip && other.hasLeaderAI && other.getFleetStrength() >= 100.0)
+			return true;
+	}
+	return false;
+}
+
+//Anomalies in a system. Region::getAnomalies() is not reliable when it is called
+//from a ship's order tick (tests saw an empty list while anomalyCount > 0),
+//so this uses findInBox.
+array<Anomaly@>@ regionAnomalies(Region& reg) {
+	array<Anomaly@> result;
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.OuterRadius), reg.position + vec3d(reg.OuterRadius), 0);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ obj = objs[i];
+		if(obj.type != OT_Anomaly || !obj.valid || obj.region !is reg)
+			continue;
+		Anomaly@ anom = cast<Anomaly>(obj);
+		if(anom !is null)
+			result.insertLast(anom);
+	}
+	return result;
 }
 
 bool isAnomalyScannable(Anomaly& anom, Empire& emp) {
@@ -34,6 +70,7 @@ tidy class AutoExploreOrder : Order {
 	//order finds it again in the current system.
 	Anomaly@ scanTarget;
 	int scanMoveId = -1;
+	uint scanRetries = 0;
 	int64 beam = 0;
 	//Anomalies skipped because they were guarded when checked.
 	set_int skipAnomalies;
@@ -78,11 +115,10 @@ tidy class AutoExploreOrder : Order {
 		Anomaly@ best;
 		double bestDist = INFINITY;
 		bool guardChecked = false;
-		auto@ list = reg.getAnomalies();
-		Object@ cur;
-		while(receive(list, cur)) {
-			Anomaly@ anom = cast<Anomaly>(cur);
-			if(anom is null || skipAnomalies.contains(anom.id))
+		array<Anomaly@>@ list = regionAnomalies(reg);
+		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+			Anomaly@ anom = list[i];
+			if(skipAnomalies.contains(anom.id))
 				continue;
 			if(!isAnomalyScannable(anom, owner))
 				continue;
@@ -102,21 +138,35 @@ tidy class AutoExploreOrder : Order {
 		return best;
 	}
 
+	//The move id belongs to the move toward one anomaly. Reusing it for another
+	//anomaly makes moveTo report the old move as finished, and the ship stops.
+	void setScanTarget(Anomaly@ target) {
+		if(target is scanTarget)
+			return;
+		@scanTarget = target;
+		scanMoveId = -1;
+		scanRetries = 0;
+	}
+
 	//Returns true while the ship is busy scanning an anomaly.
 	bool tickScan(Object& obj, double time) {
 		if(scanTarget is null)
-			@scanTarget = findScanTarget(obj, obj.region);
-		while(scanTarget !is null) {
+			setScanTarget(findScanTarget(obj, obj.region));
+		for(uint tries = 0; scanTarget !is null; ++tries) {
+			if(tries >= 8) {
+				setScanTarget(null);
+				break;
+			}
 			Empire@ owner = obj.owner;
 			if(!isAnomalyScannable(scanTarget, owner) || scanTarget.region !is obj.region) {
 				removeBeam();
-				@scanTarget = findScanTarget(obj, obj.region);
+				setScanTarget(findScanTarget(obj, obj.region));
 				continue;
 			}
 			if(isAnomalyGuarded(scanTarget, owner)) {
 				removeBeam();
 				skipAnomalies.insert(scanTarget.id);
-				@scanTarget = null;
+				setScanTarget(null);
 				obj.stopMoving(enterOrbit = false);
 				return false;
 			}
@@ -133,7 +183,17 @@ tidy class AutoExploreOrder : Order {
 			}
 		}
 		else {
-			obj.moveTo(scanTarget, scanMoveId, 15.0 + scanTarget.radius + obj.radius, enterOrbit=false);
+			//moveTo returns true when the mover has stopped. That can happen before the
+			//ship is in scan range, so give a new move order then. Give up on the
+			//anomaly after a few tries, so the ship cannot get stuck on it.
+			if(obj.moveTo(scanTarget, scanMoveId, 15.0 + scanTarget.radius + obj.radius, enterOrbit=false)) {
+				scanMoveId = -1;
+				if(++scanRetries > 5) {
+					skipAnomalies.insert(scanTarget.id);
+					setScanTarget(null);
+					return false;
+				}
+			}
 			removeBeam();
 		}
 		return true;
@@ -226,12 +286,11 @@ tidy class AutoExploreOrder : Order {
 		if(reg.anomalyCount == 0)
 			return false;
 		Empire@ owner = obj.owner;
-		auto@ list = reg.getAnomalies();
-		Object@ cur;
+		array<Anomaly@>@ list = regionAnomalies(reg);
 		bool found = false;
-		while(receive(list, cur)) {
-			Anomaly@ anom = cast<Anomaly>(cur);
-			if(anom is null || skipAnomalies.contains(anom.id))
+		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+			Anomaly@ anom = list[i];
+			if(skipAnomalies.contains(anom.id))
 				continue;
 			if(!isAnomalyScannable(anom, owner))
 				continue;
