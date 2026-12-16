@@ -121,7 +121,7 @@ if ($LASTEXITCODE -ne 0) { throw "SteamCMD failed (exit code $LASTEXITCODE)" }
 $newId = (Select-String -Path $vdf -Pattern '"publishedfileid"\s+"(\d+)"').Matches[0].Groups[1].Value
 if ($newId -and $newId -ne "0" -and $newId -ne $cfg.WorkshopId) {
 	$text = Get-Content $cfgPath -Raw
-	$text = $text -replace 'WorkshopId = "[^"]*"', "WorkshopId = `"$newId`""
+	$text = $text -replace '(?m)^(\s*)WorkshopId = "[^"]*"', "`${1}WorkshopId = `"$newId`""
 	[IO.File]::WriteAllText($cfgPath, $text, (New-Object Text.UTF8Encoding $false))
 	Write-Host "New Workshop item $newId saved to Mod\mod.psd1. Commit this change."
 	Write-Host "Next: on https://steamcommunity.com/sharedfiles/filedetails/?id=$newId"
