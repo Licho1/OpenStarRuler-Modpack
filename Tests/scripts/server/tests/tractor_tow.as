@@ -1,5 +1,6 @@
 // Towing with the Tractor Beam (TowOrder).
 import object_creation;
+import systems;
 import artifacts;
 import tractor_tow;
 import cargo;
@@ -332,4 +333,116 @@ bool test_collect_asteroid_to_construction_planet(double elapsed) {
 		return true;
 	}
 	return false;
+}
+
+//Auto-collect moves a free asteroid from an own system without labor to the own planet
+//with the most labor, and does not move it again after delivery.
+Ship@ autoShip;
+Planet@ outpost;
+Object@ autoFirst;
+uint autoPhase = 0;
+double autoDropTime = 0;
+bool autoShot = false;
+vec3d autoDropPos;
+bool test_autocollect_brings_own_asteroid_to_labor_planet(double elapsed) {
+	Planet@ home = getHome();
+	if(home is null)
+		return true;
+	if(autoPhase == 0) {
+		//An unowned planet in a system next to home becomes an own planet without labor
+		auto@ sys = getSystem(home.region.SystemId);
+		for(uint i = 0, cnt = sys.adjacent.length; i < cnt && outpost is null; ++i) {
+			Region@ reg = getSystem(sys.adjacent[i]).object;
+			for(uint n = 0, ncnt = reg.planetCount; n < ncnt; ++n) {
+				Planet@ pl = reg.planets[n];
+				if(pl !is null && !pl.owner.valid) {
+					@outpost = pl;
+					break;
+				}
+			}
+		}
+		if(outpost is null) {
+			testFail("no free planet next to the home system");
+			return true;
+		}
+		outpost.takeoverPlanet(playerEmpire);
+		gameSpeed = 10.0;
+		autoPhase = 1;
+		return false;
+	}
+	if(autoPhase == 1) {
+		if(outpost.owner !is playerEmpire || !home.canBuildAsteroids || outpost.canBuildAsteroids) {
+			if(elapsed > 120.0) {
+				testFail("setup: outpost owner ok=" + (outpost.owner is playerEmpire) + ", home canBuild="
+					+ home.canBuildAsteroids + ", outpost canBuild=" + outpost.canBuildAsteroids);
+				gameSpeed = 1.0;
+				return true;
+			}
+			return false;
+		}
+		vec3d start = outpost.position + vec3d(outpost.radius + 200.0, 0, 0);
+		@autoShip = spawnTractor(start);
+		spawnAsteroid(start + vec3d(0, 0, 120.0), outpost.region);
+		autoPhase = 2;
+		return false;
+	}
+	if(autoPhase == 2) {
+		if(getTractorAbilityId(autoShip) == -1)
+			return false;
+		autoShip.addAutoCollectOrder();
+		autoPhase = 3;
+		return false;
+	}
+	bool dis = false;
+	Object@ h = getTractorHeld(autoShip, getTractorAbilityId(autoShip), dis);
+	if(autoPhase == 3) {
+		if(h !is null) {
+			@autoFirst = h;
+			testLog("picked up " + h.name + " in " + (h.region is null ? "space" : h.region.name));
+			testCheck(h.isAsteroid && h.region is outpost.region, "first cargo is an asteroid from the outpost system");
+			autoPhase = 4;
+		}
+		else if(elapsed > 600.0) {
+			testFail("auto-collect did not pick up an asteroid in the own system");
+			gameSpeed = 1.0;
+			return true;
+		}
+		return false;
+	}
+	if(autoPhase == 4) {
+		if(h is null) {
+			double toHome = autoFirst.position.distanceTo(home.position);
+			testLog("dropped " + int(toHome) + " from the labor planet " + home.name);
+			testCheck(autoFirst.region is home.region && toHome < home.radius + 300.0, "asteroid was brought to the planet with labor");
+			autoDropPos = autoFirst.position;
+			autoDropTime = elapsed;
+			autoPhase = 5;
+			testFocusCamera(home, home.radius * 10.0);
+		}
+		else if(elapsed > 3000.0) {
+			testFail("auto-collect did not deliver the asteroid");
+			gameSpeed = 1.0;
+			return true;
+		}
+		return false;
+	}
+	//The delivered asteroid is not picked up again. It orbits the star like other asteroids.
+	if(h is autoFirst) {
+		testFail("delivered asteroid was picked up again");
+		autoShip.addMoveOrder(autoShip.position);
+		gameSpeed = 1.0;
+		return true;
+	}
+	if(!autoShot && elapsed - autoDropTime >= 3.0) {
+		testScreenshot("autocollect_asteroid_at_labor_planet");
+		autoShot = true;
+	}
+	if(elapsed - autoDropTime < 120.0)
+		return false;
+	testLog("delivered asteroid moved " + int(autoFirst.position.distanceTo(autoDropPos)) + " on its orbit in 120 s, now "
+		+ int(autoFirst.position.distanceTo(home.position)) + " from " + home.name);
+	testCheck(autoFirst.region is home.region, "delivered asteroid stays in the labor planet's system");
+	autoShip.addMoveOrder(autoShip.position);
+	gameSpeed = 1.0;
+	return true;
 }

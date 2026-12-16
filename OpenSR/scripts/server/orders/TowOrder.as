@@ -18,6 +18,9 @@ const double TOW_ENGAGE_SPEED = 1.0;
 const double TOW_MAX_LAG = 160.0;
 //Longest time the ship waits at the destination for the cargo to stop before it releases it.
 const double TOW_SETTLE_TIME = 20.0;
+//Auto-collect leaves an asteroid in an own system alone when it is this close to the
+//surface of an own planet that can build mining bases.
+const double TOW_PARKED_DIST = 300.0;
 
 //IDs of objects that a tow order currently works on.
 //Auto-collect skips them, so two ships do not go for the same object.
@@ -46,6 +49,26 @@ dictionary towDelivered;
 void markTowDelivered(Object@ obj, Empire@ emp) {
 	if(obj !is null && emp !is null)
 		towDelivered.set(toString(obj.id), int(emp.index));
+}
+
+bool isDeliveredBy(Object@ obj, Empire@ emp) {
+	int index = -1;
+	return obj !is null && towDelivered.get(toString(obj.id), index) && index == int(emp.index);
+}
+
+//Whether the asteroid is parked next to an own planet that can build mining bases.
+bool isParkedAtBuilder(Object@ obj, Empire@ owner) {
+	Region@ reg = obj.region;
+	if(reg is null)
+		return false;
+	for(uint n = 0, cnt = reg.planetCount; n < cnt; ++n) {
+		Planet@ pl = reg.planets[n];
+		if(pl is null || pl.owner !is owner || !pl.canBuildAsteroids)
+			continue;
+		if(pl.position.distanceTo(obj.position) < pl.radius + TOW_PARKED_DIST)
+			return true;
+	}
+	return false;
 }
 
 bool isDeliveredByOther(Object@ obj, Empire@ emp) {
@@ -375,6 +398,11 @@ tidy class TowOrder : Order {
 		array<array<int>> rings;
 		visitRings(startSys, rings);
 
+		//Asteroids in our own systems are also moved, to the planet with the most labor,
+		//unless they are already in that planet's system.
+		Planet@ labor = findLaborPlanet(owner, obj.position);
+		Region@ laborRegion = labor !is null ? labor.region : null;
+
 		for(uint r = 0, rcnt = rings.length; r < rcnt; ++r) {
 			Object@ best;
 			double bestDist = INFINITY;
@@ -385,8 +413,9 @@ tidy class TowOrder : Order {
 				Region@ reg = sys.object;
 				if(reg.ExploredMask & mask == 0)
 					continue;
-				//Objects in our own systems are home already.
-				if(reg.PlanetsMask & mask != 0)
+				//Artifacts in our own systems are home already; asteroids only in the labor planet's system.
+				bool ownSystem = reg.PlanetsMask & mask != 0;
+				if(ownSystem && (laborRegion is null || reg is laborRegion))
 					continue;
 				//Do not go into systems of empires we are at war with.
 				//Manual towing still works there.
@@ -398,6 +427,12 @@ tidy class TowOrder : Order {
 					Object@ cand = objs[n];
 					if(!isTowCargo(cand))
 						continue;
+					if(ownSystem) {
+						//The target is chosen once, when the asteroid is collected. Do not move
+						//asteroids again that we delivered or that are parked at a builder planet.
+						if(!cand.isAsteroid || isDeliveredBy(cand, owner) || isParkedAtBuilder(cand, owner))
+							continue;
+					}
 					if(cand.region !is reg)
 						continue;
 					if(isTowReserved(cand))
@@ -426,9 +461,30 @@ tidy class TowOrder : Order {
 		return false;
 	}
 
-	//Find the drop point for the cargo: next to the nearest own planet.
-	//Asteroids go to the nearest own planet that can build mining bases, if there is one
-	//within the search range, so a base can be built on them right away.
+	//Own planet with the highest labor income that can build mining bases.
+	//With equal labor the planet nearer to the given point wins.
+	Planet@ findLaborPlanet(Empire@ owner, const vec3d& near) {
+		Planet@ best;
+		double bestLabor = -1, bestDist = INFINITY;
+		for(uint i = 0, cnt = owner.planetCount; i < cnt; ++i) {
+			Planet@ pl = owner.planetList[i];
+			if(pl is null || !pl.valid || pl.owner !is owner || !pl.canBuildAsteroids)
+				continue;
+			double labor = pl.laborIncome;
+			double d = pl.position.distanceToSQ(near);
+			if(labor > bestLabor + 0.001 || (abs(labor - bestLabor) <= 0.001 && d < bestDist)) {
+				bestLabor = labor;
+				bestDist = d;
+				@best = pl;
+			}
+		}
+		return best;
+	}
+
+	//Find the drop point for the cargo.
+	//Asteroids go to the own planet with the highest labor income that can build mining
+	//bases, because labor (and the ore it uses) is collected there.
+	//Artifacts, and asteroids when no planet can build, go to the nearest own planet.
 	bool findDestination(Object& obj) {
 		if(cargo is null)
 			return false;
@@ -440,7 +496,15 @@ tidy class TowOrder : Order {
 		array<array<int>> rings;
 		visitRings(startSys, rings);
 
-		bool wantConstruction = cargo.isAsteroid;
+		if(cargo.isAsteroid) {
+			Planet@ labor = findLaborPlanet(obj.owner, cargo.position);
+			if(labor !is null) {
+				dest = getTowDropPoint(labor, cargo.position);
+				hasDest = true;
+				return true;
+			}
+		}
+		bool wantConstruction = false;
 		Planet@ bestAny;
 		Planet@ bestBuild;
 		for(uint r = 0, rcnt = rings.length; r < rcnt; ++r) {
