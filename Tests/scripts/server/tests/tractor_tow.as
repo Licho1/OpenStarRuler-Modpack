@@ -73,7 +73,7 @@ bool finish(TowScenario& sc, double elapsed, uint maxGrabs) {
 	if(sc.phase == 3 && !sc.ship.hasOrders && held(sc) is null) {
 		double d = sc.cargo.position.distanceTo(sc.dest);
 		testLog("done after " + int(elapsed) + " s, cargo-dest=" + int(d) + ", grabs=" + sc.grabs);
-		testCheck(d < 400.0, "cargo was brought near the destination (distance " + int(d) + ")");
+		testCheck(d < 60.0, "cargo was brought to the destination (distance " + int(d) + ")");
 		testCheck(sc.grabs >= 1 && sc.grabs <= maxGrabs, "cargo was picked up " + sc.grabs + " times");
 		gameSpeed = 1.0;
 		return true;
@@ -180,4 +180,156 @@ bool test_tow_asteroid_long(double elapsed) {
 		return false;
 	}
 	return finish(sc, elapsed, 2);
+}
+
+//A comet artifact towed and released stays where it was dropped. Comets orbit the star,
+//so without a stop they fly away from the drop point.
+TowScenario dropScenario;
+vec3d dropPos;
+double dropTime = -1;
+bool test_released_artifact_stays(double elapsed) {
+	TowScenario@ sc = dropScenario;
+	if(sc.phase == 0) {
+		Planet@ home = getHome();
+		if(home is null)
+			return true;
+		vec3d start = home.position + vec3d(home.radius + 300.0, 0, home.radius + 300.0);
+		@sc.ship = spawnTractor(start);
+		if(sc.ship is null)
+			return true;
+		//A fast ship arrives with more speed, which is when a dropped object kept drifting
+		sc.ship.modMass(-0.85 * sc.ship.getBaseMass());
+		@sc.cargo = createArtifact(start + vec3d(300.0, 0, 0), getArtifactType("Comet"), home.region);
+		sc.dest = start + vec3d(300.0, 0, 2000.0);
+		gameSpeed = 10.0;
+		sc.phase = 1;
+		return false;
+	}
+	if(sc.phase == 1) {
+		sc.ablId = getTractorAbilityId(sc.ship);
+		if(sc.ablId == -1)
+			return elapsed > 60.0;
+		sc.ship.addTowOrder(sc.cargo, sc.dest);
+		sc.phase = 2;
+		return false;
+	}
+	if(dropTime < 0) {
+		trackHeld(sc, elapsed);
+		if(sc.ship.hasOrders)
+			sc.phase = 3;
+		if(sc.phase == 3 && !sc.ship.hasOrders && held(sc) is null) {
+			dropPos = sc.cargo.position;
+			dropTime = elapsed;
+			testLog("released at t=" + int(elapsed) + ", cargo speed " + sc.cargo.velocity.length);
+			testCheck(dropPos.distanceTo(sc.dest) < 60.0, "artifact was brought to the destination (distance " + int(dropPos.distanceTo(sc.dest)) + ")");
+			testFocusCamera(sc.cargo, 600.0);
+		}
+		else if(elapsed > 1500.0) {
+			testFail("tow did not finish");
+			gameSpeed = 1.0;
+			return true;
+		}
+		return false;
+	}
+	if(elapsed - dropTime < 60.0)
+		return false;
+	double drift = sc.cargo.position.distanceTo(dropPos);
+	testLog("drift 60 s after release: " + drift);
+	testCheck(drift < 15.0, "released artifact stays where it was dropped (drift " + int(drift) + ")");
+	gameSpeed = 1.0;
+	testScreenshot("tow_artifact_released");
+	return true;
+}
+
+//Collect brings an asteroid to the nearest own planet that can build mining bases,
+//not to a nearer own planet without construction.
+TowScenario buildScenario;
+Planet@ colony;
+double shotTime = 0;
+bool test_collect_asteroid_to_construction_planet(double elapsed) {
+	TowScenario@ sc = buildScenario;
+	Planet@ home = getHome();
+	if(home is null)
+		return true;
+	if(sc.phase == 0) {
+		Region@ reg = home.region;
+		for(uint i = 0, cnt = reg.planetCount; i < cnt; ++i) {
+			Planet@ pl = reg.planets[i];
+			if(pl !is null && pl !is home && !pl.owner.valid) {
+				@colony = pl;
+				break;
+			}
+		}
+		if(colony is null) {
+			testLog("no free planet in the home system, test skipped");
+			return true;
+		}
+		colony.takeoverPlanet(playerEmpire);
+		gameSpeed = 10.0;
+		sc.phase = 1;
+		return false;
+	}
+	if(sc.phase == 1) {
+		if(colony.owner !is playerEmpire) {
+			if(elapsed > 30.0) {
+				testFail("could not take over a planet for the test");
+				return true;
+			}
+			return false;
+		}
+		//The homeworld gets construction (labor) a short time after the game starts
+		if(!home.canBuildAsteroids || colony.canBuildAsteroids) {
+			if(elapsed > 120.0) {
+				testFail("planet setup does not fit the test: home canBuildAsteroids=" + home.canBuildAsteroids
+					+ ", colony canBuildAsteroids=" + colony.canBuildAsteroids);
+				gameSpeed = 1.0;
+				return true;
+			}
+			return false;
+		}
+		//Start on the far side of the colony, so the colony is clearly the nearest own planet
+		vec3d away = colony.position - home.position;
+		away.y = 0;
+		vec3d start = colony.position + away.normalized(colony.radius + 250.0);
+		@sc.ship = spawnTractor(start);
+		@sc.cargo = spawnAsteroid(start + vec3d(0, 0, 150.0), colony.region);
+		sc.phase = 2;
+		return false;
+	}
+	if(sc.phase == 2) {
+		sc.ablId = getTractorAbilityId(sc.ship);
+		if(sc.ablId == -1)
+			return false;
+		sc.ship.addCollectOrder(sc.cargo);
+		sc.dest = home.position;
+		sc.phase = 3;
+		return false;
+	}
+	trackHeld(sc, elapsed);
+	if(sc.phase == 3 && sc.ship.hasOrders)
+		sc.phase = 4;
+	if(sc.phase == 4 && !sc.ship.hasOrders && held(sc) is null) {
+		double toHome = sc.cargo.position.distanceTo(home.position);
+		double toColony = sc.cargo.position.distanceTo(colony.position);
+		testLog("asteroid dropped " + int(toHome) + " from home, " + int(toColony) + " from the colony");
+		testCheck(toHome < home.radius + 300.0 && toHome < toColony, "asteroid was brought to the planet with construction");
+		testCheck(toHome > home.radius + 20.0, "asteroid was dropped next to the planet, not inside it");
+		gameSpeed = 1.0;
+		testFocusCamera(sc.cargo, home.radius * 6.0);
+		shotTime = elapsed;
+		sc.phase = 5;
+		return false;
+	}
+	if(sc.phase == 5) {
+		if(elapsed - shotTime < 3.0)
+			return false;
+		testScreenshot("tow_asteroid_at_construction_planet");
+		return true;
+	}
+	if(elapsed > 2000.0) {
+		testFail("collect did not finish");
+		gameSpeed = 1.0;
+		return true;
+	}
+	return false;
 }

@@ -16,6 +16,8 @@ const double TOW_ENGAGE_SPEED = 1.0;
 //While carrying, the ship waits when the cargo is further away than this.
 //The tractor beam itself drops objects further than 200.
 const double TOW_MAX_LAG = 160.0;
+//Longest time the ship waits at the destination for the cargo to stop before it releases it.
+const double TOW_SETTLE_TIME = 20.0;
 
 //IDs of objects that a tow order currently works on.
 //Auto-collect skips them, so two ships do not go for the same object.
@@ -33,6 +35,30 @@ void unreserveTow(Object@ obj) {
 
 bool isTowReserved(Object@ obj) {
 	return obj !is null && towReserved.contains(obj.id);
+}
+
+//Empire index that last delivered an object with a tow order, by object id (not saved).
+//Auto-collect does not take an object that another empire delivered into its own system,
+//so two empires do not take the same object from each other again and again.
+//Manual towing can still take it.
+dictionary towDelivered;
+
+void markTowDelivered(Object@ obj, Empire@ emp) {
+	if(obj !is null && emp !is null)
+		towDelivered.set(toString(obj.id), int(emp.index));
+}
+
+bool isDeliveredByOther(Object@ obj, Empire@ emp) {
+	int index = -1;
+	if(obj is null || !towDelivered.get(toString(obj.id), index))
+		return false;
+	if(index == int(emp.index))
+		return false;
+	Empire@ other = getEmpire(uint(index));
+	Region@ reg = obj.region;
+	if(other is null || reg is null)
+		return false;
+	return reg.PlanetsMask & other.mask != 0;
 }
 
 //Whether an empire that is hostile to the owner has planets in the region.
@@ -62,6 +88,14 @@ tidy class TowOrder : Order {
 	int moveId = -1;
 	double nextActivate = 0;
 	double nextSearch = 0;
+	//Game time until which the ship waits at the destination for the cargo to stop (not saved).
+	double settleUntil = 0;
+	//Object released at the destination that still has to be stopped, and when (not saved).
+	Object@ dropped;
+	double dropTime = 0;
+	//Offset of the held cargo from the ship (not saved, measured again after load).
+	vec3d cargoOffset;
+	bool hasCargoOffset = false;
 
 	TowOrder(Object@ cargo, vec3d dest, bool hasDest, bool autoMode) {
 		@this.cargo = cargo;
@@ -124,6 +158,25 @@ tidy class TowOrder : Order {
 		reserveTow(cargo);
 	}
 
+	//After release the tractor beam puts the object back on its standard orbit around the star.
+	//Artifacts like comets then fly away from the drop point, so take them off the orbit.
+	void settleDropped() {
+		if(dropped !is null && dropped.valid) {
+			if(dropped.isArtifact && dropped.hasOrbit && dropped.inOrbit)
+				dropped.stopOrbit();
+			stopCargo(dropped);
+		}
+		@dropped = null;
+	}
+
+	//Remove the momentum of a released object, so it stays where it was dropped.
+	void stopCargo(Object@ dropped) {
+		if(dropped is null || !dropped.valid)
+			return;
+		dropped.velocity = vec3d();
+		dropped.acceleration = vec3d();
+	}
+
 	void stopMove(Object& obj) {
 		if(moveId != -1) {
 			moveId = -1;
@@ -136,6 +189,8 @@ tidy class TowOrder : Order {
 		if(cargo !is null && cargo.valid && held is cargo && ablId != -1)
 			obj.activateAbilityFor(obj.owner, ablId, cargo);
 		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
+		settleUntil = 0;
+		hasCargoOffset = false;
 		setCargo(null);
 		if(autoMode)
 			hasDest = false;
@@ -162,6 +217,15 @@ tidy class TowOrder : Order {
 		Object@ held = getTractorHeld(obj, ablId, disabled);
 		if(disabled)
 			return OS_BLOCKING;
+
+		if(dropped !is null) {
+			//Wait until the beam has let the dropped object go, then stop it
+			if(gameTime < dropTime || (held is dropped && gameTime < dropTime + TOW_SETTLE_TIME))
+				return OS_BLOCKING;
+			settleDropped();
+			if(!autoMode)
+				return OS_COMPLETED;
+		}
 
 		if(cargo !is null && !cargoStillValid(obj)) {
 			release(obj, ablId, held);
@@ -198,14 +262,32 @@ tidy class TowOrder : Order {
 				stopMove(obj);
 				return OS_BLOCKING;
 			}
+			//The beam keeps the cargo at a fixed offset from the ship.
+			//Move the ship so that the cargo, not the ship, ends at the destination.
+			if(!hasCargoOffset) {
+				cargoOffset = cargo.position - obj.position;
+				hasCargoOffset = true;
+			}
+			vec3d shipDest = dest - cargoOffset;
 			double arriveDist = obj.radius + 10.0;
-			bool arrived = obj.position.distanceToSQ(dest) <= arriveDist * arriveDist;
+			bool arrived = settleUntil > 0 || obj.position.distanceToSQ(shipDest) <= arriveDist * arriveDist;
 			if(!arrived)
-				arrived = obj.moveTo(dest, moveId, enterOrbit=false);
+				arrived = obj.moveTo(shipDest, moveId, enterOrbit=false);
 			if(arrived) {
+				//Stop the ship and wait until the cargo stops too, so it does not drift on after release
+				stopMove(obj);
+				if(settleUntil <= 0)
+					settleUntil = gameTime + TOW_SETTLE_TIME;
+				if(gameTime < settleUntil
+						&& (obj.velocity.length > TOW_ENGAGE_SPEED || cargo.velocity.length > TOW_ENGAGE_SPEED))
+					return OS_BLOCKING;
+				Object@ released = cargo;
+				markTowDelivered(released, obj.owner);
 				release(obj, ablId, held);
-				if(!autoMode)
-					return OS_COMPLETED;
+				stopCargo(released);
+				//Stop the cargo again once the beam has let it go
+				@dropped = released;
+				dropTime = gameTime + TOW_ACTIVATE_DELAY;
 			}
 			return OS_BLOCKING;
 		}
@@ -320,6 +402,8 @@ tidy class TowOrder : Order {
 						continue;
 					if(isTowReserved(cand))
 						continue;
+					if(isDeliveredByOther(cand, owner))
+						continue;
 					if(!cand.isVisibleTo(owner) && !cand.isKnownTo(owner))
 						continue;
 					if(cand.isAsteroid && cast<Asteroid>(cand).getAvailableCount() == 0 && cand.cargoTypes == 0)
@@ -342,7 +426,9 @@ tidy class TowOrder : Order {
 		return false;
 	}
 
-	//Find the nearest system with one of our planets, and a drop point next to that planet.
+	//Find the drop point for the cargo: next to the nearest own planet.
+	//Asteroids go to the nearest own planet that can build mining bases, if there is one
+	//within the search range, so a base can be built on them right away.
 	bool findDestination(Object& obj) {
 		if(cargo is null)
 			return false;
@@ -354,9 +440,13 @@ tidy class TowOrder : Order {
 		array<array<int>> rings;
 		visitRings(startSys, rings);
 
+		bool wantConstruction = cargo.isAsteroid;
+		Planet@ bestAny;
+		Planet@ bestBuild;
 		for(uint r = 0, rcnt = rings.length; r < rcnt; ++r) {
-			Planet@ best;
-			double bestDist = INFINITY;
+			Planet@ ringAny;
+			Planet@ ringBuild;
+			double anyDist = INFINITY, buildDist = INFINITY;
 			for(uint i = 0, cnt = rings[r].length; i < cnt; ++i) {
 				auto@ sys = getSystem(rings[r][i]);
 				if(sys is null)
@@ -369,18 +459,31 @@ tidy class TowOrder : Order {
 					if(pl is null || !pl.valid || pl.owner !is obj.owner)
 						continue;
 					double d = pl.position.distanceToSQ(cargo.position);
-					if(d < bestDist) {
-						bestDist = d;
-						@best = pl;
+					if(d < anyDist) {
+						anyDist = d;
+						@ringAny = pl;
+					}
+					if(wantConstruction && pl.canBuildAsteroids && d < buildDist) {
+						buildDist = d;
+						@ringBuild = pl;
 					}
 				}
 			}
-			if(best !is null) {
-				dest = getTowDropPoint(best, cargo.position);
-				hasDest = true;
-				return true;
+			if(bestAny is null)
+				@bestAny = ringAny;
+			if(ringBuild !is null) {
+				@bestBuild = ringBuild;
+				break;
 			}
+			if(!wantConstruction && bestAny !is null)
+				break;
 		}
-		return false;
+
+		Planet@ best = bestBuild !is null ? bestBuild : bestAny;
+		if(best is null)
+			return false;
+		dest = getTowDropPoint(best, cargo.position);
+		hasDest = true;
+		return true;
 	}
 };
