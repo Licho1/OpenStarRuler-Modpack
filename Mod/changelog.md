@@ -1,5 +1,8 @@
-# 1.1
+# Unreleased
+- Auto-explore scouts scan debris fields on the far side of a system, and do not fly back into a system where they saw an enemy fleet.
+- Right-click on any of your planets offers "Start using defense", whatever is selected.
 - Support ship auto-buy keeps the shipyard busy: the next support starts right after the previous one, with no pause.
+- Collect and Auto-collect bring asteroids to your planet with the highest labor income. Auto-collect also picks up free asteroids in your own systems.
 - Planets tab, Production view: numbers of 10 and more are shown in full (they were cut to "1...").
 
 # 1.0

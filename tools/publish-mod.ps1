@@ -15,6 +15,11 @@
 
   -DryRun writes item.vdf and prints it, without SteamCMD.
 
+  -Release makes a new version: it renames "# Unreleased" in Mod\changelog.md to the next
+  minor version (1.0 -> 1.1), builds, uploads with that section as the change note, then
+  commits "Release X.Y" (changelog and Workshop id), tags vX.Y and pushes. If the upload
+  fails, the changelog is put back as it was. "# Unreleased" must have at least one line.
+
   Things SteamCMD cannot do; do them once on the item's Workshop page:
   - "Add/edit images & videos": add the pictures from Mod\screenshots.
   - Only for a derived build: "Add/Remove Required Items", add the OpenSR Modpack
@@ -37,7 +42,8 @@ param(
 	[string]$ChangeNote = "",
 	[string]$SteamCmd = "",
 	[switch]$NoBuild,
-	[switch]$DryRun
+	[switch]$DryRun,
+	[switch]$Release
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,7 +52,22 @@ $modCfgDir = Join-Path $repo "Mod"
 $cfgPath = Join-Path $modCfgDir "mod.psd1"
 $cfg = Import-PowerShellDataFile $cfgPath
 $appId = "282590"
+. (Join-Path $PSScriptRoot "changelog.ps1")
+$changelog = Join-Path $modCfgDir "changelog.md"
+$changelogBefore = [IO.File]::ReadAllText($changelog)
+$released = $false
 
+if ($Release) {
+	$notes = Get-UnreleasedLines $changelog
+	if (-not $notes.Count) { throw "Mod\changelog.md has no lines under '# Unreleased'. Write what changed first." }
+	$version = Get-NextVersion $changelog
+	Set-ChangelogRelease $changelog $version
+	if (-not $ChangeNote) { $ChangeNote = (@("Version $version") + $notes) -join "`n" }
+	$NoBuild = $false
+	Write-Host "Release version $version"
+}
+
+try {
 if (-not $NoBuild) {
 	& (Join-Path $PSScriptRoot "build-mod.ps1")
 	if (-not $?) { throw "build-mod.ps1 failed" }
@@ -127,5 +148,22 @@ if ($newId -and $newId -ne "0" -and $newId -ne $cfg.WorkshopId) {
 	Write-Host "Next: on https://steamcommunity.com/sharedfiles/filedetails/?id=$newId"
 	Write-Host "  - Add/edit images & videos: the pictures in Mod\screenshots"
 	if (-not $cfg.Standalone) { Write-Host "  - Add/Remove Required Items: OpenSR Modpack (id $($cfg.ParentWorkshopId))" }
+}
+$released = $true
+} finally {
+	# Upload failed, stopped, or dry run: put the changelog back
+	if ($Release -and -not ($released -and -not $DryRun)) {
+		[IO.File]::WriteAllText($changelog, $changelogBefore, (New-Object Text.UTF8Encoding $false))
+	}
+}
+
+if ($Release -and -not $DryRun) {
+	& git -C $repo add -- Mod/changelog.md Mod/mod.psd1
+	& git -C $repo commit -q -m "Release $version" -- Mod/changelog.md Mod/mod.psd1
+	if ($LASTEXITCODE -ne 0) { throw "git commit failed. The upload is done; commit Mod\changelog.md yourself." }
+	& git -C $repo tag "v$version"
+	& git -C $repo push -q origin HEAD "v$version"
+	if ($LASTEXITCODE -ne 0) { Write-Warning "git push failed. Push the commit 'Release $version' and tag v$version yourself." }
+	Write-Host "Released version $version (commit and tag v$version pushed)."
 }
 Write-Host "Done."

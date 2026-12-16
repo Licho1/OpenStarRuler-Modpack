@@ -19,7 +19,9 @@
   script prints a warning). Tests\, tools\ and the repository files are never included.
 
   Other inputs:
-    Mod\description.md  Workshop and in-game description (converted to BBCode)
+    Mod\description.md  Workshop and in-game description (converted to BBCode). The build
+                        puts "Version X.Y" from Mod\changelog.md above it ("X.Y+dev" when
+                        the changelog has an "Unreleased" section with lines).
     Mod\logo.png        image in the in-game mod list, and the Workshop preview image
     WorkshopId          written to <mod>\.steam, so an in-game upload updates the same item
 
@@ -112,7 +114,11 @@ foreach ($f in $files) {
 	Copy-Item (Join-Path $src $f) $to
 }
 
-$desc = ConvertTo-BBCode (Get-Content (Join-Path $modCfgDir "description.md") -Encoding UTF8)
+. (Join-Path $PSScriptRoot "changelog.ps1")
+$changelog = Join-Path $modCfgDir "changelog.md"
+$version = Get-ReleasedVersion $changelog
+if ((Get-UnreleasedLines $changelog).Count) { $version = if ($version) { "$version+dev" } else { "dev" } }
+$desc = @("[b]Version $version[/b]", "") + (ConvertTo-BBCode (Get-Content (Join-Path $modCfgDir "description.md") -Encoding UTF8))
 if ($desc -match '>>') { throw "description.md must not contain '>>' (it ends the modinfo block)." }
 $modinfo = @("Name: $($cfg.Name)", "Description: <<")
 $modinfo += $desc | ForEach-Object { "`t$_" }
@@ -126,7 +132,7 @@ if ($Standalone) { Copy-Item (Join-Path $repo "COPYING.md") (Join-Path $out "COP
 if ($cfg.WorkshopId) { Set-Content -Path (Join-Path $out ".steam") -Value $cfg.WorkshopId -NoNewline -Encoding ASCII }
 
 $kind = if ($Standalone) { "standalone" } else { "derives from '$($cfg.Parent)' at $($cfg.ParentCommit.Substring(0, 7))" }
-Write-Host "Built $out ($($files.Count) files, $kind)"
+Write-Host "Built $out (version $version, $($files.Count) files, $kind)"
 
 if ($Install) {
 	$target = Join-Path $ProfileModsDir $cfg.Folder

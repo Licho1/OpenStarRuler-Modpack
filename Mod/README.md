@@ -5,8 +5,11 @@ This folder holds what is needed to make the "Licho's Edition" mod from this rep
 - `mod.psd1`: name, folder name, parent mod and its Workshop version, Workshop item id.
 - `description.md`: the description in the game's mod list and on the Workshop page.
   Supported: `# heading`, `- list item`, `**bold**`, plain lines. Converted to Steam BBCode.
-- `changelog.md`: one section per release, newest first. The first section is the
-  Workshop change note of the next upload.
+- `changelog.md`: one section per version, newest first. **Every change (every PR) adds a
+  short player-facing line under `# Unreleased`** at the top. A release renames that section
+  to the next minor version (1.0, 1.1, 1.2, ...) and uses it as the Workshop change note.
+  The build shows the version at the top of the description ("1.1", or "1.1+dev" when
+  `# Unreleased` has lines).
 - `logo.png`: image in the game's mod list, and the Workshop preview image. Square,
   under 1 MB. Replace it with the final logo.
 - `screenshots/`: pictures for the Workshop page. Made by the showcase tests
@@ -26,7 +29,11 @@ A derived mod cannot delete a file of its parent, so that build stops if such a 
 
 ## Release steps
 
-1. Write the new section in `changelog.md` and, if needed, update `description.md`.
+The desktop shortcut "OpenSR - release to Workshop" (`C:\work\OpenStarRuler\release.ps1`)
+does steps 2 and 3 from master.
+
+1. Check that `# Unreleased` in `changelog.md` lists the changes, and update `description.md`
+   if a feature is new or changed.
 2. Check the mod as players get it (only the built mod; for a derived build, on top of the
    Workshop Modpack):
    ```powershell
@@ -35,8 +42,10 @@ A derived mod cannot delete a file of its parent, so that build stops if such a 
    ```
 3. Upload:
    ```powershell
-   .\tools\publish-mod.ps1 -SteamUser <account>
+   .\tools\publish-mod.ps1 -SteamUser <account> -Release
    ```
+   `-Release` renames `# Unreleased` to the next minor version, uploads, then commits
+   "Release X.Y", tags `vX.Y` and pushes. If the upload fails, the changelog stays as it was.
    Default visibility is Public (`-Visibility FriendsOnly|Unlisted|Hidden` for others).
    SteamCMD (found in `C:\programy\devel\steamcmd` or `$env:STEAMCMD`) asks for the password and the Steam Guard code. After the first upload the
    script writes the new item id to `mod.psd1`; commit it. Later uploads update the same item.
