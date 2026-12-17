@@ -216,3 +216,69 @@ bool test_defense_goes_where_there_is_room(double elapsed) {
 	testCheck(newOrphans(sc) == 0, "room again: no defense ship without leader");
 	return true;
 }
+
+//Labor of all defense ships at the player's planets.
+double allDefenseLabor() {
+	double total = 0;
+	for(uint i = 0, cnt = playerEmpire.planetCount; i < cnt; ++i) {
+		Planet@ pl = playerEmpire.planetList[i];
+		if(pl is null)
+			continue;
+		array<GroupData> groups;
+		groups.syncFrom(pl.getSupportGroups());
+		for(uint n = 0, gcnt = groups.length; n < gcnt; ++n) {
+			if(isDefenseDesign(groups[n].dsg))
+				total += double(groups[n].amount) * getLaborCost(groups[n].dsg, 1);
+		}
+	}
+	return total;
+}
+
+//A one-time gift of defense (research, creep camp reward) that is worth many
+//ships must become ships at once, not only one of them.
+class GiftScenario {
+	uint phase = 0;
+	double waitUntil = 0;
+	double startLabor = 0;
+	double gift = 0;
+};
+GiftScenario gift;
+bool test_defense_gift_becomes_ships(double elapsed) {
+	GiftScenario@ sc = gift;
+	if(elapsed < sc.waitUntil)
+		return false;
+	if(sc.phase == 0) {
+		Planet@ capital = playerEmpire.Homeworld;
+		testCheck(capital !is null, "player has a capital");
+		if(capital is null)
+			return true;
+		capital.modSupplyCapacity(+5000);
+		playerEmpire.modDefenseStorage(-playerEmpire.globalDefenseStorage);
+		sc.phase = 1;
+		sc.waitUntil = elapsed + 2.0;
+		return false;
+	}
+	if(sc.phase == 1) {
+		sc.startLabor = allDefenseLabor();
+		sc.gift = 200.0;
+		playerEmpire.generateDefense(sc.gift);
+		sc.phase = 2;
+		sc.waitUntil = elapsed + 3.0;
+		return false;
+	}
+	double got = allDefenseLabor() - sc.startLabor;
+	Planet@ capital = playerEmpire.Homeworld;
+	testLog("capital supply " + capital.SupplyUsed + "/" + capital.SupplyCapacity);
+	testLog("gift " + int(sc.gift) + " labor of defense, ships worth " + int(got) + " labor were created");
+	//The last ship may be only partly paid; it waits for more defense.
+	double maxCost = 0;
+	for(uint i = 0, cnt = playerEmpire.designCount; i < cnt; ++i) {
+		const Design@ dsg = playerEmpire.designs[i];
+		if(!dsg.obsolete && isDefenseDesign(dsg))
+			maxCost = max(maxCost, getLaborCost(dsg, 1));
+	}
+	testCheck(got + maxCost >= sc.gift - 0.01, "the gift became defense ships, except the last ship that is not fully paid (largest "
+		+ int(maxCost) + " labor)");
+	testCheck(countOrphans(playerEmpire.Homeworld) == 0, "gift: no defense ship without leader");
+	return true;
+}
