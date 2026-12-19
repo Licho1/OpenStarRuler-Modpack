@@ -95,7 +95,10 @@ if (-not $ChangeNote) {
 	$ChangeNote = $section -join "`n"
 }
 
-function Format-Vdf([string]$s) { return '"' + $s.Replace('\', '\\').Replace('"', '\"') + '"' }
+# SteamCMD reads item.vdf without escape sequences: \" does not escape a quote, it ends
+# the string. So every double quote in a value becomes a single quote. Backslashes stay as
+# they are (paths keep single backslashes).
+function Format-Vdf([string]$s) { return '"' + $s.Replace('"', "'") + '"' }
 
 $visibilityCode = @{ Public = 0; FriendsOnly = 1; Hidden = 2; Unlisted = 3 }[$Visibility]
 $itemId = if ($cfg.WorkshopId) { $cfg.WorkshopId } else { "0" }
