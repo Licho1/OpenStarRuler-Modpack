@@ -1,4 +1,4 @@
-# Unreleased
+# 1.1
 - Defense ships are no longer lost when a planet is full: they go to the places you defend, then your capital, then the closest planet with room, and wait if there is no room anywhere.
 - A selected asteroid or artifact has a "Tow to..." button in its info panel.
 - Auto-explore scouts scan debris fields on the far side of a system, and do not fly back into a system where they saw an enemy fleet.
