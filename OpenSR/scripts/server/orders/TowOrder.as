@@ -2,6 +2,7 @@ import orders.Order;
 import systems;
 import regions.regions;
 import tractor_tow;
+import orders.tow_spots;
 import saving;
 
 //Number of system jumps the tow order searches for cargo and for a destination.
@@ -21,6 +22,8 @@ const double TOW_SETTLE_TIME = 20.0;
 //Auto-collect leaves an asteroid in an own system alone when it is this close to the
 //surface of an own planet that can build mining bases.
 const double TOW_PARKED_DIST = 300.0;
+//While carrying, the ship gets a new move order when the drop spot has moved this far with its planet.
+const double TOW_REAIM_DIST = 5.0;
 
 //IDs of objects that a tow order currently works on.
 //Auto-collect skips them, so two ships do not go for the same object.
@@ -56,7 +59,8 @@ bool isDeliveredBy(Object@ obj, Empire@ emp) {
 	return obj !is null && towDelivered.get(toString(obj.id), index) && index == int(emp.index);
 }
 
-//Whether the asteroid is parked next to an own planet that can build mining bases.
+//Whether the asteroid is parked next to an own planet that can build mining bases,
+//or on the orbit of that planet, where tow orders drop objects.
 bool isParkedAtBuilder(Object@ obj, Empire@ owner) {
 	Region@ reg = obj.region;
 	if(reg is null)
@@ -66,6 +70,8 @@ bool isParkedAtBuilder(Object@ obj, Empire@ owner) {
 		if(pl is null || pl.owner !is owner || !pl.canBuildAsteroids)
 			continue;
 		if(pl.position.distanceTo(obj.position) < pl.radius + TOW_PARKED_DIST)
+			return true;
+		if(abs(flatDistance(pl.position, reg.position) - flatDistance(obj.position, reg.position)) < 1.0)
 			return true;
 	}
 	return false;
@@ -116,6 +122,12 @@ tidy class TowOrder : Order {
 	//Object released at the destination that still has to be stopped, and when (not saved).
 	Object@ dropped;
 	double dropTime = 0;
+	//The asked drop point; it moves with the planet it is at (not saved, set again after load).
+	TowSpot@ aim;
+	//Where the held cargo will be dropped, and the spot of the released object (not saved,
+	//chosen again after load).
+	TowSpot@ spot;
+	TowSpot@ droppedSpot;
 	//Offset of the held cargo from the ship (not saved, measured again after load).
 	vec3d cargoOffset;
 	bool hasCargoOffset = false;
@@ -126,6 +138,7 @@ tidy class TowOrder : Order {
 		this.hasDest = hasDest;
 		this.autoMode = autoMode;
 		reserveTow(cargo);
+		updateAim();
 	}
 
 	TowOrder(SaveFile& msg) {
@@ -140,13 +153,29 @@ tidy class TowOrder : Order {
 	void save(SaveFile& msg) {
 		Order::save(msg);
 		msg << cargo;
-		msg << dest;
+		msg << currentDest;
 		msg << hasDest;
 		msg << autoMode;
 	}
 
 	void destroy() override {
 		unreserveTow(cargo);
+		freeTowSpot(spot);
+		freeTowSpot(droppedSpot);
+	}
+
+	//Find the planet that the drop point belongs to. Called again when all objects are loaded.
+	void updateAim() {
+		@aim = hasDest ? makeTowAim(dest) : null;
+	}
+
+	//The drop point now. Planets move while the order waits or the ship is on its way.
+	vec3d get_currentDest() {
+		if(spot !is null)
+			return spot.position;
+		if(aim !is null && aim.planet !is null)
+			return aim.position;
+		return dest;
 	}
 
 	OrderType get_type() {
@@ -169,7 +198,7 @@ tidy class TowOrder : Order {
 		if(cargo is null)
 			return obj.position;
 		if(hasDest)
-			return dest;
+			return currentDest;
 		return cargo.position;
 	}
 
@@ -182,14 +211,23 @@ tidy class TowOrder : Order {
 	}
 
 	//After release the tractor beam puts the object back on its standard orbit around the star.
-	//Artifacts like comets then fly away from the drop point, so take them off the orbit.
+	//An object next to a planet gets exactly the orbit of that planet, so both keep their distance.
+	//In open space artifacts like comets would fly away from the drop point, so they are taken off the orbit.
 	void settleDropped() {
 		if(dropped !is null && dropped.valid) {
-			if(dropped.isArtifact && dropped.hasOrbit && dropped.inOrbit)
-				dropped.stopOrbit();
-			stopCargo(dropped);
+			bool onOrbit = droppedSpot !is null && droppedSpot.planet !is null && dropped.hasOrbit;
+			if(onOrbit && droppedSpot.planet.inOrbit) {
+				dropped.orbitAround(droppedSpot.center, droppedSpot.orbitRadius);
+			}
+			else {
+				if((dropped.isArtifact || onOrbit) && dropped.hasOrbit && dropped.inOrbit)
+					dropped.stopOrbit();
+				stopCargo(dropped);
+			}
 		}
 		@dropped = null;
+		freeTowSpot(droppedSpot);
+		@droppedSpot = null;
 	}
 
 	//Remove the momentum of a released object, so it stays where it was dropped.
@@ -214,6 +252,8 @@ tidy class TowOrder : Order {
 		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
 		settleUntil = 0;
 		hasCargoOffset = false;
+		freeTowSpot(spot);
+		@spot = null;
 		setCargo(null);
 		if(autoMode)
 			hasDest = false;
@@ -273,6 +313,7 @@ tidy class TowOrder : Order {
 					return OS_COMPLETED;
 				return OS_BLOCKING;
 			}
+			updateAim();
 		}
 
 		if(gameTime < nextActivate)
@@ -291,6 +332,18 @@ tidy class TowOrder : Order {
 				cargoOffset = cargo.position - obj.position;
 				hasCargoOffset = true;
 			}
+			//The drop spot is chosen when the cargo is on the beam. A spot near a planet moves with it.
+			if(spot is null) {
+				if(aim is null)
+					updateAim();
+				@spot = reserveTowSpot(cargo, aim);
+				dest = spot.position;
+				moveId = -1;
+			}
+			else if(settleUntil <= 0 && spot.position.distanceToSQ(dest) > TOW_REAIM_DIST * TOW_REAIM_DIST) {
+				dest = spot.position;
+				moveId = -1;
+			}
 			vec3d shipDest = dest - cargoOffset;
 			double arriveDist = obj.radius + 10.0;
 			bool arrived = settleUntil > 0 || obj.position.distanceToSQ(shipDest) <= arriveDist * arriveDist;
@@ -306,6 +359,9 @@ tidy class TowOrder : Order {
 					return OS_BLOCKING;
 				Object@ released = cargo;
 				markTowDelivered(released, obj.owner);
+				//Keep the spot reserved until the released object is on its orbit
+				@droppedSpot = spot;
+				@spot = null;
 				release(obj, ablId, held);
 				stopCargo(released);
 				//Stop the cargo again once the beam has let it go

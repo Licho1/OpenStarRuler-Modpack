@@ -3,6 +3,7 @@ import object_creation;
 import systems;
 import artifacts;
 import tractor_tow;
+import orders.tow_spots;
 import cargo;
 import Artifact@ createArtifact(const vec3d&, const ArtifactType@, Region@ region = null) from "objects.Artifact";
 import Asteroid@ createAsteroid(const vec3d&, Region@ region = null, bool delay = false) from "objects.Asteroid";
@@ -42,6 +43,24 @@ Ship@ spawnTractor(const vec3d& pos) {
 		return null;
 	Ship@ ship = createShip(pos, dsg, playerEmpire, free=true);
 	return ship;
+}
+
+//A drop point near the given one that is free and not on a planet's orbit, so the tow order
+//uses exactly this point. The search goes away from the star.
+vec3d findFreeDest(Object@ cargo, vec3d dest) {
+	vec3d dir = dest - getHome().region.position;
+	dir.y = 0;
+	dir = dir.normalized();
+	for(uint i = 0; i < 40; ++i) {
+		TowSpot@ spot = reserveTowSpot(cargo, makeTowAim(dest));
+		bool exact = spot.planet is null && flatDistance(spot.position, dest) < 0.1;
+		freeTowSpot(spot);
+		if(exact)
+			return dest;
+		dest += dir * 50.0;
+	}
+	testFail("no free drop point found");
+	return dest;
 }
 
 Object@ held(TowScenario& sc) {
@@ -111,7 +130,7 @@ bool runHeldScenario(TowScenario& sc, double elapsed, bool holdArtifact, double 
 		Object@ art = createArtifact(start + vec3d(400.0, 0, side * 60.0), getArtifactType(0), home.region);
 		@sc.first = holdArtifact ? art : ast;
 		@sc.cargo = holdArtifact ? ast : art;
-		sc.dest = start + vec3d(-1200.0, 0, side * 400.0);
+		sc.dest = findFreeDest(sc.cargo, start + vec3d(-1200.0, 0, side * 400.0));
 		sc.ship.addAbilityOrder(sc.ablId, sc.first);
 		gameSpeed = 10.0;
 		sc.phase = 1;
@@ -161,7 +180,7 @@ bool test_tow_asteroid_long(double elapsed) {
 		if(sc.ship is null)
 			return true;
 		@sc.cargo = spawnAsteroid(start + vec3d(-300.0, 0, 0), home.region);
-		sc.dest = start + vec3d(-300.0, 0, -1500.0);
+		sc.dest = findFreeDest(sc.cargo, start + vec3d(-300.0, 0, -1500.0));
 		gameSpeed = 10.0;
 		sc.phase = 1;
 		return false;
@@ -201,7 +220,7 @@ bool test_released_artifact_stays(double elapsed) {
 		//A fast ship arrives with more speed, which is when a dropped object kept drifting
 		sc.ship.modMass(-0.85 * sc.ship.getBaseMass());
 		@sc.cargo = createArtifact(start + vec3d(300.0, 0, 0), getArtifactType("Comet"), home.region);
-		sc.dest = start + vec3d(300.0, 0, 2000.0);
+		sc.dest = findFreeDest(sc.cargo, start + vec3d(300.0, 0, 2000.0));
 		gameSpeed = 10.0;
 		sc.phase = 1;
 		return false;

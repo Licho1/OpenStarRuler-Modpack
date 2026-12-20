@@ -10,7 +10,8 @@ const double TOW_MIN_ACCEL = 0.1;
 //Name of the ability type the tow order uses.
 const string TOW_ABILITY = "TractorBeam";
 
-//Distance from the destination object at which the towed object is dropped.
+//Distance from the destination object that the drop point has. Near a planet the tow order
+//then picks a free spot outside the planet's gravity well.
 const double TOW_DROP_MARGIN = 80.0;
 
 int getTractorAbilityId(Object@ obj) {
@@ -118,7 +119,22 @@ vec3d getTowDropPoint(Object@ dest, const vec3d& from) {
 	dir.y = 0;
 	if(dir.lengthSQ < 0.001)
 		dir = vec3d(1, 0, 0);
-	if(reg !is null)
-		return center + dir.normalized(reg.radius * 0.5);
+	if(reg !is null) {
+		//On the orbit of a planet, so no planet runs into the object later
+		double dist = reg.radius * 0.5;
+		double bestDiff = INFINITY;
+		for(uint i = 0, cnt = reg.planetCount; i < cnt; ++i) {
+			Planet@ pl = reg.planets[i];
+			if(pl is null)
+				continue;
+			double orbit = pl.position.distanceTo(center);
+			double diff = abs(orbit - reg.radius * 0.5);
+			if(diff < bestDiff) {
+				bestDiff = diff;
+				dist = orbit;
+			}
+		}
+		return center + dir.normalized(dist);
+	}
 	return center + dir.normalized(dest.radius + TOW_DROP_MARGIN);
 }

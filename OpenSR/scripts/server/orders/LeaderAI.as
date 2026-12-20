@@ -1433,6 +1433,13 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			if(supports[i] is null || !supports[i].valid)
 				supports.removeAt(i);
 		}
+
+		//Tow orders look up the planet of their drop point, now that all objects are loaded
+		for(Order@ ord = order; ord !is null; @ord = ord.next) {
+			TowOrder@ tow = cast<TowOrder>(ord);
+			if(tow !is null)
+				tow.updateAim();
+		}
 	}
 
 	void leaderDestroy(Object& obj) {
