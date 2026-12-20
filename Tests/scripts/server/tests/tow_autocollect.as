@@ -53,16 +53,6 @@ void removeTractors() {
 		old[i].destroy();
 }
 
-//Guards of a system would destroy the test ship
-bool hasArmedShips(Region@ reg) {
-	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius * 1.5), reg.position + vec3d(reg.radius * 1.5));
-	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
-		if((objs[i].isShip || objs[i].isOrbital) && objs[i].owner !is playerEmpire)
-			return true;
-	}
-	return false;
-}
-
 bool test_tow_interrupts_autocollect(double elapsed) {
 	Planet@ home = getHome();
 	if(acShip !is null && !acShip.valid) {

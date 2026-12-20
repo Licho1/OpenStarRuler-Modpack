@@ -63,6 +63,16 @@ vec3d findFreeDest(Object@ cargo, vec3d dest) {
 	return dest;
 }
 
+//Guards of a system would destroy the test ship
+bool hasArmedShips(Region@ reg) {
+	array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius * 1.5), reg.position + vec3d(reg.radius * 1.5));
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		if((objs[i].isShip || objs[i].isOrbital) && objs[i].owner !is playerEmpire)
+			return true;
+	}
+	return false;
+}
+
 Object@ held(TowScenario& sc) {
 	bool disabled = false;
 	return getTractorHeld(sc.ship, sc.ablId, disabled);
@@ -367,11 +377,18 @@ bool test_autocollect_brings_own_asteroid_to_labor_planet(double elapsed) {
 	Planet@ home = getHome();
 	if(home is null)
 		return true;
+	if(autoShip !is null && !autoShip.valid) {
+		testFail("the test ship was destroyed in phase " + autoPhase);
+		gameSpeed = 1.0;
+		return true;
+	}
 	if(autoPhase == 0) {
 		//An unowned planet in a system next to home becomes an own planet without labor
 		auto@ sys = getSystem(home.region.SystemId);
 		for(uint i = 0, cnt = sys.adjacent.length; i < cnt && outpost is null; ++i) {
 			Region@ reg = getSystem(sys.adjacent[i]).object;
+			if(hasArmedShips(reg))
+				continue;
 			for(uint n = 0, ncnt = reg.planetCount; n < ncnt; ++n) {
 				Planet@ pl = reg.planets[n];
 				if(pl !is null && !pl.owner.valid) {
@@ -381,7 +398,7 @@ bool test_autocollect_brings_own_asteroid_to_labor_planet(double elapsed) {
 			}
 		}
 		if(outpost is null) {
-			testFail("no free planet next to the home system");
+			testLog("no free planet in a system without guards next to the home system, test skipped");
 			return true;
 		}
 		outpost.takeoverPlanet(playerEmpire);
