@@ -1,6 +1,6 @@
 import abilities;
 
-export findEnemy, doesAutoTarget;
+export findEnemy, findClosestEnemy, doesAutoTarget;
 export findAlliedFleet;
 export findCastable;
 
@@ -18,8 +18,7 @@ Object@ findEnemy(Object@ origin, Object@ obj, Empire@ emp, const vec3d& around,
 						@targ = cast<Ship>(targ).Leader;
 				}
 				if(targ !is null) {
-					if((!ignoreSecondary || (!targ.isPlanet && !targ.isColonyShip && !targ.isCivilian && targ.owner !is null && (targ.owner.major || !emp.major)))
-						&& doesAutoTarget(origin, targ)) {
+					if((!ignoreSecondary || isPrimaryTarget(targ)) && doesAutoTarget(origin, targ)) {
 						if(area < 0 || targ.position.distanceToSQ(around) < areaSQ)
 							return targ;
 					}
@@ -36,8 +35,7 @@ Object@ findEnemy(Object@ origin, Object@ obj, Empire@ emp, const vec3d& around,
 				if(targ is null)
 					continue;
 			}
-			if((!ignoreSecondary || (!targ.isPlanet && !targ.isColonyShip && !targ.isCivilian && targ.owner !is null && (targ.owner.major || !emp.major)))
-				&& doesAutoTarget(origin, targ)) {
+			if((!ignoreSecondary || isPrimaryTarget(targ)) && doesAutoTarget(origin, targ)) {
 				if(area < 0 || targ.position.distanceToSQ(around) < areaSQ)
 					return targ;
 			}
@@ -49,6 +47,37 @@ Object@ findEnemy(Object@ origin, Object@ obj, Empire@ emp, const vec3d& around,
 		}
 	}
 	return null;
+}
+
+//Whether an idle fleet may chase the object on its own. Remnants and pirates count too.
+bool isPrimaryTarget(Object@ targ) {
+	return !targ.isPlanet && !targ.isColonyShip && !targ.isCivilian && targ.owner !is null;
+}
+
+//Find the closest visible enemy fleet or station around a position, optionally only in one region.
+//findEnemy only follows the random target links between objects, so it can miss
+//an enemy on the other side of a system. This checks every object in the area.
+Object@ findClosestEnemy(Object@ origin, Empire@ emp, const vec3d& around, double area, Region@ inRegion = null) {
+	array<Object@>@ objs = findInBox(around - vec3d(area), around + vec3d(area), emp.hostileMask);
+	Object@ best;
+	double bestDist = INFINITY;
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ targ = objs[i];
+		if(!targ.valid || !(targ.isOrbital || (targ.isShip && targ.hasLeaderAI)))
+			continue;
+		if(inRegion !is null && targ.region !is inRegion)
+			continue;
+		if(targ.position.distanceToSQ(around) >= area * area)
+			continue;
+		double dist = targ.position.distanceToSQ(origin.position);
+		if(dist >= bestDist)
+			continue;
+		if(!targ.isVisibleTo(emp) || !isPrimaryTarget(targ) || !doesAutoTarget(origin, targ))
+			continue;
+		@best = targ;
+		bestDist = dist;
+	}
+	return best;
 }
 
 bool doesAutoTarget(Object@ from, Object@ to) {

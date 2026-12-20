@@ -36,6 +36,18 @@ tidy class AttackOrder : Order {
 		moveDestination = target.position;
 	}
 
+	//Use a new range and behaviour. The current move was planned for the old
+	//range, so drop it and let the next tick plan a new one.
+	void setEngagement(double engagementRange, bool closeIn) {
+		if(minRange == engagementRange && this.closeIn == closeIn)
+			return;
+		minRange = engagementRange;
+		this.closeIn = closeIn;
+		moveId = -1;
+		fleePos = vec3d();
+		dodgeObstacle = false;
+	}
+
 	bool get_hasMovement() {
 		return true;
 	}
