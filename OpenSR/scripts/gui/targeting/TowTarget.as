@@ -6,40 +6,8 @@ import elements.GuiContextMenu;
 import overlays.InfoBar;
 from obj_selection import hoveredObject, selectedObject;
 
-//Find the own tractor ship that brings the cargo to the destination fastest.
-//Only ships without orders that do not tow anything are used.
 Object@ findTowShip(Object@ cargo, const vec3d& dest) {
-	if(cargo is null)
-		return null;
-	double cargoMass = getTowCargoMass(cargo);
-	double cargoDist = cargo.position.distanceTo(dest);
-	Object@ best;
-	double bestTime = INFINITY;
-
-	DataList@ objs = playerEmpire.getFlagships();
-	Object@ obj;
-	while(receive(objs, obj)) {
-		if(obj is null || !obj.valid || !obj.hasLeaderAI || !obj.hasMover)
-			continue;
-		if(obj.hasOrders)
-			continue;
-		int ablId = getTractorAbilityId(obj);
-		if(ablId == -1)
-			continue;
-		bool disabled = false;
-		if(getTractorHeld(obj, ablId, disabled) !is null || disabled)
-			continue;
-		double towAccel = getTowAccel(obj, cargoMass);
-		if(towAccel < TOW_MIN_ACCEL)
-			continue;
-		double time = getTowTravelTime(obj.position.distanceTo(cargo.position), obj.maxAcceleration)
-			+ getTowTravelTime(cargoDist, towAccel);
-		if(time < bestTime) {
-			bestTime = time;
-			@best = obj;
-		}
-	}
-	return best;
+	return findTowShip(playerEmpire, cargo, dest);
 }
 
 //Destination point for a click: next to the hovered object, or the clicked point in space.
@@ -86,10 +54,69 @@ class TowTargeting : PointTargeting {
 	}
 };
 
+//Lines from the ship to the cargo and from the cargo to the point under the mouse.
+class TowTargetDisplay : PointTargetDisplay {
+	TowTargeting@ tow;
+	BeamNode@ toCargo;
+	BeamNode@ toDest;
+	double nextSearch = 0;
+
+	TowTargetDisplay(TowTargeting@ tow) {
+		@this.tow = tow;
+		@targ = tow;
+		@toCargo = makeBeam();
+		@toDest = makeBeam();
+	}
+
+	~TowTargetDisplay() {
+		toCargo.visible = false;
+		toCargo.markForDeletion();
+		toDest.visible = false;
+		toDest.markForDeletion();
+	}
+
+	BeamNode@ makeBeam() {
+		BeamNode@ beam = BeamNode(material::MoveBeam, 0.002f, vec3d(), vec3d(), true);
+		beam.color = TOW_BEAM_COLOR;
+		beam.visible = false;
+		return beam;
+	}
+
+	void show(BeamNode@ beam, const vec3d& from, const vec3d& to) {
+		beam.position = from;
+		beam.rebuildTransform();
+		beam.endPosition = to;
+		beam.visible = true;
+	}
+
+	void render(TargetMode@ mode) override {
+		PointTargetMode@ point = cast<PointTargetMode>(mode);
+		if(point is null || tow.cargo is null || !tow.cargo.valid) {
+			toCargo.visible = false;
+			toDest.visible = false;
+			return;
+		}
+		vec3d dest = getTowClickDest(tow.cargo, point.hovered);
+		if(frameTime >= nextSearch) {
+			//The best ship depends on the point
+			nextSearch = frameTime + 0.25;
+			@tow.tower = findTowShip(tow.cargo, dest);
+		}
+		show(toDest, tow.cargo.node_position, dest);
+		if(tow.tower !is null)
+			show(toCargo, tow.tower.node_position, tow.cargo.node_position);
+		else
+			toCargo.visible = false;
+	}
+};
+
 void targetTow(Object@ cargo) {
 	if(cargo is null)
 		return;
-	targetPoint(TowTargeting(cargo));
+	TowTargeting targ(cargo);
+	targetPoint(targ);
+	//Same display, plus the lines of the tow
+	startTargeting(mode, TowTargetDisplay(targ), cb);
 }
 
 //Right-click on empty space with an asteroid or artifact selected:

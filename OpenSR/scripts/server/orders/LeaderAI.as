@@ -15,7 +15,7 @@ from orders.SlipstreamOrder import SlipstreamOrder;
 from orders.AutoExploreOrder import AutoExploreOrder;
 from orders.WaitOrder import WaitOrder;
 from orders.ChaseOrder import ChaseOrder;
-from orders.TowOrder import TowOrder;
+from orders.TowOrder import TowOrder, reserveTow;
 import tractor_tow;
 from resources import getBuildCost, getMaintenanceCost, MoneyType, getLaborCost;
 import abilities;
@@ -766,7 +766,14 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		//Do actions required for orders
 		Order@ ord = order;
 		while(ord !is null) {
-			switch(ord.tick(obj, time)) {
+			OrderStatus status = ord.tick(obj, time);
+			TowOrder@ tow = cast<TowOrder>(ord);
+			if(tow !is null && tow.descDelta) {
+				//Clients show the cargo and the drop point
+				tow.descDelta = false;
+				orderDelta = true;
+			}
+			switch(status) {
 				case OS_BLOCKING:
 					//Stop doing anything if the order blocked
 				return;
@@ -930,6 +937,14 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			return ord.getMoveDestination(obj);
 		else
 			return vec3d();
+	}
+
+	//Object that a tow or auto-collect order works on
+	Object@ get_orderTarget(uint num) {
+		TowOrder@ tow = cast<TowOrder>(getOrder(num));
+		if(tow !is null)
+			return tow.cargo;
+		return null;
 	}
 
 	vec3d get_finalMoveDestination(const Object& obj) {
@@ -1360,8 +1375,56 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	void addTowOrder(Object& obj, Object& cargo, vec3d dest, bool append) {
 		if(obj is cargo || !hasTractorBeam(obj))
 			return;
-		addOrder(obj, TowOrder(cargo, dest, true, false), append);
 		obj.wake();
+
+		TowOrder@ collect;
+		for(Order@ ord = order; ord !is null; @ord = ord.next) {
+			TowOrder@ tow = cast<TowOrder>(ord);
+			if(tow is null)
+				continue;
+			if(tow.autoMode) {
+				@collect = tow;
+				break;
+			}
+			if(tow.cargo is cargo) {
+				//The ship already tows this object or will do it later: only the drop point changes
+				tow.setDest(dest);
+				orderDelta = true;
+				return;
+			}
+		}
+
+		if(collect is null) {
+			addOrder(obj, TowOrder(cargo, dest, true, false), append);
+			//A replaced order for the same cargo has removed the reservation
+			reserveTow(cargo);
+			return;
+		}
+
+		//The ship is on Auto-collect: it finishes the delivery of the object it holds, then it
+		//does this order, then it goes on with Auto-collect.
+		TowOrder@ delivery = collect.interrupt(obj, cargo);
+		TowOrder next(cargo, dest, true, false);
+		if(delivery !is null) {
+			insertOrderBefore(delivery, collect);
+		}
+		else {
+			collect.passRelease(next);
+		}
+		insertOrderBefore(next, collect);
+	}
+
+	void insertOrderBefore(Order@ ord, Order@ before) {
+		@ord.prev = before.prev;
+		@ord.next = before;
+		if(before.prev !is null)
+			@before.prev.next = ord;
+		else
+			@order = ord;
+		@before.prev = ord;
+		firstOrder = order.type;
+		autoState = AS_None;
+		orderDelta = true;
 	}
 
 	void addCollectOrder(Object& obj, Object& cargo, bool append) {
