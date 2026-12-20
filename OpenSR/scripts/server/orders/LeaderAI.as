@@ -1913,6 +1913,9 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		Empire@ owner = obj.owner;
 		if(owner is null || !owner.valid || owner.RemainingBudget < 100)
 			return;
+		//Lost ships of a design the player has retired are not rebuilt: their room
+		//goes to the designs in use.
+		clearGhosts(onlyObsolete=true);
 		int remainSupply = supplyCapacity - supplyUsed;
 		while(maxAmount > 0 && remainSupply > 0) {
 			bool builtGhost = false;
@@ -1929,50 +1932,48 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			}
 
 			if(!builtGhost) {
-				array<const Design@> designs;
-				array<double> weights;
-				designs.reserve(16);
-				weights.reserve(16);
-				double totalWeight = 0.0;
+				//Keep the money invested in each support design of this fleet even:
+				//buy the design with the lowest investment after the purchase.
+				const Design@ best;
+				int bestInvested = 0;
+				{
+					uint designCount = owner.designCount;
+					ReadLock lock(owner.designMutex);
+					for(uint i = 0; i < designCount; ++i) {
+						const Design@ dsg = owner.designs[i];
+						if(dsg.obsolete)
+							continue;
+						if(dsg.newest() !is dsg)
+							continue;
+						if(!dsg.hasTag(ST_Support))
+							continue;
+						if(dsg.size > remainSupply)
+							continue;
+						//Extra costs (ore, influence, energy, FTL) may be impossible to pay.
+						//Such an order would wait forever and block auto-buy.
+						if(hasDesignCosts(dsg))
+							continue;
 
-				double optMin = double(remainSupply) / 200.0, optMax = double(remainSupply) / 10.0;
-				uint designCount = owner.designCount;
-				ReadLock lock(owner.designMutex);
-				for(uint i = 0; i < designCount; ++i) {
-					const Design@ dsg = owner.designs[i];
-					if(dsg.obsolete)
-						continue;
-					if(dsg.newest() !is dsg)
-						continue;
-					if(!dsg.hasTag(ST_Support))
-						continue;
-					if(dsg.size > remainSupply)
-						continue;
+						int cost = max(getBuildCost(dsg), 1);
+						if(cost > owner.RemainingBudget)
+							continue;
 
-					double weight = 10.0;
-					weight += dsg.built * dsg.size;
+						int invested = cost;
+						int ind = getGroupDataIndex(dsg, false);
+						if(ind != -1)
+							invested += cost * int(groupData[ind].amount + groupData[ind].ordered);
 
-					if(dsg.size < optMin)
-						weight *= pow(0.5, optMin / dsg.size);
-					else if(dsg.size > optMax)
-						weight *= pow(0.5, dsg.size / optMax);
-
-					designs.insertLast(dsg);
-					weights.insertLast(weight);
-
-					totalWeight += weight;
-				}
-
-				double cur = randomd(0.0, totalWeight);
-				for(uint i = 0, cnt = designs.length; i < cnt; ++i) {
-					const Design@ dsg = designs[i];
-					cur -= weights[i];
-
-					if(cur <= 0) {
-						orderSupports(obj, dsg, 1);
-						break;
+						if(best is null || invested < bestInvested) {
+							@best = dsg;
+							bestInvested = invested;
+						}
 					}
 				}
+
+				if(best is null)
+					return;
+				orderSupports(obj, best, 1);
+				remainSupply -= best.size;
 			}
 
 			--maxAmount;
@@ -1998,9 +1999,13 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	}
 
 	void clearAllGhosts(Object& obj) {
+		clearGhosts(onlyObsolete=false);
+	}
+
+	void clearGhosts(bool onlyObsolete) {
 		for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
 			GroupData@ dat = groupData[i];
-			if(dat.ghost > 0) {
+			if(dat.ghost > 0 && (!onlyObsolete || dat.dsg.mostUpdated().obsolete)) {
 				supplyUsed -= dat.ghost * dat.dsg.size;
 				if(dat.dsg.hasTag(ST_Satellite))
 					supplySatellite -= dat.ghost * dat.dsg.size;
