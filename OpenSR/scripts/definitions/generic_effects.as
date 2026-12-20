@@ -20,6 +20,7 @@ import ancient_buffs;
 #section server
 import object_creation;
 from components.ObjectManager import getDefenseDesign;
+import support_balance;
 from object_stats import ObjectStatType, getObjectStat;
 #section all
 
@@ -3632,6 +3633,7 @@ class AddLocalDefense : GenericEffect {
 		// Loop while have defense for this tick to build with
 		// Fixes vanilla issue blowing all labor on the first support
 		// even when labor would be leftover
+		SupportBalance@ balance;
 		while (tickDefense > 0) {
 			if(dat.design is null) {
 				int maxSize = -1;
@@ -3647,7 +3649,17 @@ class AddLocalDefense : GenericEffect {
 					return;
 				}
 
-				@dat.design = getDefenseDesign(obj.owner, secondDefense, satellite=build_satellites.boolean, maxSize=maxSize);
+				if(obj.hasLeaderAI && !build_satellites.boolean) {
+					//Keep the investment in each design of this fleet even
+					if(balance is null) {
+						@balance = SupportBalance(obj.owner, freeOnly=true);
+						balance.addFleet(obj);
+					}
+					@dat.design = balance.pick(room=maxSize);
+				}
+				else {
+					@dat.design = getDefenseDesign(obj.owner, secondDefense, satellite=build_satellites.boolean, maxSize=maxSize);
+				}
 				if (dat.design !is null) {
 					dat.labor = getLaborCost(dat.design, 1);
 				}
@@ -3681,6 +3693,9 @@ class AddLocalDefense : GenericEffect {
 					if(obj.hasLeaderAI && obj.canGainSupports)
 						@leader = obj;
 					createShip(obj, dat.design, obj.owner, leader, false, true);
+					//The new ship joins the fleet a little later
+					if(balance !is null)
+						balance.add(dat.design);
 					@dat.design = null;
 				}
 			}
@@ -3773,7 +3788,14 @@ class AddLocalDefenseAdjacentFlags : GenericEffect {
 			tickDefense = 0;
 
 		if(dat.design is null) {
-			@dat.design = getDefenseDesign(obj.owner, secondDefense);
+			if(obj.hasLeaderAI) {
+				SupportBalance balance(obj.owner, freeOnly=true);
+				balance.addFleet(obj);
+				@dat.design = balance.pick();
+			}
+			else {
+				@dat.design = getDefenseDesign(obj.owner, secondDefense);
+			}
 			if(dat.design !is null)
 				dat.labor = getLaborCost(dat.design, 1);
 		}
