@@ -6,6 +6,7 @@ import ftl;
 import tabs.Tab;
 import orbitals;
 import orders;
+import tractor_tow;
 import resources;
 import abilities;
 import buildings;
@@ -756,6 +757,9 @@ void ping_all(bool pressed) {
 	sendPingAll(pingPos, pingType);
 }
 
+//Distance between a ship and its cargo when the ship has reached it
+const double TOW_HELD_RANGE = 250.0;
+
 const Color MOVE_BEAM_COLOR(0x00ff00ff);
 const Color RALLY_BEAM_COLOR(0x00ffaaff);
 const Color FTL_BEAM_COLOR(0x00c0ffff);
@@ -799,6 +803,12 @@ class BEAMS {
 	double sectCacheTime = -INFINITY;
 	array<const BuildingType@>@ bldCache;
 	double bldCacheTime = -INFINITY;
+
+	//Ship that tows the shown asteroid or artifact, and where to
+	Object@ towCargo;
+	Object@ towShip;
+	vec3d towDest;
+	double towCacheTime = -INFINITY;
 
 	BeamNode@ makeBeam(const Color& color) {
 		BeamNode@ beam = BeamNode(material::MoveBeam, 0.001f, vec3d(), vec3d(), true);
@@ -1027,7 +1037,28 @@ class BEAMS {
 				}
 			}
 			if(obj.hasLeaderAI) {
+				if(wasPath && ordCnt != 0) {
+					//The path ends at the cargo while the ship flies there
+					Object@ target = obj.orderTarget[0];
+					if(target !is null && obj.orderHasMovement[0] && atPos.distanceTo(target.position) < TOW_HELD_RANGE) {
+						vec3d dest = obj.orderMoveDestination[0];
+						addBeam(moveBeams, movInd, target.node_position, dest, TOW_BEAM_COLOR);
+						atPos = dest;
+					}
+				}
 				for(uint i = wasPath ? 1 : 0; i < ordCnt; ++i) {
+					Object@ target = obj.orderTarget[i];
+					if(target !is null) {
+						//To the cargo, then with the cargo to the drop point
+						addBeam(moveBeams, movInd, atPos, target.node_position, TOW_BEAM_COLOR);
+						atPos = target.node_position;
+						if(obj.orderHasMovement[i]) {
+							vec3d dest = obj.orderMoveDestination[i];
+							addBeam(moveBeams, movInd, atPos, dest, TOW_BEAM_COLOR);
+							atPos = dest;
+						}
+						continue;
+					}
 					if(obj.orderHasMovement[i]) {
 						vec3d dest = obj.orderMoveDestination[i];
 						uint type = obj.orderType[i];
@@ -1039,6 +1070,19 @@ class BEAMS {
 						atPos = dest;
 					}
 				}
+			}
+		}
+
+		//An asteroid or artifact that is being towed, or waits for its ship
+		if(isTowable(obj)) {
+			if(obj !is towCargo || frameTime >= towCacheTime + 0.25) {
+				@towCargo = obj;
+				towCacheTime = frameTime;
+				@towShip = findTowOf(playerEmpire, obj, towDest);
+			}
+			if(towShip !is null && towShip.valid) {
+				addBeam(moveBeams, movInd, towShip.node_position, obj.node_position, TOW_BEAM_COLOR);
+				addBeam(moveBeams, movInd, obj.node_position, towDest, TOW_BEAM_COLOR);
 			}
 		}
 		truncateBeams(moveBeams, movInd);

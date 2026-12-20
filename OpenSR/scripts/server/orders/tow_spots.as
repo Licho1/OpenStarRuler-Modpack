@@ -195,6 +195,9 @@ TowSpot@ makeTowAim(const vec3d& dest) {
 	Region@ reg = getRegion(dest);
 	if(reg is null)
 		return aim;
+	//Objects in a system orbit in its plane. A point above or below it would make the object
+	//jump to the plane, and sideways, when the beam lets it go.
+	aim.point.y = reg.position.y;
 	@aim.planet = getPlanetWellAt(reg, dest);
 	aim.atPlanet = aim.planet !is null;
 	if(aim.planet is null)

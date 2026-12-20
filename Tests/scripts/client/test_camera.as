@@ -18,7 +18,8 @@ import elements.BaseGuiElement;
 import elements.GuiSkinElement;
 import elements.GuiMarkupText;
 from overlays.ShipInfoBar import AutoCollectAction;
-from targeting.TowTarget import TowToAction;
+from targeting.TowTarget import TowToAction, targetTow;
+from targeting.targeting import cancelTargeting, isTargeting;
 from gui import getGuiFocus, getRootGuiElement;
 from obj_selection import clearSelection;
 from overlays.ContextMenu import openContextMenu;
@@ -183,6 +184,17 @@ void tick(double time) {
 		}
 		switchToTab(ptab);
 		ptab.switchMode(PM_PRODUCTION);
+		return;
+	}
+
+	// Lines of a tow (tests/tow_autocollect.as); distance 1501: while the drop point is picked
+	if(testFilter.findFirst("tow_autocollect") >= 0) {
+		cancelTargeting();
+		selectObject(obj);
+		if(distance == 1501.0) {
+			targetTow(obj);
+			testCheck(isTargeting(), "picking a drop point has started");
+		}
 		return;
 	}
 

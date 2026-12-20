@@ -30,6 +30,7 @@ restricted local:
 	uint get_orderType(uint num) const;
 	bool get_orderHasMovement(uint num) const;
 	vec3d get_orderMoveDestination(uint num) const;
+	Object@ get_orderTarget(uint num) const;
 	vec3d get_finalMoveDestination() const;
 
 	int getRetrofitCost() const;

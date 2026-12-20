@@ -1,6 +1,9 @@
 # Unreleased
 - "Engage Enemies in System" and "Engage Nearby Enemies" now also attack Remnants and pirates, and "in System" finds enemies anywhere in the system. New fleets start with "Engage Enemies in System": choose "Hold Position" for a fleet that should leave Remnants alone.
+- New scouts (designs in the Exploration class) start with "Hold Position", so they do not attack on their own.
 - A new engagement range (for example "Flagship Closest Range") or "Keep Distance" applies at once, also to a fleet that is already attacking.
+- "Tow to..." also uses tractor ships on Auto-collect. They first deliver what they carry, then tow your object, then go on with Auto-collect. They leave the object where you put it.
+- A tow is shown with a line from the ship to the object and on to its destination: while you pick the destination, and when the ship or the object is selected.
 - Towed asteroids and artifacts are no longer dropped on top of each other or close to a planet: each one gets its own free spot along the planet's orbit and stays at that distance.
 - Order a flagship in any size: click the arrow icon next to the ship in the build list, or Shift+click the ship. A dialog asks for the size and shows the cost. Works for dry docks too.
 - Support ship auto-buy spreads the money evenly between your support ship designs in each fleet, instead of buying mostly one design. A design you add catches up with the others; a retired design is no longer bought or rebuilt.

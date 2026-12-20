@@ -2,6 +2,7 @@
 // Used by the server tow order and by the client GUI that picks a tractor ship.
 import abilities;
 import artifacts;
+import orders;
 
 //A ship only counts as able to tow an object if its acceleration
 //with the object attached stays at least this high.
@@ -13,6 +14,9 @@ const string TOW_ABILITY = "TractorBeam";
 //Distance from the destination object that the drop point has. Near a planet the tow order
 //then picks a free spot outside the planet's gravity well.
 const double TOW_DROP_MARGIN = 80.0;
+
+//Color of the lines that show a tow.
+const Color TOW_BEAM_COLOR(0xb8f000ff);
 
 int getTractorAbilityId(Object@ obj) {
 	if(obj is null || !obj.hasAbilities)
@@ -105,6 +109,99 @@ double getTowTravelTime(double dist, double accel) {
 	if(accel <= 0)
 		return INFINITY;
 	return 2.0 * sqrt(max(dist, 0.0) / accel);
+}
+
+//Whether the last order of the ship is Auto-collect. Such a ship takes tow orders in between.
+bool isAutoCollecting(Object@ obj) {
+	uint cnt = obj.orderCount;
+	return cnt != 0 && obj.orderType[cnt - 1] == OT_AutoCollect;
+}
+
+//Find the tractor ship of the empire that brings the cargo to the destination first.
+//Used are ships without orders that hold nothing, and ships on Auto-collect. Those first deliver
+//what they hold and finish the tow orders they already have.
+Object@ findTowShip(Empire@ emp, Object@ cargo, const vec3d& dest) {
+	if(cargo is null)
+		return null;
+	double cargoMass = getTowCargoMass(cargo);
+	double cargoDist = cargo.position.distanceTo(dest);
+	Object@ best;
+	double bestTime = INFINITY;
+
+	DataList@ objs = emp.getFlagships();
+	Object@ obj;
+	//Not stopped early, because the whole list has to be received
+	Object@ current;
+	while(receive(objs, obj)) {
+		if(obj is null || !obj.valid || !obj.hasLeaderAI || !obj.hasMover)
+			continue;
+		int ablId = getTractorAbilityId(obj);
+		if(ablId == -1)
+			continue;
+		bool disabled = false;
+		Object@ held = getTractorHeld(obj, ablId, disabled);
+		if(disabled)
+			continue;
+
+		//A ship that already works on this cargo keeps it
+		uint orders = obj.hasOrders ? obj.orderCount : 0;
+		for(uint i = 0; i < orders; ++i) {
+			if(obj.orderTarget[i] is cargo)
+				@current = obj;
+		}
+
+		bool collecting = orders != 0 && isAutoCollecting(obj);
+		if(!collecting && (orders != 0 || held !is null))
+			continue;
+
+		//Acceleration without any cargo
+		double mass = getTowShipMass(obj);
+		double accel = obj.maxAcceleration;
+		if(held !is null)
+			accel *= (mass + getTowCargoMass(held)) / mass;
+		double towAccel = accel * mass / (mass + cargoMass);
+		if(towAccel < TOW_MIN_ACCEL)
+			continue;
+
+		//Work the ship finishes first
+		double time = 0;
+		vec3d pos = obj.position;
+		for(uint i = 0; i < orders; ++i) {
+			Object@ other = obj.orderTarget[i];
+			if(other is null || (other !is held && obj.orderType[i] == OT_AutoCollect))
+				continue;
+			vec3d otherDest = obj.orderMoveDestination[i];
+			if(other !is held)
+				time += getTowTravelTime(pos.distanceTo(other.position), accel);
+			time += getTowTravelTime(other.position.distanceTo(otherDest), accel * mass / (mass + getTowCargoMass(other)));
+			pos = otherDest;
+		}
+
+		time += getTowTravelTime(pos.distanceTo(cargo.position), accel) + getTowTravelTime(cargoDist, towAccel);
+		if(time < bestTime) {
+			bestTime = time;
+			@best = obj;
+		}
+	}
+	return current !is null ? current : best;
+}
+
+//Find the ship of the empire that tows the object or has an order to do it, and the drop point.
+Object@ findTowOf(Empire@ emp, Object@ cargo, vec3d&out dest) {
+	Object@ found;
+	DataList@ objs = emp.getFlagships();
+	Object@ obj;
+	while(receive(objs, obj)) {
+		if(obj is null || !obj.valid || !obj.hasLeaderAI || !obj.hasOrders)
+			continue;
+		for(uint i = 0, cnt = obj.orderCount; i < cnt; ++i) {
+			if(obj.orderTarget[i] is cargo) {
+				@found = obj;
+				dest = obj.orderMoveDestination[i];
+			}
+		}
+	}
+	return found;
 }
 
 //Point where a towed object is dropped when it is towed to the destination object.

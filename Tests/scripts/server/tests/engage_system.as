@@ -17,9 +17,10 @@ class Fight {
 	double shotAt = -1;
 
 	// distance: between the fleet and the Remnants, on a line beside the star
-	bool setup(double distance, AutoMode mode) {
+	// scout: use the Scout design and keep the stance that a new ship gets
+	bool setup(double distance, AutoMode mode, bool scout = false) {
 		@region = findQuietSystem();
-		const Design@ dsg = findDesign(playerEmpire);
+		const Design@ dsg = scout ? playerEmpire.getDesign("Scout") : findDesign(playerEmpire);
 		testCheck(region !is null && dsg !is null, "found a quiet system and a design");
 		if(region is null || dsg is null)
 			return false;
@@ -32,7 +33,8 @@ class Fight {
 		foe.setAutoMode(AM_HoldFire);
 		@fleet = createShip(middle + vec3d(distance * 0.5, 0, 0), dsg, playerEmpire, free=true);
 		fleet.autoFillSupports = false;
-		fleet.setAutoMode(mode);
+		if(!scout)
+			fleet.setAutoMode(mode);
 		gameSpeed = SPEED;
 		return true;
 	}
@@ -176,7 +178,7 @@ bool staysIdle(Fight@ fight, double elapsed, double distance, AutoMode mode) {
 	return true;
 }
 
-Fight inSystem, nearby, farNearby, hold, rangeFight;
+Fight inSystem, nearby, farNearby, hold, scoutFight, rangeFight;
 
 bool test_system_stance_attacks_distant_remnants(double elapsed) {
 	return attacksAlone(inSystem, elapsed, 1900.0, AM_RegionBound, "engage_system_remnants");
@@ -192,6 +194,31 @@ bool test_nearby_stance_ignores_distant_remnants(double elapsed) {
 
 bool test_hold_position_ignores_remnants(double elapsed) {
 	return staysIdle(hold, elapsed, 950.0, AM_HoldPosition);
+}
+
+// The Scout has a weapon, but a new one must not start a fight
+bool test_new_scout_ignores_remnants(double elapsed) {
+	if(scoutFight.fleet is null) {
+		if(!scoutFight.setup(950.0, AM_HoldPosition, scout=true)) {
+			scoutFight.cleanup();
+			return true;
+		}
+		testCheck(scoutFight.fleet.blueprint.design.hasTag(ST_Weapon), "the Scout has a weapon");
+		return false;
+	}
+	return staysIdle(scoutFight, elapsed, 950.0, AM_HoldPosition);
+}
+
+// Combat fleets keep "Engage Enemies in System" as the stance of a new ship
+void test_new_combat_fleet_engages_in_system() {
+	Planet@ home = playerEmpire.Homeworld;
+	const Design@ dsg = findDesign(playerEmpire);
+	testCheck(home !is null && dsg !is null, "player has a planet and a design");
+	if(home is null || dsg is null)
+		return;
+	Ship@ ship = createShip(home.position + vec3d(home.radius + 100.0, 0, 0), dsg, playerEmpire, free=true);
+	testCheck(ship.getAutoMode() == AM_RegionBound, "stance of a new " + dsg.name + ": " + ship.getAutoMode());
+	ship.destroy();
 }
 
 double changedAt = -1;

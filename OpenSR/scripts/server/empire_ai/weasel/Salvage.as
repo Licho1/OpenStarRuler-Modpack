@@ -44,7 +44,7 @@ bool isSalvageDesign(const Design@ dsg) {
 bool hasTowOrder(Object@ obj) {
 	if(obj is null || !obj.hasLeaderAI || obj.orderCount == 0)
 		return false;
-	return obj.orderType[0] == OT_Tow;
+	return isTowOrder(obj.orderType[0]);
 }
 
 //A tractor ship that runs Auto-collect for as long as it lives.
