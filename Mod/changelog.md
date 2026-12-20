@@ -1,4 +1,4 @@
-# Unreleased
+# 1.2
 - "Engage Enemies in System" and "Engage Nearby Enemies" now also attack Remnants and pirates, and "in System" finds enemies anywhere in the system. New fleets start with "Engage Enemies in System": choose "Hold Position" for a fleet that should leave Remnants alone.
 - New scouts (designs in the Exploration class) start with "Hold Position", so they do not attack on their own.
 - A new engagement range (for example "Flagship Closest Range") or "Keep Distance" applies at once, also to a fleet that is already attacking.
