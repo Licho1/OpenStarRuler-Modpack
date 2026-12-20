@@ -41,12 +41,21 @@ final class GroupData : Serializable, Savable {
 	//ordered and are awaiting completion
 	uint waiting = 0;
 
+	//Ships the player bought by hand. Auto-buy replaces their losses first.
+	//Server only. Saved by LeaderAI.
+	uint manual = 0;
+
 	//Ships ordered in a particular budget cycle for refunding
 	int orderCycle = -1;
 	uint orderAmount = 0;
 
 	uint get_totalSize() {
 		return amount + ordered + ghost;
+	}
+
+	//Call after ships were removed for another reason than being destroyed.
+	void limitManual() {
+		manual = min(manual, totalSize);
 	}
 
 	void read(Message& msg) {
