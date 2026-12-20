@@ -1,1 +1,12 @@
 EXPBLOCK_TERRAFORMING: Planet is being terraformed.
+
+ORDER_SIZE_TITLE: Order $1 in Another Size
+ORDER_SIZE_DRYDOCK: You can not pay for this now. It can be built as a dry dock, paid in parts.
+ORDER_SIZE_NO_MONEY: You can not pay for this now.
+TT_ORDER_SIZE: <<
+	[b]Order in another size[/b]
+
+	Choose the size of this ship before you order it. The design itself does not change.
+
+	[color=#aaa]Shift+click on the ship does the same.[/color]
+>>

@@ -15,6 +15,7 @@ import resources;
 import systems;
 import buildings;
 import ancient_buffs;
+from util.design_resize import getSizedDesign;
 import bool getCheatsEverOn() from "cheats";
 from regions.regions import getRegion;
 #include "include/resource_constants.as"
@@ -924,6 +925,27 @@ tidy class Construction : Component_Construction, Savable {
 		cons.buildCost = ceil(double(cons.buildCost) * double(get_shipBuildCost(obj)) / 100.0);
 		cons.buildCost *= constructionCost;
 		queueConstructible(obj, cons);
+	}
+
+	//Orders the design in another size (see util.design_resize)
+	void buildFlagshipSized(Object& obj, const Design@ design, int size, Object@ constructFrom) {
+		if(capabilities & CC_Ship == 0)
+			return;
+		if(design is null || design.owner !is obj.owner)
+			return;
+		const Design@ sized = getSizedDesign(design, size);
+		if(sized !is null)
+			buildFlagship(obj, sized, constructFrom);
+	}
+
+	void buildDryDockSized(Object& obj, const Design@ forDesign, int size, float pct) {
+		if(capabilities & CC_Ship == 0 || capabilities & CC_Orbital == 0)
+			return;
+		if(forDesign is null || forDesign.owner !is obj.owner)
+			return;
+		const Design@ sized = getSizedDesign(forDesign, size);
+		if(sized !is null)
+			buildDryDock(obj, sized, pct);
 	}
 
 	void buildDryDock(Object& obj, const Design@ forDesign, float pct) {

@@ -24,6 +24,7 @@ from obj_selection import clearSelection;
 from overlays.ContextMenu import openContextMenu;
 from tabs.tabbar import newTab, switchToTab, findTab;
 import tabs.Tab;
+from test_order_size import startOrderSizeTest;
 from tabs.PlanetsTab import PlanetsTab, createPlanetsTab, PlanetModes;
 
 Object@ menuPlanet;
@@ -160,6 +161,12 @@ void tick(double time) {
 	tab.zoomTo(obj);
 	if(distance > 0 && tab.cam.distance > 0)
 		tab.cam.camera.zoom(distance / tab.cam.distance);
+
+	// Build list and size dialog (tests/order_ship_size.as)
+	if(testFilter.findFirst("order_ship_size") >= 0) {
+		startOrderSizeTest(obj);
+		return;
+	}
 
 	// Planets tab in production mode (tests/planets_tab.as)
 	if(testFilter.findFirst("planets_tab") >= 0) {
