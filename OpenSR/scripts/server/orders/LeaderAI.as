@@ -102,6 +102,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 	AutoState autoState = AS_None;
 	vec3d initialPosition;
+	//Pause between full searches for enemies. Not saved.
+	double engageScanTimer = 0;
 
 	float fleetEffectiveness = 1.f;
 	float permanentEffectiveness = 0.f;
@@ -827,6 +829,18 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			}
 			else
 				@target = findEnemy(obj, obj, obj.owner, initialPosition, autoArea, ignoreSecondary = true);
+			//Nothing found through the target links: check the whole area once per second,
+			//and always before the fleet gives up and returns. Not for Remnants and pirates.
+			if(target is null && obj.owner.major) {
+				engageScanTimer -= time;
+				if(engageScanTimer <= 0 || autoState == AS_Attacking) {
+					engageScanTimer = 1.0;
+					if(autoMode == AM_AreaBound)
+						@target = findClosestEnemy(obj, obj.owner, initialPosition, autoArea);
+					else if(autoMode == AM_RegionBound && obj.region !is null)
+						@target = findClosestEnemy(obj, obj.owner, obj.region.position, obj.region.radius, obj.region);
+				}
+			}
 			//Always target flagships
 			if(target !is null && target.isShip && target.hasSupportAI)
 				@target = cast<Ship>(target).Leader;
@@ -1030,7 +1044,17 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	void setEngageType(Object& obj, uint type) {
 		engageType = EngagementRange(type);
 		compEngageRange(obj);
+		updateAttackOrders();
 		orderDelta = true;
+	}
+
+	//Attack orders that were already given follow the new engagement settings
+	void updateAttackOrders() {
+		for(Order@ ord = order; ord !is null; @ord = ord.next) {
+			AttackOrder@ attack = cast<AttackOrder>(ord);
+			if(attack !is null)
+				attack.setEngagement(engagementRange, engageBehave != EB_KeepDistance);
+		}
 	}
 
 	uint getEngageBehave() {
@@ -1039,6 +1063,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 	void setEngageBehave(uint type) {
 		engageBehave = EngagementBehaviour(type);
+		updateAttackOrders();
 		orderDelta = true;
 	}
 
@@ -1461,6 +1486,12 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			// Apply auto keep distance if set on design
 			if (dsg !is null && dsg.hasTag(ST_KeepDistance)) {
 				engageBehave = EB_KeepDistance;
+				orderDelta = true;
+			}
+
+			// Scouts would lose every fight, so they do not start one on their own
+			if(dsg !is null && dsg.cls !is null && dsg.cls.name == "Exploration") {
+				autoMode = AM_HoldPosition;
 				orderDelta = true;
 			}
 		}
