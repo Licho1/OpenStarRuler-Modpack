@@ -39,10 +39,12 @@ restricted local:
 restricted remote:
 	void cancelConstruction(int id);
 	void buildFlagship(const Design@ design, Object@ constructFrom = null);
+	void buildFlagshipSized(const Design@ design, int size, Object@ constructFrom = null);
 	async relocking void buildOrbital(int OrbitalType, vec3d position, Object@ frame = null, Object@ constructFrom = null);
 	async relocking void buildStation(const Design@ design, vec3d position, Object@ frame = null, Object@ constructFrom = null);
 	async relocking void buildConstruction(uint constructionType, Object@ objTarg = null, vec3d pointTarg = vec3d());
 	void buildDryDock(const Design@ forDesign, float pct);
+	void buildDryDockSized(const Design@ forDesign, int size, float pct);
 	void workDryDock(Orbital@ dryDock);
 	async relocking void buildAsteroid(Asteroid@ asteroid, uint resourceId, Object@ constructFrom = null);
 	async relocking void startTerraform(Planet@ planet, uint resourceId);

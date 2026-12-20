@@ -418,8 +418,19 @@ class FinanceDryDock : Option, IInputDialogCallback {
 	const Design@ design;
 	double curPct = 0.0;
 	bool isFree = false;
+	//Set for an order in another size: 'design' is then only a preview
+	const Design@ sizedFrom;
+	int size = 0;
 
 	FinanceDryDock() {}
+	FinanceDryDock(const Design@ dsg, Object@ at, int size, const Design@ preview) {
+		@sizedFrom = dsg;
+		this.size = size;
+		@design = preview;
+		@buildAt = at;
+		call();
+	}
+
 	FinanceDryDock(Object@ obj) {
 		@selected = obj;
 		call();
@@ -475,7 +486,9 @@ class FinanceDryDock : Option, IInputDialogCallback {
 		if(accepted) {
 			double pct = dialog.getSpinboxInput(0) / 100.0;
 			Orbital@ orb = cast<Orbital>(selected);
-			if(orb is null)
+			if(orb is null && sizedFrom !is null)
+				buildAt.buildDryDockSized(sizedFrom, size, pct);
+			else if(orb is null)
 				buildAt.buildDryDock(design, pct);
 			else
 				orb.sendValue(OV_DRY_Financed, pct);

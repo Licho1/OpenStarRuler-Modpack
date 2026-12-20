@@ -1,0 +1,4 @@
+Material: OrderSizeIcon
+	Inherit: Image2D
+	LoadPriority: Menu
+	Texture: data/images/order_size.png

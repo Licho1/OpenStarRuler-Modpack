@@ -284,6 +284,10 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			msg >> FreeRaiding;
 			msg >> RaidRange;
 		}
+		if(msg >= SV_0164) {
+			for(uint i = 0, gcnt = groupData.length; i < gcnt; ++i)
+				msg >> groupData[i].manual;
+		}
 	}
 
 	double get_GhostHP() const {
@@ -350,6 +354,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 		msg << FreeRaiding;
 		msg << RaidRange;
+		for(uint i = 0, gcnt = groupData.length; i < gcnt; ++i)
+			msg << groupData[i].manual;
 	}
 
 	float getFleetEffectiveness() const {
@@ -1709,12 +1715,13 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 						if(autoFill && fillTimer <= 0 && region.AvailSupportMask & obj.owner.mask != 0
 								&& double(supplyUsed - supplyGhost) < double(supplyCapacity) * 0.95
 								&& region.ContestedMask & obj.owner.mask == 0) {
-							obj.refreshSupportsFrom(region);
+							//Auto-buy rebuilds lost ships, so it needs to know them.
+							obj.refreshSupportsFrom(region, keepGhosts=autoBuy);
 							fillTimer = 5.0;
 						}
 						//Handle auto-buy. The new order goes to a shipyard in the same pass below.
 						if(autoBuy && !haveOrdered) {
-							autoBuySupport(obj, maxAmount=1);
+							autoBuySupport(obj);
 							haveOrdered = true;
 						}
 					}
@@ -1745,10 +1752,15 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		supplyUsed -= prevDesign.size;
 		if(prevDesign.hasTag(ST_Satellite))
 			supplySatellite -= prevDesign.size;
+		bool wasManual = false;
 		int index = getGroupDataIndex(prevDesign, false);
 		if(index != -1) {
 			GroupData@ prevDat = groupData[index];
 			prevDat.amount -= 1;
+			if(prevDat.manual > 0) {
+				prevDat.manual -= 1;
+				wasManual = true;
+			}
 
 			if(prevDat.totalSize <= 0)
 				groupData.removeAt(index);
@@ -1760,6 +1772,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		int newIndex = getGroupDataIndex(newDesign, true);
 		GroupData@ newDat = groupData[newIndex];
 		newDat.amount += 1;
+		if(wasManual)
+			newDat.manual += 1;
 	}
 
 	void supportBuildStarted(Object& obj, uint id, const Design@ dsg, Object@ shipyard) {
@@ -1863,11 +1877,27 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		delta = true;
 	}
 
+	//An order by the player (or the AI empire): these ships belong to the roster
+	//that auto-buy keeps complete.
 	void orderSupports(Object& obj, const Design@ ofDesign, uint amount) {
+		amount = placeSupportOrder(obj, ofDesign, amount);
+		if(amount == 0)
+			return;
+		addManualSupports(ofDesign, amount);
+		//Ordering lost ships of the roster again does not make it larger.
+		groupData[getGroupDataIndex(ofDesign, true)].limitManual();
+	}
+
+	void addManualSupports(const Design@ ofDesign, uint amount) {
+		groupData[getGroupDataIndex(ofDesign, true)].manual += amount;
+	}
+
+	//Returns the amount that was ordered.
+	uint placeSupportOrder(Object& obj, const Design@ ofDesign, uint amount) {
 		if(!ofDesign.hasTag(ST_IsSupport))
-			return;
+			return 0;
 		if(ofDesign.hasTag(ST_Satellite) && !allowSatellites)
-			return;
+			return 0;
 		amount = min(amount, UINT_MAX / uint(ofDesign.size));
 		delta = true;
 
@@ -1882,12 +1912,12 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		
 		amount = min(amount, capMax + takeFromGhost);
 		if(amount == 0)
-			return;
+			return 0;
 
 		int cost = getBuildCost(ofDesign, amount);
 		int cycle = obj.owner.consumeBudget(cost, true);
 		if(cycle == -1)
-			return;
+			return 0;
 
 		if(ind == -1)
 			ind = getGroupDataIndex(ofDesign, true);
@@ -1913,77 +1943,80 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			dat.orderCycle = cycle;
 			dat.orderAmount = amount;
 		}
+		return amount;
 	}
 
-	void autoBuySupport(Object& obj, uint maxAmount = 1) {
+	//Buys one support ship:
+	// 1. a lost ship of the roster the player bought by hand,
+	// 2. otherwise the design with the lowest investment in this fleet.
+	void autoBuySupport(Object& obj) {
 		Empire@ owner = obj.owner;
 		if(owner is null || !owner.valid || owner.RemainingBudget < 100)
 			return;
-		//Lost ships of a design the player has retired are not rebuilt: their room
-		//goes to the designs in use.
-		clearGhosts(onlyObsolete=true);
-		int remainSupply = supplyCapacity - supplyUsed;
-		while(maxAmount > 0 && remainSupply > 0) {
-			bool builtGhost = false;
-			uint index = randomi(0, groupData.length-1);
-			for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
-				auto@ dat = groupData[i];
-				if(dat.ghost > 0) {
-					orderSupports(obj, dat.dsg, 1);
-					remainSupply -= dat.dsg.size;
-					builtGhost = true;
-					break;
-				}
-				index = (index+1) % cnt;
-			}
 
-			if(!builtGhost) {
-				//Keep the money invested in each support design of this fleet even:
-				//buy the design with the lowest investment after the purchase.
-				const Design@ best;
-				int bestInvested = 0;
-				{
-					uint designCount = owner.designCount;
-					ReadLock lock(owner.designMutex);
-					for(uint i = 0; i < designCount; ++i) {
-						const Design@ dsg = owner.designs[i];
-						if(dsg.obsolete)
-							continue;
-						if(dsg.newest() !is dsg)
-							continue;
-						if(!dsg.hasTag(ST_Support))
-							continue;
-						if(dsg.size > remainSupply)
-							continue;
-						//Extra costs (ore, influence, energy, FTL) may be impossible to pay.
-						//Such an order would wait forever and block auto-buy.
-						if(hasDesignCosts(dsg))
-							continue;
-
-						int cost = max(getBuildCost(dsg), 1);
-						if(cost > owner.RemainingBudget)
-							continue;
-
-						int invested = cost;
-						int ind = getGroupDataIndex(dsg, false);
-						if(ind != -1)
-							invested += cost * int(groupData[ind].amount + groupData[ind].ordered);
-
-						if(best is null || invested < bestInvested) {
-							@best = dsg;
-							bestInvested = invested;
-						}
-					}
-				}
-
-				if(best is null)
-					return;
-				orderSupports(obj, best, 1);
-				remainSupply -= best.size;
-			}
-
-			--maxAmount;
+		bool rosterMissing = false;
+		for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
+			GroupData@ dat = groupData[i];
+			if(dat.ghost == 0 || dat.amount + dat.ordered >= dat.manual)
+				continue;
+			//Lost ships of a design the player has retired are not rebuilt.
+			if(dat.dsg.mostUpdated().obsolete)
+				continue;
+			if(placeSupportOrder(obj, dat.dsg, 1) != 0)
+				return;
+			rosterMissing = true;
 		}
+		//Wait until there is money for the roster.
+		if(rosterMissing)
+			return;
+
+		//Other lost ships are not rebuilt one by one: their room is free again.
+		clearAllGhosts(obj);
+		int remainSupply = int(supplyCapacity) - int(supplyUsed);
+		if(remainSupply <= 0)
+			return;
+
+		//Keep the money invested in each support design of this fleet even:
+		//buy the design with the lowest investment after the purchase.
+		const Design@ best;
+		int bestInvested = 0;
+		{
+			uint designCount = owner.designCount;
+			ReadLock lock(owner.designMutex);
+			for(uint i = 0; i < designCount; ++i) {
+				const Design@ dsg = owner.designs[i];
+				if(dsg.obsolete)
+					continue;
+				if(dsg.newest() !is dsg)
+					continue;
+				if(!dsg.hasTag(ST_Support))
+					continue;
+				if(dsg.size > remainSupply)
+					continue;
+				//Extra costs (ore, influence, energy, FTL) may be impossible to pay.
+				//Such an order would wait forever and block auto-buy.
+				if(hasDesignCosts(dsg))
+					continue;
+
+				int cost = max(getBuildCost(dsg), 1);
+				if(cost > owner.RemainingBudget)
+					continue;
+
+				int invested = cost;
+				int ind = getGroupDataIndex(dsg, false);
+				if(ind != -1)
+					invested += cost * int(groupData[ind].amount + groupData[ind].ordered);
+
+				if(best is null || invested < bestInvested) {
+					@best = dsg;
+					bestInvested = invested;
+				}
+			}
+		}
+
+		if(best is null)
+			return;
+		placeSupportOrder(obj, best, 1);
 	}
 
 	int rebuildGhostsCost(Object& obj) {
@@ -2000,18 +2033,14 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
 			GroupData@ data = groupData[i];
 			if(data.ghost > 0)
-				orderSupports(obj, data.dsg, data.ghost);
+				placeSupportOrder(obj, data.dsg, data.ghost);
 		}
 	}
 
 	void clearAllGhosts(Object& obj) {
-		clearGhosts(onlyObsolete=false);
-	}
-
-	void clearGhosts(bool onlyObsolete) {
 		for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
 			GroupData@ dat = groupData[i];
-			if(dat.ghost > 0 && (!onlyObsolete || dat.dsg.mostUpdated().obsolete)) {
+			if(dat.ghost > 0) {
 				supplyUsed -= dat.ghost * dat.dsg.size;
 				if(dat.dsg.hasTag(ST_Satellite))
 					supplySatellite -= dat.ghost * dat.dsg.size;
@@ -2019,6 +2048,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 				ghostDPS -= double(dat.ghost) * dat.dsg.total(SV_DPS);
 				supplyGhost -= dat.ghost * dat.dsg.size;
 				dat.ghost = 0;
+				dat.limitManual();
 				delta = true;
 			}
 		}
@@ -2082,6 +2112,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 
 			--dat.waiting;
 		}
+
+		dat.limitManual();
 
 		//Remove group data if it's empty
 		if(dat.totalSize <= 0) {
@@ -2273,6 +2305,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			dat.orderAmount = 0;
 		}
 
+		dat.limitManual();
 		if(dat.totalSize <= 0)
 			groupData.removeAt(ind);
 
@@ -2292,6 +2325,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			ghostHP -= double(take) * ofDesign.totalHP;
 			ghostDPS -= double(take) * ofDesign.total(SV_DPS);
 			supplyGhost -= take * ofDesign.size;
+			dat.limitManual();
 		}
 
 		if(dat.totalSize <= 0) {
@@ -2355,6 +2389,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		int ind = getGroupDataIndex(ofDesign, true);
 		GroupData@ dat = groupData[ind];
 		dat.ghost += amount;
+		//Only the player moves lost ships to another fleet, to have them rebuilt there.
+		dat.manual += amount;
 		supplyUsed += amount * ofDesign.size;
 		if(ofDesign.hasTag(ST_Satellite))
 			supplySatellite += amount * ofDesign.size;
@@ -2476,6 +2512,9 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 					ghostHP += design.totalHP;
 					ghostDPS += design.total(SV_DPS);
 					supplyGhost += design.size;
+				}
+				else {
+					dat.limitManual();
 				}
 				if(dat.totalSize <= 0)
 					groupData.removeAt(index);
