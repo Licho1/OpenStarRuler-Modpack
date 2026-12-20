@@ -1,0 +1,43 @@
+# A pull request that changes the game files (OpenSR/) must also change
+# Mod/changelog.md (a line under "# Unreleased") and Mod/description.md (the Workshop page
+# lists every change against the OpenSR Modpack).
+# Exceptions go into the PR title, which becomes the commit subject of a squash merge:
+#   [no changelog]    players do not notice the change (skips both files)
+#   [no description]  the change does not change what the Workshop page says
+# tools/publish-mod.ps1 -Release runs the same check on master before a release.
+name: Release notes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  release-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check changelog and description
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          files=$(git diff --name-only "$BASE_SHA"...HEAD)
+          echo "Changed files:"; echo "$files"
+          if ! echo "$files" | grep -q '^OpenSR/'; then
+            echo "No game files changed."; exit 0
+          fi
+          if [[ "$TITLE" == *"[no changelog]"* ]]; then
+            echo "PR title says [no changelog]."; exit 0
+          fi
+          fail=0
+          if ! echo "$files" | grep -qx 'Mod/changelog.md'; then
+            echo "::error::Game files changed, but Mod/changelog.md has no new line. Add a player-facing line under '# Unreleased', or put [no changelog] in the PR title."
+            fail=1
+          fi
+          if ! echo "$files" | grep -qx 'Mod/description.md' && [[ "$TITLE" != *"[no description]"* ]]; then
+            echo "::error::Game files changed, but Mod/description.md is not updated. The Workshop page lists every change against the OpenSR Modpack. Update it, or put [no description] in the PR title."
+            fail=1
+          fi
+          exit $fail
