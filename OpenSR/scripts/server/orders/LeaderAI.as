@@ -1410,6 +1410,12 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	}
 
 	void leaderPostLoad(Object& obj) {
+		for(Order@ ord = order; ord !is null; @ord = ord.next) {
+			TowOrder@ tow = cast<TowOrder>(ord);
+			if(tow !is null)
+				tow.updateAim();
+		}
+
 		if(obj.isShip) {
 			@node = FleetPlaneNode();
 			node.establish(obj, getFormationRadius(obj));

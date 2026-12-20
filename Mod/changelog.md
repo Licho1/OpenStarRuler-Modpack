@@ -1,4 +1,5 @@
 # Unreleased
+- Towed asteroids and artifacts are no longer dropped on top of each other or close to a planet: each one gets its own free spot along the planet's orbit and stays at that distance.
 - Support ship auto-buy spreads the money evenly between your support ship designs in each fleet, instead of buying mostly one design. A design you add catches up with the others; a retired design is no longer bought or rebuilt.
 
 # 1.1

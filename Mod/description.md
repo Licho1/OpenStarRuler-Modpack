@@ -6,7 +6,7 @@ Bugfixes, UI improvements and AI improvements for Star Ruler 2, built on top of 
 - **Tow to...** in the right-click menu of an asteroid or artifact, or as a button in its info panel when it is selected: click where it should go, and the nearest free tractor ship brings it there.
 - **Collect:** right-click an asteroid or artifact with a tractor ship. The ship brings it home. Asteroids go to your planet with the highest labor income, where you can build a mining base on them.
 - **Auto-collect:** a new button for tractor ships. The ship finds free asteroids and artifacts nearby, also in your own systems, and brings them home one by one.
-- Towed objects arrive exactly at the destination and stay there.
+- Objects towed to a planet get their own free spots along the planet's orbit, with space between them. In open space they stay where you put them.
 
 # Interface
 - **Build stations from the right-click menu:** select a planet, right-click empty space in a system, and choose an orbital or station to build there.
