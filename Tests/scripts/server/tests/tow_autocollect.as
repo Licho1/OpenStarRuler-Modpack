@@ -53,6 +53,20 @@ void removeTractors() {
 		old[i].destroy();
 }
 
+//Orders and destroy() arrive with a delay, which is long when the computer is busy
+const double ORDER_WAIT = 60.0;
+
+bool hasOtherTractors(Ship@ ship) {
+	DataList@ objs = playerEmpire.getFlagships();
+	Object@ obj;
+	bool found = false;
+	while(receive(objs, obj)) {
+		if(obj !is ship && obj.valid && hasTractorBeam(obj))
+			found = true;
+	}
+	return found;
+}
+
 bool test_tow_interrupts_autocollect(double elapsed) {
 	Planet@ home = getHome();
 	if(acShip !is null && !acShip.valid) {
@@ -125,7 +139,7 @@ bool test_tow_interrupts_autocollect(double elapsed) {
 		return false;
 	}
 	if(acPhase == 3) {
-		if(elapsed - acTime < 4.0)
+		if(acShip.orderCount < 3 && elapsed - acTime < ORDER_WAIT)
 			return false;
 		testLog("orders after the tow order: " + orderList(acShip));
 		testCheck(acShip.orderCount == 3 && acShip.orderTarget[0] is acRoid && acShip.orderTarget[1] is acArtifact
@@ -235,7 +249,8 @@ bool test_tow_before_next_collect(double elapsed) {
 		return false;
 	}
 	if(idlePhase == 2) {
-		if(elapsed - idleTime < 2.0)
+		bool ready = idleShip.orderCount == 1 && idleShip.orderType[0] == OT_Move && !hasOtherTractors(idleShip);
+		if(!ready && elapsed - idleTime < ORDER_WAIT)
 			return false;
 		Object@ found = findTowShip(playerEmpire, idleOther, home.position);
 		testCheck(found is null, "a ship with a move order is not used, found " + describeShip(found));
@@ -245,7 +260,8 @@ bool test_tow_before_next_collect(double elapsed) {
 		return false;
 	}
 	if(idlePhase == 3) {
-		if(elapsed - idleTime < 3.0)
+		//Give the order while the ship flies to its next object and does not hold it yet
+		if((!isAutoCollecting(idleShip) || idleShip.orderTarget[0] is null) && elapsed - idleTime < ORDER_WAIT)
 			return false;
 		testLog("before: " + orderList(idleShip));
 		testCheck(heldBy(idleShip) is null, "the ship holds nothing");
@@ -258,7 +274,7 @@ bool test_tow_before_next_collect(double elapsed) {
 		return false;
 	}
 	if(idlePhase == 4) {
-		if(elapsed - idleTime < 3.0)
+		if(idleShip.orderCount < 3 && elapsed - idleTime < ORDER_WAIT)
 			return false;
 		testLog("after two tow orders: " + orderList(idleShip));
 		testCheck(idleShip.orderCount == 3 && idleShip.orderTarget[0] is idleRoid && idleShip.orderTarget[1] is idleOther
