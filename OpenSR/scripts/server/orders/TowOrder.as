@@ -19,6 +19,12 @@ const double TOW_ENGAGE_SPEED = 1.0;
 const double TOW_MAX_LAG = 160.0;
 //Longest time the ship waits at the destination for the cargo to stop before it releases it.
 const double TOW_SETTLE_TIME = 20.0;
+//If the cargo stops further than this from the drop spot (plus the ship's stopping distance),
+//the ship goes back, at most this many times.
+const double TOW_SETTLE_GAP = 10.0;
+const uint TOW_SETTLE_TRIES = 3;
+//Seconds after which a released object is stopped a second time.
+const double TOW_DROP_RECHECK = 2.0;
 //Auto-collect leaves an asteroid in an own system alone when it is this close to the
 //surface of an own planet that can build mining bases.
 const double TOW_PARKED_DIST = 300.0;
@@ -117,11 +123,17 @@ tidy class TowOrder : Order {
 	int moveId = -1;
 	double nextActivate = 0;
 	double nextSearch = 0;
+	//Set when the cargo or the drop point changes, so clients get the new order data.
+	bool descDelta = false;
 	//Game time until which the ship waits at the destination for the cargo to stop (not saved).
 	double settleUntil = 0;
+	//How often the ship has gone back because the cargo stopped too far from the drop spot (not saved).
+	uint settleTries = 0;
 	//Object released at the destination that still has to be stopped, and when (not saved).
 	Object@ dropped;
 	double dropTime = 0;
+	//Whether the released object was stopped once already.
+	bool dropStopped = false;
 	//The asked drop point; it moves with the planet it is at (not saved, set again after load).
 	TowSpot@ aim;
 	//Where the held cargo will be dropped, and the spot of the released object (not saved,
@@ -151,7 +163,9 @@ tidy class TowOrder : Order {
 	}
 
 	void save(SaveFile& msg) {
-		Order::save(msg);
+		//Both order types are saved as OT_Tow; autoMode tells them apart
+		uint8 tp = OT_Tow;
+		msg << tp;
 		msg << cargo;
 		msg << currentDest;
 		msg << hasDest;
@@ -167,19 +181,71 @@ tidy class TowOrder : Order {
 	//Find the planet that the drop point belongs to. Called again when all objects are loaded.
 	void updateAim() {
 		@aim = hasDest ? makeTowAim(dest) : null;
+		descDelta = true;
 	}
 
 	//The drop point now. Planets move while the order waits or the ship is on its way.
 	vec3d get_currentDest() {
 		if(spot !is null)
 			return spot.position;
-		if(aim !is null && aim.planet !is null)
+		if(aim !is null)
 			return aim.position;
 		return dest;
 	}
 
 	OrderType get_type() {
-		return OT_Tow;
+		return autoMode ? OT_AutoCollect : OT_Tow;
+	}
+
+	void writeDesc(const Object& obj, Message& msg) override {
+		Order::writeDesc(obj, msg);
+		writeOrderTarget(msg, cargo);
+	}
+
+	//Change the drop point of an order that is waiting or running.
+	void setDest(const vec3d& point) {
+		freeTowSpot(spot);
+		@spot = null;
+		dest = point;
+		hasDest = true;
+		settleUntil = 0;
+		moveId = -1;
+		updateAim();
+	}
+
+	//Stop the current work of an auto-collect order, because the player gave the ship a tow order
+	//for nextCargo. Returns an order that finishes the delivery of the object the ship holds, if any.
+	TowOrder@ interrupt(Object& obj, Object@ nextCargo) {
+		TowOrder@ delivery;
+		Object@ current = cargo;
+		vec3d point = currentDest;
+		bool disabled = false;
+		bool holds = prev is null && current !is null && hasDest
+			&& getTractorHeld(obj, getTractorAbilityId(obj), disabled) is current;
+
+		freeTowSpot(spot);
+		@spot = null;
+		setCargo(null);
+		hasDest = false;
+		settleUntil = 0;
+		hasCargoOffset = false;
+		updateAim();
+		stopMove(obj);
+
+		if(holds && current !is nextCargo)
+			@delivery = TowOrder(current, point, true, false);
+		return delivery;
+	}
+
+	//The next order has to stop an object this order has just released, and must not use the beam too early.
+	void passRelease(TowOrder@ other) {
+		@other.dropped = dropped;
+		@other.droppedSpot = droppedSpot;
+		other.dropTime = dropTime;
+		other.dropStopped = dropStopped;
+		other.nextActivate = nextActivate;
+		@dropped = null;
+		@droppedSpot = null;
 	}
 
 	string get_name() {
@@ -208,6 +274,7 @@ tidy class TowOrder : Order {
 		unreserveTow(cargo);
 		@cargo = obj;
 		reserveTow(cargo);
+		descDelta = true;
 	}
 
 	//After release the tractor beam puts the object back on its standard orbit around the star.
@@ -224,6 +291,13 @@ tidy class TowOrder : Order {
 					dropped.stopOrbit();
 				stopCargo(dropped);
 			}
+		}
+		//The beam puts the object on its standard orbit with a delayed call, which can come later than this.
+		//Do it once more after a moment.
+		if(!dropStopped) {
+			dropStopped = true;
+			dropTime = gameTime + TOW_DROP_RECHECK;
+			return;
 		}
 		@dropped = null;
 		freeTowSpot(droppedSpot);
@@ -251,6 +325,7 @@ tidy class TowOrder : Order {
 			obj.activateAbilityFor(obj.owner, ablId, cargo);
 		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
 		settleUntil = 0;
+		settleTries = 0;
 		hasCargoOffset = false;
 		freeTowSpot(spot);
 		@spot = null;
@@ -286,7 +361,9 @@ tidy class TowOrder : Order {
 			if(gameTime < dropTime || (held is dropped && gameTime < dropTime + TOW_SETTLE_TIME))
 				return OS_BLOCKING;
 			settleDropped();
-			if(!autoMode)
+			if(dropped !is null)
+				return OS_BLOCKING;
+			if(!autoMode && cargo is null)
 				return OS_COMPLETED;
 		}
 
@@ -338,11 +415,13 @@ tidy class TowOrder : Order {
 					updateAim();
 				@spot = reserveTowSpot(cargo, aim);
 				dest = spot.position;
+				descDelta = true;
 				moveId = -1;
 			}
 			else if(settleUntil <= 0 && spot.position.distanceToSQ(dest) > TOW_REAIM_DIST * TOW_REAIM_DIST) {
 				dest = spot.position;
 				moveId = -1;
+				descDelta = true;
 			}
 			vec3d shipDest = dest - cargoOffset;
 			double arriveDist = obj.radius + 10.0;
@@ -357,6 +436,15 @@ tidy class TowOrder : Order {
 				if(gameTime < settleUntil
 						&& (obj.velocity.length > TOW_ENGAGE_SPEED || cargo.velocity.length > TOW_ENGAGE_SPEED))
 					return OS_BLOCKING;
+				if(settleTries < TOW_SETTLE_TRIES && cargo.position.distanceTo(dest) > arriveDist + TOW_SETTLE_GAP) {
+					//A fast ship can slide past the spot while it brakes, and the cargo can hang at
+					//another offset than measured when the beam took it. Measure again and go back.
+					settleTries += 1;
+					settleUntil = 0;
+					moveId = -1;
+					hasCargoOffset = false;
+					return OS_BLOCKING;
+				}
 				Object@ released = cargo;
 				markTowDelivered(released, obj.owner);
 				//Keep the spot reserved until the released object is on its orbit
@@ -366,6 +454,7 @@ tidy class TowOrder : Order {
 				stopCargo(released);
 				//Stop the cargo again once the beam has let it go
 				@dropped = released;
+				dropStopped = false;
 				dropTime = gameTime + TOW_ACTIVATE_DELAY;
 			}
 			return OS_BLOCKING;
@@ -486,9 +575,12 @@ tidy class TowOrder : Order {
 					if(ownSystem) {
 						//The target is chosen once, when the asteroid is collected. Do not move
 						//asteroids again that we delivered or that are parked at a builder planet.
-						if(!cand.isAsteroid || isDeliveredBy(cand, owner) || isParkedAtBuilder(cand, owner))
+						if(!cand.isAsteroid || isParkedAtBuilder(cand, owner))
 							continue;
 					}
+					//Also leave objects where a tow order of the player has put them
+					if(isDeliveredBy(cand, owner))
+						continue;
 					if(cand.region !is reg)
 						continue;
 					if(isTowReserved(cand))

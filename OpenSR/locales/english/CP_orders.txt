@@ -13,10 +13,10 @@ TOW_TO: Tow $1 to...
 TT_TOW_TO: <<
 	[b]Tow to...[/b]
 
-	Click where this object should go. Your nearest idle tractor ship that can pull it tows it there.
+	Click where this object should go. The tractor ship that gets it there first does the job. Ships on Auto-collect also take it: they first deliver what they carry, and go on with Auto-collect afterwards.
 >>
 TOW_TO_SHIP: Tow $1 here with $2
-TOW_HERE_NONE: Tow here: no idle tractor ship can pull this
+TOW_HERE_NONE: Tow here: no free or auto-collecting tractor ship can pull this
 TOW_COLLECT: Tow $1 into own territory
 TOW_AUTO_COLLECT: Auto-collect asteroids and artifacts
 TT_TOW_AUTO_COLLECT: <<

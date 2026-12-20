@@ -12,7 +12,7 @@ bool isAIEmpire(Empire@ emp) {
 }
 
 bool hasTowOrder(Object@ obj) {
-	return obj !is null && obj.valid && obj.orderCount > 0 && obj.orderType[0] == OT_Tow;
+	return obj !is null && obj.valid && obj.orderCount > 0 && obj.orderType[0] == OT_AutoCollect;
 }
 
 //A system next to the empire's home system without any planets of any empire.
@@ -91,7 +91,7 @@ bool test_ai_collects_artifact(double elapsed) {
 	if(!sc.towing && hasTowOrder(sc.ship)) {
 		sc.towing = true;
 		sc.towAt = elapsed;
-		testLog("t=" + int(elapsed) + " AI gave the ship order: " + sc.ship.orderCount + " orders, first is OT_Tow");
+		testLog("t=" + int(elapsed) + " AI gave the ship order: " + sc.ship.orderCount + " orders, first is Auto-collect");
 	}
 
 	Region@ reg = sc.artifact.region;

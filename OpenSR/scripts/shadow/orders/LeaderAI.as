@@ -224,6 +224,12 @@ tidy class LeaderAI : Component_LeaderAI {
 		return orders[num].moveDestination;
 	}
 
+	Object@ get_orderTarget(uint num) {
+		if(num >= orders.length)
+			return null;
+		return orders[num].target;
+	}
+
 	vec3d get_finalMoveDestination(const Object& obj) {
 		for(int i = orders.length - 1; i >= 0; --i) {
 			if(orders[i].hasMovement)
