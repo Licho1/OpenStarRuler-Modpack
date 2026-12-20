@@ -10,6 +10,7 @@ const uint ON_PLANET = 2;
 Planet@ home;
 Ship@ leader;
 const Design@ dsg;
+//Ships of the design that the planet has before auto-fill. Earlier tests can leave some there.
 array<Ship@> planetShips;
 //Other fleets of the player would take the ships of the planet first.
 array<Object@> otherFleets;
@@ -53,6 +54,7 @@ void finish() {
 	leader.autoFillSupports = false;
 	leader.autoBuySupports = false;
 	home.allowFillFrom = true;
+	home.modSupplyCapacity(-200);
 	home.modLaborIncome(-EXTRA_LABOR);
 }
 
@@ -91,7 +93,7 @@ bool test_autofill_with_autobuy_after_losses(double elapsed) {
 		for(uint i = 0; i < LOST; ++i)
 			createShip(leader.position, dsg, playerEmpire, leader);
 		for(uint i = 0; i < ON_PLANET; ++i)
-			planetShips.insertLast(createShip(home, dsg, playerEmpire, home));
+			createShip(home, dsg, playerEmpire, home);
 		phase = 2;
 		waitUntil = elapsed + 3.0;
 		return false;
@@ -99,7 +101,12 @@ bool test_autofill_with_autobuy_after_losses(double elapsed) {
 
 	if(phase == 2) {
 		testCheck(leader.getSupportCount(dsg) == LOST, "the fleet has its ships: " + leader.getSupportCount(dsg));
-		testCheck(home.getSupportCount(dsg) >= ON_PLANET, "the planet has its ships: " + home.getSupportCount(dsg));
+		for(uint i = 0, cnt = home.supportCount; i < cnt; ++i) {
+			Ship@ ship = cast<Ship>(home.supportShip[i]);
+			if(ship !is null && ship.blueprint.design is dsg)
+				planetShips.insertLast(ship);
+		}
+		testCheck(planetShips.length >= ON_PLANET, "the planet has its ships: " + planetShips.length);
 		leader.addManualSupports(dsg, LOST);
 		array<Object@> ships;
 		for(uint i = 0, cnt = leader.supportCount; i < cnt; ++i)
@@ -134,12 +141,12 @@ bool test_autofill_with_autobuy_after_losses(double elapsed) {
 	}
 
 	if(phase == 5) {
-		bool done = movedShips() == ON_PLANET && leader.getSupportCount(dsg) >= LOST && leader.SupplyGhost == 0;
+		bool done = movedShips() >= ON_PLANET && leader.getSupportCount(dsg) >= LOST && leader.SupplyGhost == 0;
 		if(!done && elapsed < deadline)
 			return false;
 		testLog("moved " + movedShips() + ", ships " + leader.getSupportCount(dsg) + ", lost " + leader.SupplyGhost
 			+ ", supply " + leader.SupplyUsed + "/" + leader.SupplyCapacity);
-		testCheck(movedShips() == ON_PLANET, "auto-fill took the ships of the planet: " + movedShips());
+		testCheck(movedShips() >= ON_PLANET, "auto-fill took the ships of the planet: " + movedShips());
 		testCheck(leader.getSupportCount(dsg) >= LOST, "the fleet has all lost ships again: " + leader.getSupportCount(dsg));
 		testCheck(leader.SupplyGhost == 0, "no lost ships are left");
 		finish();
