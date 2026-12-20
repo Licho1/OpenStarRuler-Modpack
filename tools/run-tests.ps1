@@ -176,6 +176,8 @@ public static class OsrWindowCheck {
 # -WindowStyle Hidden: no console window for the engine process
 $proc = Start-Process -FilePath $Engine -ArgumentList $argList -WorkingDirectory $DataDir `
 	-WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+# Without an open handle, ExitCode stays empty after the process exits
+$null = $proc.Handle
 
 $visibleSeen = @()
 $maxWindows = 0

@@ -22,7 +22,7 @@ TOW_AUTO_COLLECT: Auto-collect asteroids and artifacts
 TT_TOW_AUTO_COLLECT: <<
 	[b]Auto-collect[/b]
 
-	The ship searches up to 6 jumps for free asteroids and artifacts and tows them one by one. Asteroids go to your planet with the highest labor income, also from your own systems, unless they already lie next to a planet that can build mining bases. Artifacts outside your systems go to your nearest planet. Systems of empires you are at war with are skipped; tow manually there.
+	The ship searches up to 6 jumps for free asteroids and artifacts and tows them one by one. It takes parts of the Revenant first, then other artifacts, then asteroids with resources, and asteroids with ore last; the nearest of a kind first. Asteroids go to your planet with the highest labor income, also from your own systems, unless they already lie next to a planet that can build mining bases. Artifacts outside your systems go to your nearest planet. Systems of empires you are at war with are skipped; tow manually there.
 
 	Give the ship any other order to stop.
 >>
