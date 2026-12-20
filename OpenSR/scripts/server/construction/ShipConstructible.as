@@ -107,6 +107,7 @@ tidy class ShipConstructible : Constructible {
 			GroupData@ d = supports[i];
 			const Design@ dsg = d.dsg.mostUpdated();
 			ship.addSupportOrdered(dsg, d.ordered);
+			ship.addManualSupports(dsg, d.ordered + d.amount);
 			for(uint n = 0; n < d.amount; ++n) {
 				Ship@ sup = createShip(spawnFrom, dsg, obj.owner, ship);
 				if(hpBonus != 0)

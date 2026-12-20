@@ -146,6 +146,7 @@ server:
 
 	void addSupportGhosts(const Design@ ofDesign, uint amount);
 	void addSupportOrdered(const Design@ ofDesign, uint amount);
+	void addManualSupports(const Design@ ofDesign, uint amount);
 
 	void supportBuildStarted(uint id, const Design@ dsg, Object@ shipyard);
 	void supportBuildFinished(uint id, const Design@ dsg, Object@ shipyard, Ship@ ship);
