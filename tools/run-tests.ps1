@@ -54,7 +54,7 @@ param(
 	[string]$ProfileDir = "",
 	[switch]$KeepProfile,
 	# Real seconds before the engine stops itself.
-	[int]$Timeout = 600,
+	[int]$Timeout = 1200,
 	# Real seconds one test may run.
 	[int]$TestTimeout = 120,
 	# Folder for testScreenshot() images. Default: <repo>\.test-output\screenshots

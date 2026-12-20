@@ -1,5 +1,6 @@
 # Unreleased
 - Order a flagship in any size: click the arrow icon next to the ship in the build list, or Shift+click the ship. A dialog asks for the size and shows the cost. Works for dry docks too.
+- Support ship auto-buy spreads the money evenly between your support ship designs in each fleet, instead of buying mostly one design. A design you add catches up with the others; a retired design is no longer bought or rebuilt.
 
 # 1.1
 - Defense ships are no longer lost when a planet is full: they go to the places you defend, then your capital, then the closest planet with room, and wait if there is no room anywhere.
