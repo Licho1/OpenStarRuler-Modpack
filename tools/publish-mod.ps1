@@ -19,6 +19,9 @@
   minor version (1.0 -> 1.1), builds, uploads with that section as the change note, then
   commits "Release X.Y" (changelog and Workshop id), tags vX.Y and pushes. If the upload
   fails, the changelog is put back as it was. "# Unreleased" must have at least one line.
+  -Release first checks every change since the last release tag: a change of the game files
+  (OpenSR\) must also change Mod\changelog.md and Mod\description.md, unless its subject says
+  [no changelog] or [no description]. -SkipNotesCheck skips this check.
 
   Things SteamCMD cannot do; do them once on the item's Workshop page:
   - "Add/edit images & videos": add the pictures from Mod\screenshots.
@@ -43,7 +46,10 @@ param(
 	[string]$SteamCmd = "",
 	[switch]$NoBuild,
 	[switch]$DryRun,
-	[switch]$Release
+	[switch]$Release,
+	# With -Release: upload even if a change since the last release has no changelog line
+	# or no description update (see Get-ReleaseNotesCheck in tools\changelog.ps1).
+	[switch]$SkipNotesCheck
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,6 +64,11 @@ $changelogBefore = [IO.File]::ReadAllText($changelog)
 $released = $false
 
 if ($Release) {
+	if (-not $SkipNotesCheck) {
+		$since = Get-LastReleaseTag $repo
+		$ok = Show-ReleaseNotesCheck (Get-ReleaseNotesCheck $repo $since) $since
+		if (-not $ok) { throw "Release notes are not complete (see PROBLEM above). Add the missing lines to Mod\changelog.md and Mod\description.md and commit them, or pass -SkipNotesCheck." }
+	}
 	$notes = Get-UnreleasedLines $changelog
 	if (-not $notes.Count) { throw "Mod\changelog.md has no lines under '# Unreleased'. Write what changed first." }
 	$version = Get-NextVersion $changelog

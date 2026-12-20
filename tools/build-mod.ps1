@@ -120,6 +120,9 @@ $version = Get-ReleasedVersion $changelog
 if ((Get-UnreleasedLines $changelog).Count) { $version = if ($version) { "$version+dev" } else { "dev" } }
 $desc = @("[b]Version $version[/b]", "") + (ConvertTo-BBCode (Get-Content (Join-Path $modCfgDir "description.md") -Encoding UTF8))
 if ($desc -match '>>') { throw "description.md must not contain '>>' (it ends the modinfo block)." }
+# Steam keeps at most 8000 characters of a Workshop description (k_cchPublishedDocumentDescriptionMax).
+$descLength = ($desc -join "`n").Length
+if ($descLength -gt 8000) { throw "The description is $descLength characters long; the Steam Workshop keeps only 8000. Shorten Mod\description.md." }
 $modinfo = @("Name: $($cfg.Name)", "Description: <<")
 $modinfo += $desc | ForEach-Object { "`t$_" }
 $modinfo += ">>"
@@ -132,7 +135,7 @@ if ($Standalone) { Copy-Item (Join-Path $repo "COPYING.md") (Join-Path $out "COP
 if ($cfg.WorkshopId) { Set-Content -Path (Join-Path $out ".steam") -Value $cfg.WorkshopId -NoNewline -Encoding ASCII }
 
 $kind = if ($Standalone) { "standalone" } else { "derives from '$($cfg.Parent)' at $($cfg.ParentCommit.Substring(0, 7))" }
-Write-Host "Built $out (version $version, $($files.Count) files, $kind)"
+Write-Host "Built $out (version $version, $($files.Count) files, $kind, description $descLength of 8000 characters)"
 
 if ($Install) {
 	$target = Join-Path $ProfileModsDir $cfg.Folder

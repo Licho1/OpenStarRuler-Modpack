@@ -3,7 +3,9 @@
 This folder holds what is needed to make the "Licho's Edition" mod from this repository.
 
 - `mod.psd1`: name, folder name, parent mod and its Workshop version, Workshop item id.
-- `description.md`: the description in the game's mod list and on the Workshop page.
+- `description.md`: the description in the game's mod list and on the Workshop page. It lists
+  every change against the OpenSR Modpack, in a readable form for players. **Every PR that
+  changes `OpenSR/` updates it**, like the changelog. At most 8000 characters (Steam limit).
   Supported: `# heading`, `- list item`, `**bold**`, plain lines. Converted to Steam BBCode.
 - `changelog.md`: one section per version, newest first. **Every change (every PR) adds a
   short player-facing line under `# Unreleased`** at the top. A release renames that section
@@ -33,8 +35,11 @@ A derived mod cannot delete a file of its parent, so that build stops if such a 
 The desktop shortcut "OpenSR - release to Workshop" (`C:\work\OpenStarRuler\release.ps1`)
 does steps 2 and 3 from master.
 
-1. Check that `# Unreleased` in `changelog.md` lists the changes, and update `description.md`
-   if a feature is new or changed.
+1. Check that `# Unreleased` in `changelog.md` lists the changes and that `description.md`
+   describes them. `publish-mod.ps1 -Release` (and `release.ps1`) lists every commit since the
+   last release tag and stops if one changed `OpenSR/` without changing `changelog.md` and
+   `description.md`, unless its subject says `[no changelog]` or `[no description]`
+   (`-SkipNotesCheck` skips this). The `Release notes` GitHub check does the same for each PR.
 2. Check the mod as players get it (only the built mod; for a derived build, on top of the
    Workshop Modpack):
    ```powershell
