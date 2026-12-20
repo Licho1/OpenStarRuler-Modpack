@@ -2,6 +2,7 @@ import orders.Order;
 import systems;
 import regions.regions;
 import tractor_tow;
+import artifacts;
 import orders.tow_spots;
 import saving;
 
@@ -30,6 +31,22 @@ const double TOW_DROP_RECHECK = 2.0;
 const double TOW_PARKED_DIST = 300.0;
 //While carrying, the ship gets a new move order when the drop spot has moved this far with its planet.
 const double TOW_REAIM_DIST = 5.0;
+
+//Order in which Auto-collect takes cargo: parts of the Revenant, other artifacts,
+//asteroids without ore (they have resources), asteroids with ore.
+const int TOW_PRIORITY_COUNT = 4;
+
+int getTowPriority(Object@ obj) {
+	if(obj.isArtifact) {
+		auto@ type = getArtifactType(cast<Artifact>(obj).ArtifactType);
+		if(type !is null && type.ident.startswith("Revenant"))
+			return 0;
+		return 1;
+	}
+	if(obj.cargoTypes == 0)
+		return 2;
+	return 3;
+}
 
 //IDs of objects that a tow order currently works on.
 //Auto-collect skips them, so two ships do not go for the same object.
@@ -548,9 +565,11 @@ tidy class TowOrder : Order {
 		Planet@ labor = findLaborPlanet(owner, obj.position);
 		Region@ laborRegion = labor !is null ? labor.region : null;
 
+		//The most wanted kind of cargo wins, then the nearer ring of systems, then the nearer object
+		Object@ best;
+		int bestPriority = TOW_PRIORITY_COUNT;
+		double bestDist = INFINITY;
 		for(uint r = 0, rcnt = rings.length; r < rcnt; ++r) {
-			Object@ best;
-			double bestDist = INFINITY;
 			for(uint i = 0, cnt = rings[r].length; i < cnt; ++i) {
 				auto@ sys = getSystem(rings[r][i]);
 				if(sys is null)
@@ -593,20 +612,28 @@ tidy class TowOrder : Order {
 						continue;
 					if(getTowAccel(obj, getTowCargoMass(cand)) < TOW_MIN_ACCEL)
 						continue;
+					int priority = getTowPriority(cand);
+					if(priority > bestPriority)
+						continue;
 					double d = cand.position.distanceToSQ(obj.position);
-					if(d < bestDist) {
+					if(priority < bestPriority || d < bestDist) {
+						bestPriority = priority;
 						bestDist = d;
 						@best = cand;
 					}
 				}
 			}
-			if(best !is null) {
-				setCargo(best);
-				hasDest = false;
-				return true;
-			}
+			//Nothing in a further ring can be better than the best kind
+			if(best !is null && bestPriority == 0)
+				break;
+			//Within one kind, a nearer ring wins: only a better kind is taken from further rings
+			bestDist = best !is null ? -1.0 : INFINITY;
 		}
-		return false;
+		if(best is null)
+			return false;
+		setCargo(best);
+		hasDest = false;
+		return true;
 	}
 
 	//Own planet with the highest labor income that can build mining bases.

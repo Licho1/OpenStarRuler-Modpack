@@ -22,7 +22,7 @@ Less micromanagement, more empire. Licho's Edition takes the routine work off yo
 # Tractor beams with a purpose
 - **Tow to...** in the right-click menu of an asteroid or artifact, or as a button in its info panel when it is selected: click where it should go, and the tractor ship that can get it there first does the job.
 - **Collect:** right-click an asteroid or artifact with a tractor ship, and the ship brings it home. Asteroids go to your planet with the highest labor income, where you can build a mining base on them.
-- **Auto-collect:** a new button for tractor ships. The ship looks for free asteroids and artifacts nearby, also in your own systems, and brings them home one by one.
+- **Auto-collect:** a new button for tractor ships. The ship looks for free asteroids and artifacts nearby, also in your own systems, and brings them home one by one: parts of the Revenant first, then other artifacts, then asteroids with resources, and asteroids with ore last.
 - **Tow orders use busy tractors too.** A ship on Auto-collect first delivers what it carries, then tows your object, then goes back to Auto-collect.
 - **See every tow.** A line goes from the ship to the object and on to its destination, while you pick the destination and when the ship or the object is selected.
 - **Tidy drop spots.** Objects towed to a planet each get their own free spot along the planet's orbit, away from the planet and from each other. In open space they stay exactly where you put them.
