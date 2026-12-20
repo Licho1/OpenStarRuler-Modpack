@@ -2564,6 +2564,15 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		}
 	}
 
+	void removeGhosts(GroupData& dat, uint amount) {
+		dat.ghost -= amount;
+		supplyUsed -= amount * dat.dsg.size;
+		ghostHP -= double(amount) * dat.dsg.totalHP;
+		ghostDPS -= double(amount) * dat.dsg.total(SV_DPS);
+		supplyGhost -= amount * dat.dsg.size;
+		delta = true;
+	}
+
 	void refreshSupportsFrom(Object& obj, Object@ from, bool keepGhosts = false) {
 		array<Object@> sources;
 		if(from.hasLeaderAI) {
@@ -2578,43 +2587,34 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		if(sourceCnt == 0)
 			return;
 
-		//Try to refresh ghosts first
-		bool done = false;
-		while(!done) {
-			done = true;
-			uint cnt = groupData.length;
-			for(uint i = 0; i < cnt; ++i) {
-				GroupData@ dat = groupData[i];
-				if(dat.dsg.hasTag(ST_Satellite))
-					continue;
-				if(dat.ghost > 0) {
-					uint need = dat.ghost;
-					if(!keepGhosts) {
-						dat.ghost = 0;
-						supplyUsed -= need * dat.dsg.size;
-						ghostHP -= double(need) * dat.dsg.totalHP;
-						ghostDPS -= double(need) * dat.dsg.total(SV_DPS);
-						supplyGhost -= need * dat.dsg.size;
-					}
+		//Try to refresh ghosts first. Transfers can change groupData, so collect the designs before.
+		array<const Design@> lost;
+		for(uint i = 0, cnt = groupData.length; i < cnt; ++i) {
+			GroupData@ dat = groupData[i];
+			if(dat.ghost > 0 && !dat.dsg.hasTag(ST_Satellite))
+				lost.insertLast(dat.dsg);
+		}
 
-					for(uint n = 0; n < sourceCnt && need > 0; ++n) {
-						Object@ source = sources[n];
-						uint amt = source.getSupportCount(dat.dsg);
-						if(amt > 0) {
-							amt = min(amt, need);
-							if(keepGhosts) {
-								supplyUsed -= amt * dat.dsg.size;
-								ghostHP -= double(amt) * dat.dsg.totalHP;
-								ghostDPS -= double(amt) * dat.dsg.total(SV_DPS);
-								supplyGhost -= amt * dat.dsg.size;
-							}
-							source.transferSupports(dat.dsg, amt, obj);
-							need -= amt;
-						}
-					}
+		for(uint i = 0, cnt = lost.length; i < cnt; ++i) {
+			int index = getGroupDataIndex(lost[i], false);
+			if(index == -1)
+				continue;
+			GroupData@ dat = groupData[index];
+			uint need = dat.ghost;
+			if(!keepGhosts)
+				removeGhosts(dat, need);
 
-					done = false;
-					break;
+			for(uint n = 0; n < sourceCnt && need > 0; ++n) {
+				Object@ source = sources[n];
+				uint amt = min(source.getSupportCount(dat.dsg), need);
+				if(keepGhosts)
+					amt = min(amt, dat.ghost);
+				if(amt > 0) {
+					//The transferred ships take the room of the ghosts they replace.
+					if(keepGhosts)
+						removeGhosts(dat, amt);
+					source.transferSupports(dat.dsg, amt, obj);
+					need -= amt;
 				}
 			}
 		}
