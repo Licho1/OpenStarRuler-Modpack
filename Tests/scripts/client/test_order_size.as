@@ -13,6 +13,7 @@ import elements.GuiMarkupText;
 import elements.IGuiElement;
 import elements.BaseGuiElement;
 from gui import getGuiFocus;
+from tabs.GalaxyTab import openOverlay;
 
 PlanetOverlay@ overlay;
 ShipSizeDialog@ dialog;
@@ -28,6 +29,26 @@ void startOrderSizeTest(Object@ obj) {
 	startAt = gameTime;
 	step = 1;
 	@overlay = PlanetOverlay(ActiveTab, home);
+}
+
+//Picture for the Workshop page (tests/showcase_order_size.as): the planet opened like a
+//player does it, and the dialog next to the build list
+Object@ showcaseHome;
+double showcaseAt = 0.0;
+
+void startOrderSizeShowcase(Object@ obj) {
+	openOverlay(obj);
+	@showcaseHome = obj;
+	showcaseAt = gameTime + 3.0;
+}
+
+void tickShowcase() {
+	if(showcaseHome is null || gameTime < showcaseAt)
+		return;
+	ShipSizeDialog@ shown = openShipSizeDialog(playerEmpire.getDesign("Battleship"), showcaseHome);
+	shown.chosenSize = 320;
+	shown.position = vec2i(190, 330);
+	@showcaseHome = null;
 }
 
 //The dialog that has the keyboard focus
@@ -63,6 +84,7 @@ recti rowOf(GuiListbox@ list, int index) {
 }
 
 void tick(double time) {
+	tickShowcase();
 	if(!isTestRun || step == 0 || step > 5)
 		return;
 	Planet@ home = overlay.obj;
