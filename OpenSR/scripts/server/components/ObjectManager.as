@@ -6,6 +6,7 @@ import object_creation;
 import cargo;
 import systems;
 import system_pathing;
+import support_balance;
 
 tidy class ColonizationEvent : Savable, Serializable {
 	Object@ from;
@@ -81,6 +82,24 @@ const Design@ getDefenseDesign(Empire& owner, double defenseRate, double toleran
 	}
 	return defenseDesign;
 }
+
+//A place that gets defense ships in the current tick.
+class DefensePlace {
+	Object@ obj;
+	SupportBalance@ balance;
+	int spawned = 0;
+
+	DefensePlace(Empire& owner, Object& place) {
+		@obj = place;
+		@balance = SupportBalance(owner, freeOnly=true);
+		balance.addFleet(place);
+	}
+
+	void add(const Design@ dsg) {
+		balance.add(dsg);
+		spawned += int(dsg.size);
+	}
+};
 
 tidy class AutoImport : Savable, AutoImportDesc {
 	void save(SaveFile& file) {
@@ -731,10 +750,13 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 	void spawnDefenseAt(Empire& owner, Object& spawnAt, double defense) {
 		const Design@ dsg;
 		double labor = 0;
+		SupportBalance balance(owner, freeOnly=true);
+		if(spawnAt.hasLeaderAI)
+			balance.addFleet(spawnAt);
 
 		while(defense > 0) {
 			if(dsg is null) {
-				@dsg = getDefenseDesign(owner, defense / 60.0);
+				@dsg = balance.pick();
 				if(dsg is null)
 					return;
 				labor = getLaborCost(dsg, 1);
@@ -753,6 +775,7 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 					createShip(spawnAt, dsg, owner, spawnAt, false, true);
 				}
 
+				balance.add(dsg);
 				@dsg = null;
 			}
 		}
@@ -802,37 +825,64 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			spawnDefenseAt(emp, at, spawn);
 	}
 
-	//Defense ships created in this tick. A new ship joins its leader a little
-	//later, so its size shows in the leader's SupplyUsed only from the next tick.
-	//Not saved.
-	double defenseSpawnTime = -1;
-	array<Object@> defenseSpawnAt;
-	array<int> defenseSpawnSize;
+	//Places that got defense ships in this tick. A new ship joins its leader a
+	//little later, at any moment, so the fleet is read once per tick and the new
+	//ships are counted here. Not saved.
+	double defenseTickTime = -1;
+	array<DefensePlace@> defensePlaces;
+	//The place the current defense ship is meant for. Not saved.
+	Object@ defenseTarget;
 
+	//Room taken by the defense ships of this tick.
 	int getDefenseSpawned(Object@ obj) {
-		if(gameTime != defenseSpawnTime)
+		if(gameTime != defenseTickTime)
 			return 0;
-		int total = 0;
-		for(uint i = 0, cnt = defenseSpawnAt.length; i < cnt; ++i) {
-			if(defenseSpawnAt[i] is obj)
-				total += defenseSpawnSize[i];
+		for(uint i = 0, cnt = defensePlaces.length; i < cnt; ++i) {
+			if(defensePlaces[i].obj is obj)
+				return defensePlaces[i].spawned;
 		}
-		return total;
+		return 0;
 	}
 
-	void addDefenseSpawned(Object@ obj, int size) {
-		if(gameTime != defenseSpawnTime) {
-			defenseSpawnTime = gameTime;
-			defenseSpawnAt.length = 0;
-			defenseSpawnSize.length = 0;
+	DefensePlace@ getDefensePlace(Empire& owner, Object& obj) {
+		if(gameTime != defenseTickTime) {
+			defenseTickTime = gameTime;
+			defensePlaces.length = 0;
 		}
-		defenseSpawnAt.insertLast(obj);
-		defenseSpawnSize.insertLast(size);
+		for(uint i = 0, cnt = defensePlaces.length; i < cnt; ++i) {
+			if(defensePlaces[i].obj is obj)
+				return defensePlaces[i];
+		}
+		DefensePlace place(owner, obj);
+		defensePlaces.insertLast(place);
+		return place;
+	}
+
+	//Chooses the place for the next defense ship and the design with the lowest
+	//investment there. If no place has room, any design is started.
+	void startDefenseShip(Empire& owner, double rate) {
+		const Design@ smallest = getSmallestDefenseDesign(owner);
+		@defenseTarget = null;
+		if(smallest !is null)
+			@defenseTarget = findDefenseTarget(owner, smallest);
+		if(defenseTarget is null) {
+			@defenseDesign = getDefenseDesign(owner, rate);
+			return;
+		}
+		DefensePlace@ place = getDefensePlace(owner, defenseTarget);
+		@defenseDesign = place.balance.pick(room=int(defenseTarget.SupplyCapacity)
+				- int(defenseTarget.SupplyUsed) - place.spawned);
+		//The room can shrink while ships join
+		if(defenseDesign is null)
+			@defenseDesign = smallest;
 	}
 
 	//True if obj can take one more support ship of this design.
 	bool hasDefenseRoom(Empire& owner, Object@ obj, const Design@ dsg) {
 		if(obj is null || !obj.valid || obj.owner !is owner || !obj.hasLeaderAI || !obj.canGainSupports)
+			return false;
+		//Fleets get defense ships only inside the trade network
+		if(!obj.isPlanet && (obj.region is null || obj.region.TradeMask & owner.TradeMask.value == 0))
 			return false;
 		return int(obj.SupplyCapacity) - int(obj.SupplyUsed) - getDefenseSpawned(obj) >= int(dsg.size);
 	}
@@ -875,14 +925,7 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 					if(pl !is null)
 						return pl;
 				}
-				else if(obj.isPlanet) {
-					if(hasDefenseRoom(owner, obj, dsg))
-						return obj;
-				}
-				else if(obj.hasLeaderAI) {
-					Region@ reg = obj.region;
-					if(reg is null || reg.TradeMask & owner.TradeMask.value == 0)
-						continue;
+				else {
 					if(hasDefenseRoom(owner, obj, dsg))
 						return obj;
 				}
@@ -931,7 +974,7 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			if(defenseDesign is null) {
 				if(defense <= 0)
 					return;
-				@defenseDesign = getDefenseDesign(owner, max(defenseRate, defense / 60.0));
+				startDefenseShip(owner, max(defenseRate, defense / 60.0));
 				if(defenseDesign is null)
 					return;
 				defenseLabor = getLaborCost(defenseDesign, 1);
@@ -950,13 +993,15 @@ tidy class ObjectManager : Component_ObjectManager, Savable {
 			//The ship is paid for. Create it only where it has room, so it is not
 			//created without a leader and then lost. If no place has room, the
 			//ship waits here until one has.
-			Object@ spawnAt = findDefenseTarget(owner, defenseDesign);
+			Object@ spawnAt = defenseTarget;
+			if(!hasDefenseRoom(owner, spawnAt, defenseDesign))
+				@spawnAt = findDefenseTarget(owner, defenseDesign);
 			if(spawnAt is null)
 				return;
 
 			defenseDesign.decBuilt(); //automatic built doesn't increment
+			getDefensePlace(owner, spawnAt).add(defenseDesign);
 			createShip(spawnAt, defenseDesign, owner, spawnAt, false, true);
-			addDefenseSpawned(spawnAt, defenseDesign.size);
 
 			defenseLabor = -1.0;
 			@defenseDesign = null;

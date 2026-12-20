@@ -14,6 +14,7 @@ import attributes;
 from influence import DiplomacyEdictType;
 from influence_global import giveRandomReward;
 from components.ObjectManager import getDefenseDesign;
+import support_balance;
 import bool getCheatsEverOn() from "cheats";
 const string TAG_SUPPORT("Support");
 
@@ -1958,7 +1959,13 @@ tidy class SurfaceComponent : Component_SurfaceComponent, Savable {
 		}
 
 		if(defenseDesign is null) {
-			@defenseDesign = getDefenseDesign(obj.owner, defense);
+			//The design with the lowest investment here. If nothing fits, the labor
+			//goes to the empire's defense when the ship is finished.
+			SupportBalance balance(obj.owner, freeOnly=true);
+			balance.addFleet(obj);
+			@defenseDesign = balance.pick(room=max(int(obj.SupplyCapacity) - int(obj.SupplyUsed), 0));
+			if(defenseDesign is null)
+				@defenseDesign = getDefenseDesign(obj.owner, defense);
 			if(defenseDesign is null)
 				return;
 		}
@@ -1988,59 +1995,17 @@ tidy class SurfaceComponent : Component_SurfaceComponent, Savable {
 
 	void spawnDefenseShips(Object& obj, double totalLaborValue) {
 		Empire@ owner = obj.owner;
-		array<const Design@> designs;
-		{
-			set_int chosenDesigns;
-			ReadLock lock(owner.designMutex);
-			uint designCount = owner.designCount;
-			for(uint i = 0; i < designCount; ++i) {
-				const Design@ dsg = owner.designs[i];
-				if(dsg.obsolete)
-					continue;
-				if(dsg.newest() !is dsg)
-					continue;
-				if(!dsg.hasTag(ST_Support))
-					continue;
-				if(dsg.hasTag(ST_HasMaintenanceCost))
-					continue;
-				@dsg = dsg.newest();
-				if(chosenDesigns.contains(dsg.id))
-					continue;
-				chosenDesigns.insert(dsg.id);
-				designs.insertLast(dsg);
-			}
-		}
+		SupportBalance balance(owner, freeOnly=true);
+		balance.addFleet(obj);
 
-		uint dsgCount = designs.length;
-		if(dsgCount == 0)
-			return;
-
-		double cheapest = 0;
-		array<double> costs(dsgCount);
-		for(uint i = 0; i < dsgCount; ++i) {
-			double cost = getLaborCost(designs[i], 1);
-			costs[i] = cost;
-			if(i == 0 || cost < cheapest)
-				cheapest = cost;
-		}
-
-		while(totalLaborValue >= cheapest && totalLaborValue > 0) {
-			bool spawnedAny = false;
-
-			uint base = randomi(0,dsgCount-1);
-			for(uint i = 0; i < dsgCount; ++i) {
-				uint index = (i + base) % dsgCount;
-				double cost = costs[index];
-				if(cost <= totalLaborValue) {
-					designs[index].decBuilt(); //automatic built doesn't increment
-					createShip(obj, designs[index], owner, obj, detectLeader=false, free=true, forceLeader=true);
-					spawnedAny = true;
-					totalLaborValue -= cost;
-				}
-			}
-
-			if(!spawnedAny)
+		while(totalLaborValue > 0) {
+			const Design@ dsg = balance.pick(labor=totalLaborValue);
+			if(dsg is null)
 				break;
+			dsg.decBuilt(); //automatic built doesn't increment
+			createShip(obj, dsg, owner, obj, detectLeader=false, free=true, forceLeader=true);
+			balance.add(dsg);
+			totalLaborValue -= max(getLaborCost(dsg, 1), 0.01);
 		}
 	}
 

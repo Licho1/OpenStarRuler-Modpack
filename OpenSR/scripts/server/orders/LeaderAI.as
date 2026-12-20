@@ -28,6 +28,7 @@ import util.target_search;
 import ship_groups;
 import design_settings;
 import ancient_buffs;
+import support_balance;
 
 tidy class ActiveConstruction {
 	uint id;
@@ -2002,44 +2003,11 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		if(remainSupply <= 0)
 			return;
 
-		//Keep the money invested in each support design of this fleet even:
-		//buy the design with the lowest investment after the purchase.
-		const Design@ best;
-		int bestInvested = 0;
-		{
-			uint designCount = owner.designCount;
-			ReadLock lock(owner.designMutex);
-			for(uint i = 0; i < designCount; ++i) {
-				const Design@ dsg = owner.designs[i];
-				if(dsg.obsolete)
-					continue;
-				if(dsg.newest() !is dsg)
-					continue;
-				if(!dsg.hasTag(ST_Support))
-					continue;
-				if(dsg.size > remainSupply)
-					continue;
-				//Extra costs (ore, influence, energy, FTL) may be impossible to pay.
-				//Such an order would wait forever and block auto-buy.
-				if(hasDesignCosts(dsg))
-					continue;
-
-				int cost = max(getBuildCost(dsg), 1);
-				if(cost > owner.RemainingBudget)
-					continue;
-
-				int invested = cost;
-				int ind = getGroupDataIndex(dsg, false);
-				if(ind != -1)
-					invested += cost * int(groupData[ind].amount + groupData[ind].ordered);
-
-				if(best is null || invested < bestInvested) {
-					@best = dsg;
-					bestInvested = invested;
-				}
-			}
-		}
-
+		//Keep the money invested in each support design of this fleet even.
+		SupportBalance balance(owner, freeOnly=false);
+		for(uint i = 0, cnt = groupData.length; i < cnt; ++i)
+			balance.add(groupData[i].dsg, groupData[i].amount + groupData[i].ordered);
+		const Design@ best = balance.pick(room=remainSupply, money=owner.RemainingBudget);
 		if(best is null)
 			return;
 		placeSupportOrder(obj, best, 1);
