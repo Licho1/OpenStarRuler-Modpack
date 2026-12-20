@@ -14,7 +14,8 @@ This folder holds what is needed to make the "Licho's Edition" mod from this rep
   under 1 MB. Replace it with the final logo.
 - `screenshots/`: pictures for the Workshop page. Made by the showcase tests
   (`.\tools\test-mod.ps1 -Filter "showcase.*,diplomacy_popups.*,tractor_tow.collect*"`,
-  output in `.test-output/screenshots`).
+  output in `.test-output/screenshots`). `showcase_order_size.png` needs its own run
+  (`-Filter "showcase_order_size.*"`).
 
 ## What the mod contains
 
