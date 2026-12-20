@@ -10,6 +10,7 @@ Bugfixes, UI improvements and AI improvements for Star Ruler 2, built on top of 
 
 # Interface
 - **Build stations from the right-click menu:** select a planet, right-click empty space in a system, and choose an orbital or station to build there.
+- **Order a flagship in any size:** click the arrow icon next to a ship in the build list, or Shift+click the ship, and choose the size. The dialog shows the cost and the build time. Your design does not change.
 - **Diplomacy popups:** war declarations, peace offers and surrender offers show a popup with the other empire's portrait, flag and name. You can accept or decline directly.
 - **Losing votes:** when a vote you take part in turns against you, its notification comes back, flashes and shows LOSING.
 - **Auto-explore** scans anomalies that are not guarded, also on the far side of a system, and comes back to guarded ones when the guard is gone. Scouts avoid systems where they saw an enemy fleet.

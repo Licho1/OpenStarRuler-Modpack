@@ -1,3 +1,6 @@
+# Unreleased
+- Order a flagship in any size: click the arrow icon next to the ship in the build list, or Shift+click the ship. A dialog asks for the size and shows the cost. Works for dry docks too.
+
 # 1.1
 - Defense ships are no longer lost when a planet is full: they go to the places you defend, then your capital, then the closest planet with room, and wait if there is no room anywhere.
 - A selected asteroid or artifact has a "Tow to..." button in its info panel.

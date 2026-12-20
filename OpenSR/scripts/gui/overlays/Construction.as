@@ -24,6 +24,8 @@ import cargo;
 from obj_selection import hoveredObject;
 from gui import animate_time;
 from overlays.ContextMenu import FinanceDryDock;
+from overlays.ShipSizeDialog import openShipSizeDialog;
+from util.design_resize import canOrderInSize, getDesignTitle;
 
 export ConstructionParent, ConstructionDisplay;
 export BuildElement;
@@ -685,7 +687,7 @@ class ConstructionDisplay : DisplayBox {
 
 			MarkupTooltip tt(400, 0.f, true, true);
 			tt.Lazy = true;
-			tt.LazyUpdate = false;
+			tt.LazyUpdate = true;
 			tt.Padding = 4;
 			@list.tooltipObject = tt;
 
@@ -1025,7 +1027,10 @@ class ConstructionDisplay : DisplayBox {
 									return true;
 								auto@ drydock = getOrbitalModule("DryDock");
 								bool canDrydock = obj.canBuildOrbitals && drydock !is null && drydock.canBuildBy(obj);
-								if(ctrlKey && canDrydock) {
+								if(ele.canChooseSize && (shiftKey || ele.isOverSizeIcon(list))) {
+									openShipSizeDialog(ele.dsg, obj, slaved, drydock=ctrlKey);
+								}
+								else if(ctrlKey && canDrydock) {
 									FinanceDryDock(ele.dsg, obj);
 								}
 								else {
@@ -1377,7 +1382,7 @@ class BuildElement : GuiListElement {
 	bool incomplete = false;
 	array<Sprite> extraIcons;
 	array<string> extraCosts;
-
+	bool sizeIconHovered = false;
 
 	BuildElement(ConstructionDisplay@ disp, const Design@ Dsg, Object@ at) {
 		@dsg = Dsg;
@@ -1404,7 +1409,26 @@ class BuildElement : GuiListElement {
 	}
 
 	string get_tooltipText() {
+		if(sizeIconHovered)
+			return locale::TT_ORDER_SIZE;
 		return ttText;
+	}
+
+	bool get_canChooseSize() const {
+		return canOrderInSize(dsg);
+	}
+
+	//Icon next to the ship icon that opens the size dialog
+	recti getSizeIconRect(const recti& row) const {
+		return recti_area(row.topLeft + vec2i(38, 4), vec2i(22, 22));
+	}
+
+	bool isOverSizeIcon(GuiListbox@ list) {
+		if(!canChooseSize || list.hoveredItem !is this)
+			return false;
+		recti row = recti_area(list.absolutePosition.topLeft + list.getItemOffset(list.hovered),
+			vec2i(list.size.width, list.lineHeight));
+		return getSizeIconRect(row).isWithin(mousePos);
 	}
 
 	int opCmp(const GuiListElement@ other) const {
@@ -1454,7 +1478,7 @@ class BuildElement : GuiListElement {
 		extraCosts.length = 0;
 
 		if(dsg !is null) {
-			nameText = dsg.name+" ("+toString(dsg.size, 0)+")";
+			nameText = getDesignTitle(dsg);
 			ttText = "";
 			getBuildCost(dsg, build, maintain, labor, -1, buildAt);
 			icon = dsg.icon;
@@ -1673,6 +1697,14 @@ class BuildElement : GuiListElement {
 			x += isize+8;
 		}
 
+		//Button for another size
+		if(canChooseSize) {
+			recti sizePos = getSizeIconRect(pos);
+			sizeIconHovered = ele.hoveredItem is this && sizePos.isWithin(mousePos);
+			Sprite(material::OrderSizeIcon).draw(sizePos, sizeIconHovered ? colors::White : Color(0xffffff80));
+			x = sizePos.botRight.x - pos.topLeft.x + 8;
+		}
+
 		//Time
 		int tx = x;
 		x = pos.width-2;
@@ -1806,7 +1838,7 @@ class QueueItem : BaseGuiElement {
 		//Update construction data
 		name = cons.name;
 		if(cons.dsg !is null) {
-			name += " ("+toString(cons.dsg.size, 0)+")";
+			name = getDesignTitle(cons.dsg);
 			color = cons.dsg.dullColor;
 		}
 
@@ -2035,7 +2067,10 @@ class FlagshipDrydock : GuiMarkupContextOption {
 	}
 
 	void call(GuiContextMenu@ menu) {
-		FinanceDryDock(dsg, fromObj);
+		if(shiftKey && canOrderInSize(dsg))
+			openShipSizeDialog(dsg, fromObj, drydock=true);
+		else
+			FinanceDryDock(dsg, fromObj);
 	}
 
 	int opCmp(const GuiListElement@ other) const {
