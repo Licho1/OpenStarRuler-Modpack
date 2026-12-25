@@ -53,6 +53,8 @@ param(
 	# Profile folder. Default: a new folder in %TEMP%, deleted after a passing run.
 	[string]$ProfileDir = "",
 	[switch]$KeepProfile,
+	# Load this save (a name in <ProfileDir>\saves) instead of starting a new game.
+	[string]$LoadSave = "",
 	# Real seconds before the engine stops itself.
 	[int]$Timeout = 1200,
 	# Real seconds one test may run.
@@ -135,6 +137,8 @@ if ($CompileOnly) {
 	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout", "--test-screenshots", "`"$ScreenshotDir`"")
 }
 
+if ($LoadSave) { $argList += @("--load", "`"$LoadSave`"") }
+
 $stdout = Join-Path $ProfileDir "stdout.txt"
 $stderr = Join-Path $ProfileDir "stderr.txt"
 
@@ -181,7 +185,21 @@ $null = $proc.Handle
 
 $visibleSeen = @()
 $maxWindows = 0
+# The limits of the engine do not work when it hangs while it exits, so stop it from here:
+# 60 seconds after the test summary, or 60 seconds after -Timeout
+$stopped = ''
+$started = Get-Date
+$summaryAt = $null
+$nextLook = $started
 while (-not $proc.HasExited) {
+	$now = Get-Date
+	if ($now -ge $nextLook) {
+		$nextLook = $now.AddSeconds(5)
+		if (-not $summaryAt -and (Test-Path $stdout) -and (Select-String -Path $stdout -Pattern '^\[TEST\] SUMMARY' -Quiet)) { $summaryAt = $now }
+		if ($summaryAt -and $now -gt $summaryAt.AddSeconds(60)) { $stopped = 'exit' }
+		elseif ($now -gt $started.AddSeconds($Timeout + 60)) { $stopped = 'timeout' }
+		if ($stopped) { Stop-Process -Id $proc.Id -Force -Confirm:$false -ErrorAction SilentlyContinue; break }
+	}
 	if ($CheckWindows) {
 		$total = 0
 		$vis = [OsrWindowCheck]::Visible([uint32]$proc.Id, [ref]$total)
@@ -195,6 +213,15 @@ $code = $proc.ExitCode
 
 $lines = @()
 if (Test-Path $stdout) { $lines = Get-Content $stdout }
+if ($stopped -eq 'timeout') {
+	Write-Host "STOPPED: the engine ran longer than $Timeout seconds."
+	$code = 3
+} elseif ($stopped) {
+	# The tests are done, so their own exit code counts
+	Write-Host "STOPPED: the engine did not exit within 60 seconds after the test summary."
+	$summary = $lines | Select-String '^\[TEST\] SUMMARY.*exit_code=(\d+)' | Select-Object -Last 1
+	if ($summary) { $code = [int]$summary.Matches[0].Groups[1].Value }
+}
 # Show real source paths instead of the junction paths in the profile
 foreach ($name in $links.Keys) {
 	$from = Join-Path $modsDir $name

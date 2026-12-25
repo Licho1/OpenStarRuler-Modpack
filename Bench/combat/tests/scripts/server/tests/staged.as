@@ -18,10 +18,19 @@ class Stage {
 	array<Region@> bases;
 	array<Ship@> aiFleets, humanFleets;
 	array<Ship@> tired; // AI fleets that are kept at half supply, so they are not ready for an attack
+	array<Ship@> guests; // human fleets that come and leave during the fight
 	Ship@ intruder;
 	double aiStart = 0, humanStart = 0;
 	double begin = -1, contact = -1, lastFight = -1, nextLog = 0, trigger = -1;
 	int phase = 0;
+	// What starts when all fleets are complete
+	bool starting = false, startWar = false, startProvoke = false;
+	double intruderUntil = -1;
+	bool losePlanet = false; // the human still has to take a planet of the AI
+	bool blind = false; // the AI loses sight of the target 60 seconds after the start
+	bool insideAtLoad = false;
+	uint loadTicks = 0;
+	array<double> entered; // first time of every AI fleet in the target system
 };
 Stage s;
 
@@ -142,7 +151,10 @@ bool prepare() {
 	return true;
 }
 
-void war() {
+void war() { s.startWar = true; }
+void provoke() { s.startProvoke = true; }
+
+void doWar() {
 	s.ai.ContactMask |= s.human.mask;
 	s.human.ContactMask |= s.ai.mask;
 	s.ai.setHostile(s.human, true);
@@ -151,19 +163,40 @@ void war() {
 
 // The AI attacks only in a war that it calls aggressive, and that needs hate. A human ship that shows up in
 // the AI home system for a few seconds gives it a reason.
-void provoke() {
+void doProvoke() {
 	vec3d pos = s.home.position + vec3d_front(s.home.radius * -0.95);
 	@s.intruder = createShip(pos, s.human.getDesign("Dreadnaught"), s.human, free=true);
 	s.intruder.setAutoMode(AM_HoldFire);
 }
 
+// The war starts when the strength of all fleets is known. On a busy computer that takes some time.
 void go() {
+	s.starting = true;
+	s.begin = gameTime;
+}
+
+bool started() {
+	if(!s.starting)
+		return true;
+	for(uint n = 0; n < 2; ++n) {
+		array<Ship@>@ fleets = n == 0 ? s.aiFleets : s.humanFleets;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			if(fleets[i].valid && fleets[i].getFleetStrength() < 1000000.0 && gameTime < s.begin + 60.0)
+				return false;
+		}
+	}
+	s.starting = false;
+	if(s.startWar)
+		doWar();
+	if(s.startProvoke)
+		doProvoke();
 	s.begin = gameTime;
 	s.lastFight = gameTime;
 	string where = "";
 	for(uint i = 0; i < s.bases.length; ++i)
 		where += " base"+i+"="+int(s.bases[i].position.distanceTo(s.target.position));
 	testLog(t()+" START home="+int(s.home.position.distanceTo(s.target.position))+where);
+	return true;
 }
 
 void drain() {
@@ -175,15 +208,30 @@ void drain() {
 
 // Common frame of all scenarios. Returns true when the fight is over.
 bool watch(double maxTime, double quiet = 60.0) {
+	if(!started())
+		return false;
 	// New support ships join their fleet late
 	if(gameTime < s.begin + 15.0 || s.aiStart == 0) {
 		s.aiStart = max(s.aiStart, strength(s.aiFleets));
 		s.humanStart = max(s.humanStart, strength(s.humanFleets) + guardStrength());
 	}
-	if(s.intruder !is null && gameTime > s.begin + 8.0) {
+	if(s.intruder !is null && s.intruderUntil < 0 && (!s.intruder.valid || s.intruder.getFleetStrength() > 0))
+		s.intruderUntil = gameTime + 8.0;
+	if(s.intruder !is null && s.intruderUntil > 0 && gameTime > s.intruderUntil) {
 		if(s.intruder.valid)
 			s.intruder.destroy();
 		@s.intruder = null;
+	}
+	if(s.blind && gameTime > s.begin + 60.0) {
+		s.blind = false;
+		s.target.revokeVision(s.ai);
+		testLog(t()+" BLIND");
+	}
+	while(s.entered.length < s.aiFleets.length)
+		s.entered.insertLast(0.0);
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		if(s.entered[i] == 0 && s.aiFleets[i].valid && s.aiFleets[i].region is s.target)
+			s.entered[i] = gameTime;
 	}
 	drain();
 	sample();
@@ -210,10 +258,19 @@ bool watch(double maxTime, double quiet = 60.0) {
 
 bool finish(const string& name) {
 	double ai = strength(s.aiFleets), human = strength(s.humanFleets) + guardStrength();
+	double first = INFINITY, last = 0;
+	uint num = 0;
+	for(uint i = 0; i < s.entered.length; ++i) {
+		if(s.entered[i] == 0)
+			continue;
+		num += 1;
+		first = min(first, s.entered[i]);
+		last = max(last, s.entered[i]);
+	}
 	string owner = s.planet is null ? "-" : (s.planet.owner is s.ai ? "ai" : (s.planet.owner is s.human ? "human" : "none"));
 	testLog(t()+" RESULT scenario="+name+" aiStart="+int(s.aiStart)+" aiLeft="+int(ai)+" aiAlive="+alive(s.aiFleets)+"/"+s.aiFleets.length
 		+" humanStart="+int(s.humanStart)+" humanLeft="+int(human)+" humanAlive="+alive(s.humanFleets)+"/"+s.humanFleets.length
-		+" contact="+(s.contact < 0 ? -1 : int(s.contact - s.begin))+" planet="+owner+" length="+int(gameTime - s.begin));
+		+" contact="+(s.contact < 0 ? -1 : int(s.contact - s.begin))+" planet="+owner+" length="+int(gameTime - s.begin)+" entered="+num+" spread="+(num > 0 ? int(last - first) : -1));
 	gameSpeed = 1.0;
 	return true;
 }
@@ -237,6 +294,8 @@ bool ready(double elapsed) {
 	}
 	if(s.phase == 1 && gameTime >= s.trigger) {
 		s.phase = 2;
+		// A first fleet whose strength was not known at the start
+		clean();
 		return true;
 	}
 	return false;
@@ -280,12 +339,150 @@ bool fourAgainstTwo(double elapsed, bool apart, const string& name) {
 	return watch(600.0, 150.0) && finish(name);
 }
 
+// The first AI fleet that attacks is at the target: it waits outside or is already in the system
+bool attackBegins() {
+	for(uint i = 0, cnt = s.aiFleets.length; i < cnt; ++i) {
+		Ship@ ship = s.aiFleets[i];
+		if(!ship.valid)
+			continue;
+		if(ship.region is s.target)
+			return true;
+		if(ship.velocity.length < 1.0 && ship.position.distanceTo(s.target.position) < s.target.radius + 2000.0
+				&& ship.region !is s.home && gameTime > s.begin + 30.0)
+			return true;
+	}
+	return false;
+}
+
+// Like piecemeal, but six more human fleets arrive when the first AI fleet is at the target. They leave after 200 seconds.
+bool test_calloff(double elapsed) { return calloff(elapsed, "calloff"); }
+bool calloff(double elapsed, const string& name) {
+	if(s.phase < 2)
+		return fourAgainstTwo(elapsed, true, name);
+	if(s.phase == 2 && attackBegins()) {
+		s.phase = 3;
+		s.trigger = gameTime + 200.0;
+		for(uint i = 0; i < 6; ++i)
+			s.guests.insertLast(spawn(s.human, s.target, pi + i * 0.3));
+		testLog(t()+" REINFORCED");
+	}
+	if(s.phase == 3 && gameTime > s.trigger) {
+		s.phase = 4;
+		for(uint i = 0; i < s.guests.length; ++i) {
+			if(s.guests[i].valid)
+				s.guests[i].destroy();
+		}
+		testLog(t()+" GUESTS LEFT ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets));
+	}
+	return watch(900.0, 250.0) && finish(name);
+}
+
+// Like piecemeal, but the game is saved when the first AI fleet is at the target. run.ps1 then loads it and runs "loaded".
+bool test_save(double elapsed) {
+	if(s.phase < 2)
+		return fourAgainstTwo(elapsed, true, "save");
+	watch(600.0, 150.0);
+	if(s.phase == 2 && attackBegins()) {
+		s.phase = 3;
+		s.trigger = gameTime + 20.0;
+		testLog(t()+" SAVE inside="+present(s.aiFleets, s.target));
+		testFocusCamera(s.target);
+	}
+	if(s.phase == 3)
+		return gameTime > s.trigger;
+	if(gameTime > s.begin + 600.0) {
+		testFail("the AI did not attack");
+		return true;
+	}
+	return false;
+}
+
+// Continues the save of test_save. The fleets are found again in the loaded game.
+bool test_loaded(double elapsed) {
+	if(s.phase == 0) {
+		ai_full_speed.value = 1.0;
+		@s.human = playerEmpire;
+		s.aiFleets.length = 0;
+		s.humanFleets.length = 0;
+		for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+			Empire@ emp = getEmpire(i);
+			if(emp.major && emp !is playerEmpire)
+				@s.ai = emp;
+		}
+		for(uint n = 0; n < 2; ++n) {
+			Empire@ emp = n == 0 ? s.ai : s.human;
+			for(uint i = 0, cnt = emp.fleetCount; i < cnt; ++i) {
+				Ship@ ship = cast<Ship>(emp.fleets[i]);
+				if(ship is null || ship.isStation || ship.getFleetMaxStrength() < 100000.0)
+					continue;
+				if(n == 0)
+					s.aiFleets.insertLast(ship);
+				else {
+					s.humanFleets.insertLast(ship);
+					@s.target = ship.region;
+				}
+			}
+		}
+		// The strength of the fleets is known after some ticks. That took up to 5 seconds, 2000 ticks are about 30.
+		s.loadTicks += 1;
+		if((s.aiFleets.length < 4 || s.humanFleets.length < 2) && s.loadTicks < 2000)
+			return false;
+		s.phase = 1;
+		gameSpeed = SPEED;
+		if(s.target is null) {
+			testFail("no human fleet in the save");
+			return true;
+		}
+		for(uint i = 0, cnt = s.target.planetCount; i < cnt; ++i) {
+			if(s.target.planets[i].owner is s.human)
+				@s.planet = s.target.planets[i];
+		}
+		testCheck(s.aiFleets.length == 4, "AI fleets in the save: "+s.aiFleets.length);
+		testCheck(s.humanFleets.length == 2, "human fleets in the save: "+s.humanFleets.length);
+		s.begin = gameTime;
+		s.lastFight = gameTime;
+		s.insideAtLoad = present(s.aiFleets, s.target) != 0;
+		testLog(t()+" LOADED inside="+present(s.aiFleets, s.target));
+	}
+	if(!watch(600.0, 150.0))
+		return false;
+	finish("loaded");
+	// A save during the gathering: all fleets must still enter together
+	if(!s.insideAtLoad) {
+		// The AI can keep a fleet at home, so count only those that came
+		double first = INFINITY, last = 0;
+		uint came = 0;
+		for(uint i = 0; i < s.entered.length; ++i) {
+			if(s.entered[i] <= 0)
+				continue;
+			came += 1;
+			first = min(first, s.entered[i]);
+			last = max(last, s.entered[i]);
+		}
+		testCheck(came >= 2 && last - first < 30.0, came+" fleets entered together: "+first+" to "+last);
+	}
+	return true;
+}
+
+// The same fights, but the AI loses sight of the target before the attack
+bool test_blind_piecemeal(double elapsed) {
+	s.blind = s.blind || s.phase == 0;
+	return fourAgainstTwo(elapsed, true, "blind_piecemeal");
+}
+bool test_blind_calloff(double elapsed) {
+	s.blind = s.blind || s.phase == 0;
+	return calloff(elapsed, "blind_calloff");
+}
+
 bool test_piecemeal(double elapsed) { return fourAgainstTwo(elapsed, true, "piecemeal"); }
 bool test_together(double elapsed) { return fourAgainstTwo(elapsed, false, "together"); }
 
 // Two AI fleets at home, the target is held by five such fleets. Six more AI fleets in the bases are out of supply:
 // the empire as a whole is stronger than the enemy, the fleets that are ready are not.
-bool test_fortress(double elapsed) {
+bool test_fortress(double elapsed) { return fortress(elapsed, false, "fortress"); }
+// The same, but the human fleets leave the target after 60 seconds and come back 60 seconds later
+bool test_away(double elapsed) { return fortress(elapsed, true, "away"); }
+bool fortress(double elapsed, bool away, const string& name) {
 	if(s.phase < 2) {
 		if(ready(elapsed)) {
 			@s.planet = settle(s.target, s.human);
@@ -309,7 +506,24 @@ bool test_fortress(double elapsed) {
 		provoke();
 		go();
 	}
-	return watch(400.0) && finish("fortress");
+	if(away && started()) {
+		if(s.phase == 3 && gameTime > s.begin + 60.0) {
+			s.phase = 4;
+			vec3d dir = (s.target.position - s.home.position).normalized();
+			for(uint i = 0; i < s.humanFleets.length; ++i)
+				s.humanFleets[i].addMoveOrder(s.target.position + dir * (s.target.radius + 1500.0 + i * 200.0));
+			testLog(t()+" AWAY");
+		}
+		else if(s.phase == 4 && gameTime > s.begin + 120.0) {
+			s.phase = 5;
+			for(uint i = 0; i < s.humanFleets.length; ++i) {
+				vec3d pos = s.target.position + quaterniond_fromAxisAngle(vec3d_up(), i * 0.3) * vec3d_front(s.target.radius * 0.5);
+				s.humanFleets[i].addMoveOrder(pos);
+			}
+			testLog(t()+" BACK there="+present(s.humanFleets, s.target));
+		}
+	}
+	return watch(400.0) && finish(name);
 }
 
 void siege(uint fleets) {
@@ -331,6 +545,8 @@ void siege(uint fleets) {
 }
 
 void orderSiege() {
+	if(s.starting)
+		return;
 	if(s.trigger > 0 && gameTime > s.begin + 3.0) {
 		s.trigger = -1;
 		for(uint i = 0; i < s.humanFleets.length; ++i)
@@ -399,14 +615,19 @@ bool peace(double elapsed, bool lost, uint aiFleets, uint humanFleets, const str
 				s.humanFleets.insertLast(spawn(s.human, s.target, i * 0.3));
 			war();
 			go();
-			if(lost) {
-				for(uint i = 0, cnt = s.bases[2].planetCount; i < cnt; ++i) {
-					if(s.bases[2].planets[i].owner is s.ai)
-						s.bases[2].planets[i].takeoverPlanet(s.human, 0.0);
-				}
-			}
+			s.losePlanet = lost;
 		}
 		return s.phase < 0;
+	}
+	if(!started())
+		return false;
+	// The AI counts losses only in a war that it has noticed, so the planet falls some seconds after the start
+	if(s.losePlanet && gameTime > s.begin + 10.0) {
+		s.losePlanet = false;
+		for(uint i = 0, cnt = s.bases[2].planetCount; i < cnt; ++i) {
+			if(s.bases[2].planets[i].owner is s.ai)
+				s.bases[2].planets[i].takeoverPlanet(s.human, 0.0);
+		}
 	}
 	if(s.trigger > 0 && gameTime > s.begin + 30.0) {
 		s.trigger = -1;
