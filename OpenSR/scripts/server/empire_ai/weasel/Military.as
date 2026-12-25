@@ -505,8 +505,10 @@ class Military : AIComponent {
 		if(mainWait is null && !spentMoney && gameTime > ai.behavior.flagshipBuildMinGameTime) {
 			//Leave some money and maintenance for the new planets and buildings of this cycle. Otherwise the
 			//empire is in debt more often and gets fewer planets.
-			int availMoney = max(budget.spendable(BT_Military) - 100, 0);
-			int availMaint = max(budget.maintainable(BT_Military) - 100, 0);
+			bool secureOrder = ai.behavior.secureFlagshipOrders;
+			int margin = secureOrder ? 100 : 0;
+			int availMoney = budget.spendable(BT_Military) - margin;
+			int availMaint = budget.maintainable(BT_Military) - margin;
 			int moneyTargetSize = floor(double(availMoney) * ai.behavior.shipSizePerMoney);
 
 			//See if one of our fleets is old enough that we can retrofit it
@@ -576,7 +578,7 @@ class Military : AIComponent {
 
 				int expMaint = double(targetSize) * ai.behavior.maintenancePerShipSize;
 				int expCost = double(targetSize) / ai.behavior.shipSizePerMoney;
-				if(expCost <= availMoney && expMaint <= availMaint) {
+				if(budget.canSpend(BT_Military, expCost + margin, expMaint + margin)) {
 					//Make sure we're building an adequately sized flagship
 					uint count = 0;
 					double avgSize = 0.0;
@@ -591,7 +593,7 @@ class Military : AIComponent {
 					if(count != 0)
 						avgSize /= double(count);
 
-					if(count < ai.behavior.maxActiveFleets && targetSize > 0 && targetSize >= avgSize * ai.behavior.flagshipBuildMinAvgSize) {
+					if(count < ai.behavior.maxActiveFleets && (targetSize > 0 || !secureOrder) && targetSize >= avgSize * ai.behavior.flagshipBuildMinAvgSize) {
 						//Build the flagship
 						DesignTarget@ design = designs.design(DP_Combat, targetSize,
 								availMoney, availMaint,
@@ -612,7 +614,7 @@ class Military : AIComponent {
 
 		//The design of a new flagship takes 10 to 20 seconds. Do not spend its money on support ships before
 		//we have paid for it. Development also waits, because we did not set checkedMilitarySpending yet.
-		if(mainWait !is null && !mainWait.started && budget.Progress < 0.33)
+		if(ai.behavior.secureFlagshipOrders && mainWait !is null && !mainWait.started && budget.Progress < 0.33)
 			return;
 
 		//See if any of our fleets need refilling

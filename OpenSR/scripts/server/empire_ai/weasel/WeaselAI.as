@@ -210,6 +210,9 @@ final class AIBehavior {
 	double flagshipBuildMinAvgSize = 1.00;
 	//Minimum game time before we consider constructing new flagships
 	double flagshipBuildMinGameTime = 4.0 * 60.0;
+	//Whether to make sure that a flagship we order can be paid: try designs of different sizes, let support
+	//ships and development wait until it is paid, and leave some money for planets
+	bool secureFlagshipOrders = false;
 	//Whether to build factories when we need labor
 	bool buildFactoryForLabor = true;
 	//Whether to build warehouses when we're not using labor
@@ -315,6 +318,9 @@ final class AIBehavior {
 			maxActiveFleets = 2;
 			retrofitFreeFleets = true;
 		}
+
+		//Hard AI makes sure that it can pay for the flagships it orders
+		secureFlagshipOrders = diff >= 2;
 
 		//Low difficulties aren't as good at scouting
 		if(diff <= 1)
