@@ -250,6 +250,7 @@ tidy class SupportAI : Component_SupportAI, Savable {
 		if(newLeader !is null) {
 			leaderId = newLeader.id;
 			@leader = newLeader;
+			behindTime = 0;
 		}
 		else {
 			leaderId = 0;
@@ -436,12 +437,17 @@ tidy class SupportAI : Component_SupportAI, Savable {
 
 		if(leader !is null) {
 			bool isBehind = ship.position.distanceToSQ(leader.position) > abandonDist
-					&& (ship.region is null || ship.region !is leader.region)
-					&& !ship.isFTLing && (!leader.isShip || !cast<Ship>(leader).isFTLing);
-			if(isBehind)
-				behindTime += time;
-			else
+					&& (ship.region is null || ship.region !is leader.region);
+			if(!isBehind) {
 				behindTime = 0;
+			}
+			else if(ship.isFTLing || (leader.isShip && cast<Ship>(leader).isFTLing)) {
+				//The jump takes the ship along. The time stops, so a fleet that jumps often does not keep a lost ship for ever
+				isBehind = false;
+			}
+			else {
+				behindTime += time;
+			}
 
 			if(leader.owner !is obj.owner
 				|| (isBehind && behindTime > SUPPORT_CATCH_UP_TIME
