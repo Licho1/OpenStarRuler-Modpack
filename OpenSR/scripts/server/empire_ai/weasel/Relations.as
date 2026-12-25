@@ -306,10 +306,15 @@ final class Relation {
 		return alliedTo & ai.empire.mask != 0;
 	}
 
-	//We did not start this war, but we are strong enough to attack them.
+	//We are at war without a plan to conquer them, usually because they declared the war, and we are strong enough to attack.
 	// Passive empires do this too: they never declare war, but they fight whoever declared war on them.
 	bool canCounterattack(AI& ai) {
-		return atWar && !aggressive && defeatable >= ai.behavior.counterattackOverkill;
+		if(!atWar || aggressive)
+			return false;
+		//Give them time to accept our own peace offer
+		if(lastPeaceTry > 0.0 && lastPeaceTry > gameTime - 600.0)
+			return false;
+		return defeatable >= ai.behavior.counterattackOverkill;
 	}
 
 	//Whether we want to attack this empire in the current war

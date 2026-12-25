@@ -22,7 +22,16 @@ python Bench\combat\staged.py base
 | defend_weak | 2 human fleets besiege an AI planet, 4 AI fleets are in other systems | wins with small losses |
 | defend_strong | The same with 8 human fleets | keeps its fleets, gives the planet up |
 
+The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
+
+| Scenario | Situation 30 seconds after the human declared war | A good AI |
+|---|---|---|
+| peace_lost | The human took an AI planet, the AI has 3 fleets, the human 1. The human offers peace | refuses |
+| peace_weak | The same with 1 AI fleet against 3 | accepts |
+| peace_calm | 3 AI fleets against 1, nobody lost a planet | accepts |
+
 To compare a change, run the same scenarios with `-ModpackDir <other OpenSR folder> -Arm <name>` and then `staged.py base <name>`.
+`-Behavior Default` or `Passive` changes the AI option of the game setup, which is Aggressive otherwise.
 `-AiLog` adds the messages of the AI about its war decisions.
 
 ## Natural games (about 7 minutes)

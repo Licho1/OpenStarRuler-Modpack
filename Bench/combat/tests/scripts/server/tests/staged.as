@@ -5,6 +5,7 @@ import ship_groups;
 import systems;
 from empire import ai_full_speed, Creeps;
 import void sample() from "tests.combat";
+import void sendPeaceOffer(Empire& from, Empire@ to) from "influence_global";
 
 const double SPEED = 10.0;
 
@@ -384,3 +385,41 @@ bool test_retreat(double elapsed) {
 		s.humanStart = max(s.humanStart, strength(s.humanFleets));
 	return watch(600.0) && finish("retreat");
 }
+
+// The human offers peace 30 seconds after the start of the war. lost: the human has just taken a planet of the AI.
+// The result is one [PEACE] line. Meant for -Behavior Default, because an aggressive war has other peace rules.
+bool peace(double elapsed, bool lost, uint aiFleets, uint humanFleets, const string& name) {
+	if(s.phase < 2) {
+		if(ready(elapsed)) {
+			@s.planet = settle(s.target, s.human);
+			s.target.grantVision(s.ai);
+			for(uint i = 0; i < aiFleets; ++i)
+				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
+			for(uint i = 0; i < humanFleets; ++i)
+				s.humanFleets.insertLast(spawn(s.human, s.target, i * 0.3));
+			war();
+			go();
+			if(lost) {
+				for(uint i = 0, cnt = s.bases[2].planetCount; i < cnt; ++i) {
+					if(s.bases[2].planets[i].owner is s.ai)
+						s.bases[2].planets[i].takeoverPlanet(s.human, 0.0);
+				}
+			}
+		}
+		return s.phase < 0;
+	}
+	if(s.trigger > 0 && gameTime > s.begin + 30.0) {
+		s.trigger = -1;
+		sendPeaceOffer(s.human, s.ai);
+	}
+	if(!s.ai.isHostile(s.human) || gameTime > s.begin + 90.0) {
+		testLog(t()+" PEACE scenario="+name+" accepted="+(s.ai.isHostile(s.human) ? "no" : "yes")+" after="+int(gameTime - s.begin));
+		gameSpeed = 1.0;
+		return true;
+	}
+	return false;
+}
+
+bool test_peace_lost(double elapsed) { return peace(elapsed, true, 3, 1, "peace_lost"); }
+bool test_peace_weak(double elapsed) { return peace(elapsed, true, 1, 3, "peace_weak"); }
+bool test_peace_calm(double elapsed) { return peace(elapsed, false, 3, 1, "peace_calm"); }
