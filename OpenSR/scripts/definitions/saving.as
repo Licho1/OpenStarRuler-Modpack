@@ -206,6 +206,8 @@ enum SaveVersion {
 	SV_0164,
 	//Licho's Edition: attack fleets of the AI gather before the enemy system (War, Gathering).
 	SV_0165,
+	//Licho's Edition: the AI weighs its battles and reacts with a delay (War).
+	SV_0166,
 
 	SV_NEXT,
 	SV_CURRENT = SV_NEXT - 1,

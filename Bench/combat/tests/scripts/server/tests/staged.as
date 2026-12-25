@@ -526,16 +526,19 @@ bool fortress(double elapsed, bool away, const string& name) {
 	return watch(400.0) && finish(name);
 }
 
-void siege(uint fleets) {
+// near, far1 and far2: number of AI fleets at home and in two other systems
+void siege(uint fleets, uint near = 2, uint far1 = 1, uint far2 = 1) {
 	@s.target = s.bases[0];
 	for(uint i = 0, cnt = s.target.planetCount; i < cnt; ++i) {
 		if(s.target.planets[i].owner is s.ai)
 			@s.planet = s.target.planets[i];
 	}
-	s.aiFleets.insertLast(spawn(s.ai, s.home, 0.0));
-	s.aiFleets.insertLast(spawn(s.ai, s.home, 0.5));
-	s.aiFleets.insertLast(spawn(s.ai, s.bases[1], 0.0));
-	s.aiFleets.insertLast(spawn(s.ai, s.bases[2], 0.0));
+	for(uint i = 0; i < near; ++i)
+		s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
+	for(uint i = 0; i < far1; ++i)
+		s.aiFleets.insertLast(spawn(s.ai, s.bases[1], i * 0.5));
+	for(uint i = 0; i < far2; ++i)
+		s.aiFleets.insertLast(spawn(s.ai, s.bases[2], i * 0.5));
 	for(uint i = 0; i < fleets; ++i) {
 		Ship@ ship = spawn(s.human, s.target, i * 0.4, 0.6);
 		s.humanFleets.insertLast(ship);
@@ -575,6 +578,65 @@ bool test_defend_strong(double elapsed) {
 	orderSiege();
 	return watch(500.0) && finish("defend_strong");
 }
+
+// Three human fleets attack. The two AI fleets nearby lose alone, together with the three fleets from far away they win.
+bool test_defend_second(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed))
+			siege(3, 2, 0, 3);
+		return s.phase < 0;
+	}
+	orderSiege();
+	return watch(500.0) && finish("defend_second");
+}
+
+void setResource(Planet@ pl, const string& ident) {
+	int id = getResourceID(ident);
+	testCheck(id >= 0, "resource "+ident);
+	pl.terraformTo(id);
+}
+
+// The besieged planet: a level 0 food planet, or a planet of level 3 that has everything it needs
+void makeFood(Planet@ pl) { setResource(pl, "Grain"); }
+void makeValuable(Planet@ pl) {
+	setResource(pl, "Supercarbons");
+	array<string> needs = {"Grain", "Grain", "Grain", "Water", "Electronics", "Textiles"};
+	for(uint i = 0; i < needs.length; ++i) {
+		int id = pl.addResource(getResourceID(needs[i]));
+		// The AI must not send them to other planets
+		pl.setResourceLocked(id, true);
+	}
+	pl.addPopulation(12.0);
+}
+
+// Equal strength on both sides, so the AI has to pay for the planet with its fleets.
+bool defendPlanet(double elapsed, bool valuable, const string& name) {
+	if(s.phase < 2) {
+		bool start = ready(elapsed);
+		// The planet needs time to reach its level
+		if(s.phase == 1 && s.planet is null) {
+			for(uint i = 0, cnt = s.bases[0].planetCount; i < cnt; ++i) {
+				if(s.bases[0].planets[i].owner is s.ai)
+					@s.planet = s.bases[0].planets[i];
+			}
+			if(s.planet !is null) {
+				if(valuable)
+					makeValuable(s.planet);
+				else
+					makeFood(s.planet);
+			}
+		}
+		if(start) {
+			siege(4);
+			testLog(t()+" PLANET level="+s.planet.level+" income="+s.planet.income+" pop="+int(s.planet.population));
+		}
+		return s.phase < 0;
+	}
+	orderSiege();
+	return watch(500.0) && finish(name);
+}
+bool test_defend_food(double elapsed) { return defendPlanet(elapsed, false, "defend_food"); }
+bool test_defend_chain(double elapsed) { return defendPlanet(elapsed, true, "defend_chain"); }
 
 // Three AI fleets attack one fleet. 10 seconds after the first contact eight human fleets arrive.
 bool test_retreat(double elapsed) {

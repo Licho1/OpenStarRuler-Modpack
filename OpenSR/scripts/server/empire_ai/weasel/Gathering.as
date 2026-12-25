@@ -6,6 +6,7 @@
 
 import empire_ai.weasel.WeaselAI;
 import regions.regions;
+import saving;
 
 enum GatherResult {
 	GR_Wait,
@@ -23,6 +24,8 @@ final class Gathering {
 	double advance = 0;
 	double deadline = 0;
 	uint slots = 0;
+	//How many times stronger than the enemy we have to be to go in
+	double overkill = 1.5;
 
 	void save(SaveFile& file) {
 		file << active;
@@ -31,6 +34,7 @@ final class Gathering {
 		file << advance;
 		file << deadline;
 		file << slots;
+		file << overkill;
 	}
 
 	void load(SaveFile& file) {
@@ -40,6 +44,8 @@ final class Gathering {
 		file >> advance;
 		file >> deadline;
 		file >> slots;
+		if(file >= SV_0166)
+			file >> overkill;
 	}
 
 	//Sets the place outside the target system. angle turns it around the system, 0 is the side of 'from'.
@@ -85,7 +91,7 @@ final class Gathering {
 
 	//here: strength of the fleets on the line, total: strength with the fleets on the way
 	uint decide(AI& ai, double here, double total, double enemy, bool allHere, bool attacked) {
-		double needed = enemy * ai.behavior.attackStrengthOverkill;
+		double needed = enemy * overkill;
 
 		//The enemy found us. Waiting for more fleets would only let it fight us one by one.
 		if(attacked)

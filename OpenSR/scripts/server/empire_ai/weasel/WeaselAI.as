@@ -262,6 +262,27 @@ final class AIBehavior {
 	double unseenStrengthFactor = 1.25;
 	//How long we expect that enemy fleets come back to a system in which we saw them (in seconds)
 	double enemyMemoryTime = 180.0;
+	//How long it takes until we react to an attack or to a fight that goes wrong (in seconds), and its random part
+	double reactionDelay = 12.0;
+	double reactionSpread = 0.25;
+	//For how many budget cycles we count the income of a planet when we decide whether it is worth a fight
+	double planetValueCycles = 5.0;
+	double mainFactoryValue = 500.0;
+	//What a victory in an attack is worth to us
+	double attackValue = 1000.0;
+	//How much the loss of enemy ships is worth to us, compared to our own ships
+	double enemyLossWeight = 0.5;
+	//How much of the value of a planet is left when we have to take it back
+	double retakeValueFactor = 0.3;
+	//Fleets that arrive further apart than this gather before they fight (in seconds)
+	double gatherSpread = 8.0;
+	//Part of the cost of a fleet that a fight has to be worth before we use the fleet
+	double fleetUseCost = 0.03;
+	//Part of a group that we expect to lose when it leaves a fight
+	double withdrawLoss = 0.35;
+	//How often we weigh a battle again, and how long we leave a system alone after we gave it up (in seconds)
+	double weighInterval = 3.0;
+	double giveUpPause = 15.0;
 	//How many battles we can be performing at once
 	uint maxBattles = UINT_MAX;
 	//How much we try to overkill while fighting
@@ -313,6 +334,16 @@ final class AIBehavior {
 			maxConcurrentColonizations = 2;
 			weightOutwardExpand = 1.0;
 		}
+
+		//Low difficulties react later
+		if(diff <= 0)
+			reactionDelay = 60.0;
+		else if(diff == 1)
+			reactionDelay = 30.0;
+		else if(diff == 2)
+			reactionDelay = 12.0;
+		else
+			reactionDelay = 4.0;
 
 		//Hard AI becomes aggressive when it gets boxed in
 		aggressiveWhenBoxedIn = diff >= 2;
