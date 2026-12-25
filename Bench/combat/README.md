@@ -30,6 +30,7 @@ The peace scenarios print one `PEACE` line instead of a fight result. Run them w
 | peace_weak | The same with 1 AI fleet against 3 | accepts |
 | peace_calm | 3 AI fleets against 1, nobody lost a planet | accepts |
 
+Run at most 6 games at once. With 10 games the computer is fully loaded, the AI reacts later and the results are not comparable.
 To compare a change, run the same scenarios with `-ModpackDir <other OpenSR folder> -Arm <name>` and then `staged.py base <name>`.
 `-Behavior Default` or `Passive` changes the AI option of the game setup, which is Aggressive otherwise.
 `-AiLog` adds the messages of the AI about its war decisions.

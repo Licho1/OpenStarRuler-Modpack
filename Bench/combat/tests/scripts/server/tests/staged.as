@@ -176,7 +176,7 @@ void drain() {
 // Common frame of all scenarios. Returns true when the fight is over.
 bool watch(double maxTime, double quiet = 60.0) {
 	// New support ships join their fleet late
-	if(gameTime < s.begin + 15.0) {
+	if(gameTime < s.begin + 15.0 || s.aiStart == 0) {
 		s.aiStart = max(s.aiStart, strength(s.aiFleets));
 		s.humanStart = max(s.humanStart, strength(s.humanFleets) + guardStrength());
 	}

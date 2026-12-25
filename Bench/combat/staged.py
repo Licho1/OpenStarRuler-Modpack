@@ -14,6 +14,7 @@ for sc in order:
             if not m: print('  no result:', p); continue
             r = dict(x.split('=') for x in m.group(1).split()); n += 1
             text = open(p, encoding='utf8', errors='replace').read()
+            if r["aiStart"] == "0": print("  not measured, the computer was too busy:", p); n -= 1; continue
             low_ai, low_hu, seen = int(r['aiLeft']), int(r['humanLeft']), False
             for line in text.splitlines():
                 seen = seen or ' CONTACT ' in line
