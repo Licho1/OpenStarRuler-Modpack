@@ -55,6 +55,9 @@ bool test_late_supports_reach_the_fleet(double elapsed) {
 			return true;
 		@lead = createShip(home.position + vec3d(home.radius + 60.0, 0, 0), dsg, playerEmpire, free=true);
 		lead.setHoldFire(true);
+		// Other tests can turn this on for all new fleets. A full fleet takes no more ships
+		lead.autoFillSupports = false;
+		lead.autoBuySupports = false;
 		gameSpeed = 5.0;
 		return false;
 	}
@@ -71,7 +74,7 @@ bool test_late_supports_reach_the_fleet(double elapsed) {
 	// One ship is finished every time the fleet is another 800 units away
 	if(late.length < 4 && away > 800.0 * (late.length + 1)) {
 		late.insertLast(createShip(home, findDesign(true), playerEmpire, lead, free=true));
-		testLog("support ship "+late.length+" finished, fleet is "+int(away)+" away");
+		testLog("support ship "+late.length+" finished, fleet is "+int(away)+" away, support capacity used "+lead.SupplyUsed+" of "+lead.SupplyCapacity);
 	}
 	if(elapsed > nextLog) {
 		nextLog = elapsed + 15.0;
