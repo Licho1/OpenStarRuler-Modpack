@@ -789,8 +789,13 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 					if(ord.prev is null) {
 						@ord = ord.next;
 						@order = ord;
-						if(ord !is null)
+						if(ord !is null) {
 							@ord.prev = null;
+							firstOrder = ord.type;
+						}
+						else {
+							firstOrder = OT_INVALID;
+						}
 					}
 					else {
 						Order@ next = ord.next;
@@ -880,8 +885,10 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		}
 	}
 
+	//Other threads call this without locking the object ("safe" in leader_ai.txt), so it must not
+	//touch the order itself: the object's own thread can delete it at the same time.
 	bool get_hasOrders() {
-		return order !is null;
+		return firstOrder != OT_INVALID;
 	}
 
 	bool hasOrder(uint type, bool checkQueued = false) {
@@ -1123,6 +1130,8 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 				}
 				@cur = next;
 			}
+			if(order !is null)
+				firstOrder = order.type;
 			
 			orderDelta = true;
 		}
@@ -1152,6 +1161,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 		
 		if(order is null) {
 			@order = ord;
+			firstOrder = ord.type;
 			return;
 		}
 		
@@ -1159,6 +1169,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			@order.prev = ord;
 			@ord.next = order;
 			@order = ord;
+			firstOrder = ord.type;
 			return;
 		}
 		
@@ -1189,6 +1200,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 			clearOrders(obj);
 			if(order is null) {
 				@order = ord;
+				firstOrder = ord.type;
 				return;
 			}
 		}
@@ -1306,8 +1318,10 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 						@ord.prev.next = move;
 					if(ord.next !is null)
 						@ord.next.prev = move;
-					if(ord is order)
+					if(ord is order) {
 						@order = move;
+						firstOrder = move.type;
+					}
 					return;
 				}
 			}
