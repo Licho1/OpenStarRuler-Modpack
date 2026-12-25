@@ -2,6 +2,8 @@
 import object_creation;
 import systems;
 import ftl;
+import ship_groups;
+import resources;
 
 Ship@ lead;
 array<Ship@> late;
@@ -120,8 +122,9 @@ Ship@ fleet;
 Ship@ last;
 const Design@ bought;
 uint phase = 0;
-double since = 0, builtAt = 0;
-const double LABOR = 20.0;
+double since = 0, laborChange = 0;
+// How long the shipyard needs for one ship
+const double BUILD_TIME = 75.0;
 
 uint together(double range) {
 	uint n = 0;
@@ -134,9 +137,12 @@ uint together(double range) {
 
 bool stopPlayerTest() {
 	gameSpeed = 1.0;
-	playerEmpire.Homeworld.modLaborIncome(-LABOR);
-	while(fleet.supportCount != 0 && fleet.valid)
-		fleet.supportShip[0].destroy();
+	playerEmpire.Homeworld.modLaborIncome(-laborChange);
+	array<Object@> ships;
+	for(uint i = 0, cnt = fleet.supportCount; i < cnt; ++i)
+		ships.insertLast(fleet.supportShip[i]);
+	for(uint i = 0; i < ships.length; ++i)
+		ships[i].destroy();
 	if(fleet.valid)
 		fleet.destroy();
 	return true;
@@ -152,7 +158,8 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 			return true;
 		}
 		playerEmpire.modTotalBudget(+1000000, MoT_Misc);
-		home.modLaborIncome(+LABOR);
+		laborChange = getLaborCost(bought) / BUILD_TIME - home.laborIncome;
+		home.modLaborIncome(laborChange);
 		@fleet = createShip(home.position + vec3d(home.radius + 60.0, 0, 0), dsg, playerEmpire, free=true);
 		fleet.setHoldFire(true);
 		fleet.autoFillSupports = false;
@@ -169,88 +176,101 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 	}
 	double range = fleet.getFormationRadius() * 1.5;
 	double away = fleet.position.distanceTo(home.position);
+	if(elapsed > since + 400.0) {
+		testFail("no progress in phase "+phase+", ships "+fleet.supportCount+", with the fleet "+together(range)+", fleet is "+int(away)+" away");
+		return stopPlayerTest();
+	}
 	if(phase == 1) {
+		// The shipyard starts the first ship, then the fleet leaves
 		if(elapsed < since + 3.0)
 			return false;
-		fleet.orderSupports(bought, 4);
+		if(!fleet.hasOrderedSupports) {
+			fleet.orderSupports(bought, 2);
+			return false;
+		}
+		if(!home.constructingSupport)
+			return false;
 		fleet.addMoveOrder(freeWay(home.position, 9000.0));
-		testLog("ordered 4 "+bought.name+", the fleet leaves");
+		testLog("ordered 2 "+bought.name+", the shipyard works on one, the fleet leaves");
 		phase = 2;
 		since = elapsed;
 	}
 	else if(phase == 2) {
-		// All are built, and the last one is still on its way
-		if(fleet.hasOrderedSupports || fleet.supportCount < 4 || away < 4000.0) {
-			if(elapsed > since + 300.0) {
-				testFail("bought ships: "+fleet.supportCount+" of 4, still ordered "+fleet.hasOrderedSupports+", fleet "+int(away)+" away");
-				return stopPlayerTest();
-			}
+		if(fleet.supportCount == 0)
 			return false;
-		}
-		testLog("t="+int(elapsed - since)+" all 4 are built, fleet is "+int(away)+" away, with the fleet "+together(range));
+		testLog("t="+int(elapsed - since)+" the ship is built, fleet is "+int(away)+" away");
+		testCheck(away > 2500.0, "the fleet is far away when the ship is finished");
+		testCheck(fleet.supportCount == 1 && fleet.hasOrderedSupports, "the second order waits until the fleet is at a shipyard");
 		fleet.scuttleSupports(bought, 1);
 		phase = 3;
 		since = elapsed;
 	}
 	else if(phase == 3) {
-		if(elapsed < since + 3.0)
+		if(fleet.hasOrderedSupports || together(range) < 1)
 			return false;
-		testCheck(fleet.supportCount == 3, "a dismissed ship is gone at once, left "+fleet.supportCount);
-		testCheck(fleet.SupplyGhost == 0, "a dismissed ship leaves no place for a lost ship");
+		testLog("t="+int(elapsed - since)+" the bought ship reached the fleet");
+		testCheck(fleet.supportCount == 1 && fleet.SupplyGhost == 0, "the canceled order is gone, the ship stays");
+		// The fleet is there. Two more ships are finished, and the player dismisses one of them
+		if(away < 8900.0)
+			return false;
+		@last = createShip(home, bought, playerEmpire, fleet, free=true);
+		createShip(home, bought, playerEmpire, fleet, free=true);
 		phase = 4;
+		since = elapsed;
 	}
 	else if(phase == 4) {
-		if(together(range) < 3 && elapsed < since + 300.0)
+		if(elapsed < since + 5.0)
 			return false;
-		testCheck(together(range) == 3 && fleet.supportCount == 3, "bought ships that reached the fleet: "+together(range)+" of 3");
-		// The last ship is finished when the fleet is far away, and the fleet jumps
-		@last = createShip(home, bought, playerEmpire, fleet, free=true);
-		phase = canHyperdrive(fleet) ? 5 : 7;
-		if(phase == 7)
-			testLog("the fleet has no hyperdrive, no jump");
+		testCheck(fleet.supportCount == 3, "two more ships belong to the fleet: "+fleet.supportCount);
+		fleet.scuttleSupports(bought, 2);
+		phase = 5;
 		since = elapsed;
 	}
 	else if(phase == 5) {
-		if(elapsed < since + 5.0)
+		if(elapsed < since + 3.0)
 			return false;
-		playerEmpire.modFTLCapacity(+10000);
-		playerEmpire.modFTLStored(+10000, true);
-		vec3d to = freeWay(fleet.position, 6000.0);
-		testLog("jump over "+int(fleet.position.distanceTo(to))+", last ship is "+int(last.position.distanceTo(fleet.position))+" behind");
-		fleet.addHyperdriveOrder(to);
-		phase = 6;
+		testCheck(fleet.supportCount == 1 && fleet.SupplyGhost == 0, "dismissed ships are gone at once, near and far, left "+fleet.supportCount);
+		if(!last.valid)
+			@last = cast<Ship>(fleet.supportShip[0]);
+		testLog("the ship that is left is "+int(last.position.distanceTo(fleet.position))+" behind");
+		if(canHyperdrive(fleet)) {
+			playerEmpire.modFTLCapacity(+10000);
+			playerEmpire.modFTLStored(+10000, true);
+			vec3d to = freeWay(fleet.position, 6000.0);
+			fleet.addHyperdriveOrder(to);
+			testLog("jump over "+int(fleet.position.distanceTo(to)));
+			phase = 6;
+		}
+		else {
+			testLog("the fleet has no hyperdrive, no jump");
+			phase = 7;
+		}
 		since = elapsed;
-		builtAt = away;
 	}
 	else if(phase == 6) {
 		if(elapsed < since + 60.0)
 			return false;
 		testCheck(!fleet.isFTLing && !fleet.hasOrders, "the jump is over, fleet is "+int(away)+" from home");
-		testLog("after the jump the last ship is "+int(last.position.distanceTo(fleet.position))+" behind");
+		testLog("after the jump the ship is "+int(last.position.distanceTo(fleet.position))+" behind");
 		phase = 7;
-		since = elapsed;
 	}
 	else if(phase == 7) {
-		if(together(range) < 4 && last.valid && elapsed < since + 300.0)
+		if(together(range) < 1 && last.valid)
 			return false;
-		testCheck(last.valid && last.Leader is fleet && together(range) == 4, "the last ship reached the fleet after "+int(elapsed - since)+" s, with the fleet "+together(range)+" of 4");
-		if(last.valid)
-			last.destroy();
-		// A ship that is much too slow
+		testCheck(last.valid && last.Leader is fleet, "the ship is with the fleet "+int(elapsed - since)+" s after the start of the jump");
+		// A ship that does not move
 		@last = createShip(home, bought, playerEmpire, fleet, free=true);
 		phase = 8;
 		since = elapsed;
 	}
 	else if(phase == 8) {
-		if(last.valid && last.Leader is fleet)  {
+		if(last.valid && last.Leader is fleet) {
 			last.position = home.position + vec3d(home.radius + 200.0, 0, 0);
 			last.velocity = vec3d();
-			if(elapsed < since + 260.0)
-				return false;
+			return false;
 		}
 		double held = elapsed - since;
-		testLog("a ship that does not move was given up after "+int(held)+" s");
-		testCheck(held > 170.0 && held < 200.0, "a ship that can not catch up is given up after about 180 s");
+		testCheck(held > 170.0 && held < 200.0, "a ship that can not catch up is given up after about 180 s: "+int(held));
 		if(last.valid)
 			last.destroy();
 		return stopPlayerTest();
