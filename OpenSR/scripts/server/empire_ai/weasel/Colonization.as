@@ -887,7 +887,8 @@ final class Colonization : AIComponent {
 		uint worstRank = 3;
 		for (uint i = 0, cnt = planets.planets.length; i < cnt; i++) {
 			auto@ pl = planets.planets[i].obj;
-			if (pl is homeworld)
+			//Nobody can abandon a planet that is under attack
+			if (pl is homeworld || pl.isContested)
 				continue;
 			int resId = pl.primaryResourceType;
 			if (resId == -1)
@@ -909,7 +910,7 @@ final class Colonization : AIComponent {
 		if (worst !is null) {
 			if (log)
 				ai.print("Colonization: negative budget, abandoning planet", worst);
-			worst.forceAbandon();
+			worst.abandon();
 		}
 	}
 	// END NON-MIT CODE

@@ -17,7 +17,7 @@ final class SystemDefense {
 	//Progress of the enemy with the planet that falls first
 	double captured = 0;
 	double capturedTime = 0;
-	double captureRate = 0;
+	double captureStart = 0;
 
 	void save(SaveFile& file) {
 		file << region;
@@ -26,7 +26,7 @@ final class SystemDefense {
 		file << nextDecision;
 		file << captured;
 		file << capturedTime;
-		file << captureRate;
+		file << captureStart;
 	}
 
 	void load(SaveFile& file) {
@@ -36,7 +36,7 @@ final class SystemDefense {
 		file >> nextDecision;
 		file >> captured;
 		file >> capturedTime;
-		file >> captureRate;
+		file >> captureStart;
 	}
 
 	//Watches how fast the enemy captures our planets
@@ -49,16 +49,20 @@ final class SystemDefense {
 			if(pl !is null && pl.owner is ai.empire)
 				now = max(now, double(pl.capturePct));
 		}
-		captureRate = capturedTime > 0 ? max((now - captured) / (gameTime - capturedTime), 0.0) : 0.0;
+		//Nobody captures, or our ships drove the enemy back
+		if(now <= 0.0 || now < captured)
+			captureStart = 0;
+		else if(captureStart <= 0)
+			captureStart = gameTime;
 		captured = now;
 		capturedTime = gameTime;
 	}
 
 	//Seconds until the first planet falls
 	double get_timeLeft() const {
-		if(captureRate <= 0.00001)
+		if(captureStart <= 0 || captured <= 0 || capturedTime < captureStart + 4.0)
 			return INFINITY;
-		return (1.0 - captured) / captureRate;
+		return (1.0 - captured) * (capturedTime - captureStart) / captured;
 	}
 };
 

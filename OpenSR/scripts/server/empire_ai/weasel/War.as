@@ -663,6 +663,7 @@ class Battle {
 		double value = ai.behavior.attackValue, deadline = INFINITY;
 		if(!isAttack) {
 			auto@ def = war.defenses.get(system.obj);
+			def.watchCapture(ai);
 			value = war.systemValue(system, mustFight);
 			deadline = def.timeLeft;
 		}
@@ -742,7 +743,9 @@ class Battle {
 		}
 		if(gathering) {
 			setGatherDeadline(ai, war);
-			gather.deadline = min(gather.deadline, gameTime + max(deadline - 15.0, 20.0));
+			//Come before the planet falls if we can, otherwise we take it back
+			if(plan.arrival < deadline - 20.0)
+				gather.deadline = min(gather.deadline, gameTime + deadline - 15.0);
 		}
 		return true;
 	}

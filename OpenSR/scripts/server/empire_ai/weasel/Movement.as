@@ -262,7 +262,7 @@ class Movement : AIComponent {
 	double eta(Object& obj, const vec3d& position, uint priority = MP_Normal) {
 		//TODO: Use FTL
 		//TODO: Path through gates/wormholes
-		return newtonArrivalTime(obj.maxAcceleration, position - obj.position, obj.velocity);
+		return newtonArrivalTime(obj.maxAcceleration, position - obj.position, obj.velocity * -1.0);
 	}
 
 	void order(MoveOrder& ord) {
