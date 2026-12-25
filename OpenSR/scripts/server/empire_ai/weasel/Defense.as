@@ -5,7 +5,7 @@
 //
 
 import empire_ai.weasel.WeaselAI;
-import empire_ai.weasel.Reactions;
+import empire_ai.weasel.BattleJudge;
 
 final class SystemDefense {
 	Region@ region;
@@ -15,18 +15,14 @@ final class SystemDefense {
 	//We gave the system up and do not decide again before this time
 	double nextDecision = 0;
 	//Progress of the enemy with the planet that falls first
-	double captured = 0;
-	double capturedTime = 0;
-	double captureStart = 0;
+	CaptureWatch capture;
 
 	void save(SaveFile& file) {
 		file << region;
 		attack.save(file);
 		file << lastAttacked;
 		file << nextDecision;
-		file << captured;
-		file << capturedTime;
-		file << captureStart;
+		capture.save(file);
 	}
 
 	void load(SaveFile& file) {
@@ -34,35 +30,18 @@ final class SystemDefense {
 		attack.load(file);
 		file >> lastAttacked;
 		file >> nextDecision;
-		file >> captured;
-		file >> capturedTime;
-		file >> captureStart;
+		capture.load(file);
 	}
 
 	//Watches how fast the enemy captures our planets
 	void watchCapture(AI& ai) {
-		if(gameTime < capturedTime + 2.0)
-			return;
 		double now = 0;
 		for(uint i = 0, cnt = region.planetCount; i < cnt; ++i) {
 			Planet@ pl = region.planets[i];
 			if(pl !is null && pl.owner is ai.empire)
 				now = max(now, double(pl.capturePct));
 		}
-		//Nobody captures, or our ships drove the enemy back
-		if(now <= 0.0 || now < captured)
-			captureStart = 0;
-		else if(captureStart <= 0)
-			captureStart = gameTime;
-		captured = now;
-		capturedTime = gameTime;
-	}
-
-	//Seconds until the first planet falls
-	double get_timeLeft() const {
-		if(captureStart <= 0 || captured <= 0 || capturedTime < captureStart + 4.0)
-			return INFINITY;
-		return (1.0 - captured) * (capturedTime - captureStart) / captured;
+		capture.see(now);
 	}
 };
 

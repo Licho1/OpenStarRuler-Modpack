@@ -14,9 +14,8 @@ import empire_ai.weasel.Military;
 import empire_ai.weasel.searches;
 import empire_ai.weasel.Gathering;
 import empire_ai.weasel.EnemyMemory;
-import empire_ai.weasel.Reactions;
+import empire_ai.weasel.BattleJudge;
 import empire_ai.weasel.PlanetValue;
-import empire_ai.weasel.Odds;
 import empire_ai.weasel.Defense;
 
 import regions.regions;
@@ -66,6 +65,20 @@ class BattleMission : Mission {
 	}
 };
 
+//Money that we paid for a fleet with its support ships
+double fleetCost(FleetAI& fleet) {
+	Ship@ ship = cast<Ship>(fleet.obj);
+	if(ship is null)
+		return 0;
+	double cost = ship.blueprint.design.total(HV_BuildCost);
+	for(uint i = 0, cnt = ship.supportCount; i < cnt; ++i) {
+		Ship@ support = cast<Ship>(ship.supportShip[i]);
+		if(support !is null)
+			cost += support.blueprint.design.total(HV_BuildCost);
+	}
+	return cost;
+}
+
 double captureSupply(Empire& emp, Object& check) {
 	double loy = check.getLoyaltyFacing(emp);
 	double cost = config::SIEGE_LOYALTY_SUPPLY_COST * loy;
@@ -89,8 +102,7 @@ class Battle {
 	//Strength of the enemy when we last saw it
 	double seenStrength = 0;
 	Gathering gather;
-	//The fight goes wrong
-	Reaction losing;
+	BattleJudge judge;
 	double nextWeigh = 0;
 	bool inCombat = false;
 	bool isUnderSiege = false;
@@ -122,7 +134,7 @@ class Battle {
 		file << staging;
 		file << seenStrength;
 		gather.save(file);
-		losing.save(file);
+		judge.save(file);
 		file << nextWeigh;
 	}
 
@@ -154,7 +166,7 @@ class Battle {
 			seenStrength = system.enemyStrength;
 		}
 		if(file >= SV_0166) {
-			losing.load(file);
+			judge.load(file);
 			file >> nextWeigh;
 		}
 	}
@@ -249,15 +261,10 @@ class Battle {
 				attacked = true;
 		}
 
-		uint result = gather.decide(ai, sqr(here), ourStrength, enemyStrength, allHere, attacked);
-		//We need some time to notice that the enemy got stronger
-		bool tooStrong = result == GR_Abort && !attacked && gameTime < gather.deadline;
-		if(tooStrong && !losing.ready(ai, true))
+		uint result = decideGathering(ai.behavior.combat, here, sqrt(ourStrength), sqrt(enemyStrength) * gather.overkill,
+			allHere, attacked, gather.deadline);
+		if(result == GR_Wait)
 			return true;
-		if(result == GR_Wait) {
-			losing.ready(ai, false);
-			return true;
-		}
 
 		gather.active = false;
 		if(war.log)
@@ -401,7 +408,7 @@ class Battle {
 
 		//Leave together when the fight is not worth it anymore
 		if(!gather.active && gameTime >= nextWeigh) {
-			nextWeigh = gameTime + ai.behavior.weighInterval;
+			nextWeigh = gameTime + ai.behavior.combat.weighInterval;
 			if(!weigh(ai, war))
 				return false;
 		}
@@ -652,101 +659,67 @@ class Battle {
 		return true;
 	}
 
-	//Decides which fleets fight here and whether they wait for each other. Returns false when we give the battle up.
+	//Lets the judge decide which fleets fight here and gives the orders. Returns false when we give the battle up.
 	bool weigh(AI& ai, War& war) {
-		if(enemyStrength <= 0) {
-			losing.ready(ai, false);
-			return true;
-		}
-
 		bool mustFight = false;
 		double value = ai.behavior.attackValue, deadline = INFINITY;
 		if(!isAttack) {
 			auto@ def = war.defenses.get(system.obj);
 			def.watchCapture(ai);
 			value = war.systemValue(system, mustFight);
-			deadline = def.timeLeft;
+			deadline = def.capture.timeLeft;
 		}
 
-		array<Candidate@> options;
-		double hereRoot = 0, hereCost = 0;
-		bool fighting = false;
+		array<FightOption@> options;
+		array<FleetAI@> candidates;
 		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
-			auto@ option = war.candidate(fleets[i].fleet, system);
-			//Fleets that enter together do not arrive at the same second
-			if(fleets[i].arrived || fleets[i].fleet.obj.region is system.obj || option.arrival < ai.behavior.gatherSpread * 2.0) {
-				option.arrival = 0;
-				hereRoot += sqrt(option.strength);
-				hereCost += option.cost;
-				if(fleets[i].fleet.obj.inCombat)
-					fighting = true;
-			}
+			auto@ fleet = fleets[i].fleet;
+			auto@ option = war.fightOption(fleet, system, candidates);
+			option.joined = true;
+			option.here = fleets[i].arrived || fleet.obj.region is system.obj;
+			option.fighting = option.here && fleet.obj.inCombat;
 			options.insertLast(option);
 		}
-		uint own = options.length;
 		for(uint i = 0, cnt = war.fleets.fleets.length; i < cnt; ++i) {
 			auto@ fleet = war.fleets.fleets[i];
 			if(war.assignable(this, fleet) > 0)
-				options.insertLast(war.candidate(fleet, system));
+				options.insertLast(war.fightOption(fleet, system, candidates));
 		}
-		options.sortAsc();
 
-		auto@ plan = planFight(ai, options, enemyStrength, value, deadline, mustFight);
+		uint decision = judge.decide(ai.behavior.combat, options, sqrt(enemyStrength), value, deadline, mustFight, isAttack);
+		if(decision == BD_Stay)
+			return true;
 
-		//The fleets that are here now against the best plan
-		double hereNow = 0;
-		if(hereRoot > 0) {
-			hereNow = fightScore(ai, sqr(hereRoot), enemyStrength, value, hereCost, hereCost / hereRoot * sqrt(enemyStrength));
-			double leaving = fighting ? hereCost * ai.behavior.withdrawLoss : 0.0;
-			bool leave = hereNow < plan.score - leaving - hereCost * 0.1;
-			if(plan.count > 0 && !plan.gather)
-				leave = false;
-			if(!losing.ready(ai, leave)) {
-				if(leave)
-					return true;
-			}
-			else {
-				war.logPlan(this, "leave", plan, value, deadline, sqr(hereRoot), hereNow);
-				if(plan.count == 0) {
-					withdraw(ai, war);
-					return false;
-				}
-			}
-			//We win with the fleets that are here, others only make it cheaper
-			if(!leave && hereNow > 0 && plan.gather)
-				return true;
+		auto@ plan = judge.plan;
+		if(war.log) {
+			ai.print("WEIGH: "+(decision == BD_Fight ? "fight" : (decision == BD_Gather ? "gather" : "withdraw"))
+				+", value "+int(value)+" falls in "+(deadline == INFINITY ? "-" : ""+int(deadline))
+				+" theirs "+int(sqrt(enemyStrength))+" here "+int(judge.here)+" score "+int(judge.hereScore)
+				+" plan "+plan.count+" fleets "+int(plan.strength)+" in "+int(plan.arrival)+"s score "+(plan.count == 0 ? 0 : int(plan.score))
+				+(plan.gather ? " gather" : ""), system.obj);
 		}
-		else if(plan.count == 0) {
-			war.logPlan(this, "give up", plan, value, deadline, 0, 0);
+		if(decision == BD_Withdraw) {
 			withdraw(ai, war);
 			return false;
 		}
 
-		//Same fleets as before
-		uint added = 0;
-		for(uint i = 0; i < plan.count; ++i) {
-			if(!has(options[i].fleet))
-				added += 1;
-		}
-		bool gathering = plan.gather && !isAttack;
-		if(added == 0 && !(gathering && hereRoot > 0))
-			return true;
-		if(isAttack && plan.gather && hereRoot > 0 && hereNow <= 0)
-			return true;
-
-		war.logPlan(this, gathering ? "gather" : "fight", plan, value, deadline, sqr(hereRoot), hereNow);
-		if(gathering)
+		array<FleetAI@> chosen;
+		for(uint i = 0; i < plan.count; ++i)
+			chosen.insertLast(candidates[options[i].index]);
+		if(decision == BD_Gather) {
 			//The plan is already worth it, so we go when most of its strength is there
-			war.startRelief(this, options, plan.count, mustFight ? 0.0 : min(plan.strength / enemyStrength * 0.8, ai.behavior.attackStrengthOverkill));
-		for(uint i = 0; i < plan.count; ++i) {
-			if(!has(options[i].fleet))
-				join(ai, war, options[i].fleet);
+			war.startRelief(this, chosen, mustFight ? 0.0
+				: min(plan.strength / sqrt(enemyStrength) * ai.behavior.combat.gatherPart, sqrt(ai.behavior.attackStrengthOverkill)));
 		}
-		if(gathering) {
+		for(uint i = 0, cnt = chosen.length; i < cnt; ++i) {
+			if(!has(chosen[i]))
+				join(ai, war, chosen[i]);
+		}
+		if(decision == BD_Gather) {
 			setGatherDeadline(ai, war);
 			//Come before the planet falls if we can, otherwise we take it back
-			if(plan.arrival < deadline - 20.0)
-				gather.deadline = min(gather.deadline, gameTime + deadline - 15.0);
+			if(plan.arrival + ai.behavior.combat.gatherApproach < deadline)
+				gather.deadline = min(gather.deadline, gameTime + deadline - ai.behavior.combat.gatherApproach);
 		}
 		return true;
 	}
@@ -779,7 +752,7 @@ class Battle {
 		if(isAttack)
 			war.nextAttack = gameTime + ai.behavior.attackAbortPause;
 		else
-			war.defenses.get(system.obj).nextDecision = gameTime + ai.behavior.giveUpPause;
+			war.defenses.get(system.obj).nextDecision = gameTime + ai.behavior.combat.giveUpPause;
 	}
 
 	void clearOrders() {
@@ -960,12 +933,14 @@ class War : AIComponent {
 		return def;
 	}
 
-	Candidate@ candidate(FleetAI@ fleet, SystemAI@ sys) {
-		Candidate option;
-		@option.fleet = fleet;
-		option.strength = fleet.strength;
+	//The index of the option is the place of the fleet in the list
+	FightOption@ fightOption(FleetAI@ fleet, SystemAI@ sys, array<FleetAI@>& list) {
+		FightOption option;
+		option.index = list.length;
+		option.strength = sqrt(max(fleet.strength, 0.0));
 		option.cost = fleetCost(fleet);
 		option.arrival = fleet.obj.region is sys.obj ? 0.0 : movement.eta(fleet.obj, sys.obj);
+		list.insertLast(fleet);
 		return option;
 	}
 
@@ -983,26 +958,17 @@ class War : AIComponent {
 		return value;
 	}
 
-	void logPlan(Battle@ battle, const string& decision, FightPlan@ plan, double value, double deadline, double here, double hereScore) {
-		if(!log)
-			return;
-		ai.print("WEIGH: "+decision+", value "+int(value)+" falls in "+(deadline == INFINITY ? "-" : ""+int(deadline))
-			+" theirs "+int(sqrt(battle.enemyStrength))+" here "+int(sqrt(here))+" score "+int(hereScore)
-			+" plan "+plan.count+" fleets "+int(sqrt(plan.strength))+" in "+int(plan.arrival)+"s score "+(plan.count == 0 ? 0 : int(plan.score))
-			+(plan.gather ? " gather" : ""), battle.system.obj);
-	}
-
 	//Brings the fleets of a defense together outside the system. Fleets that are inside leave it.
-	void startRelief(Battle@ battle, array<Candidate@>& options, uint count, double overkill) {
+	void startRelief(Battle@ battle, array<FleetAI@>& chosen, double overkill) {
 		Region@ target = battle.system.obj;
 		vec3d from;
-		for(uint i = 0; i < count; ++i) {
-			Object@ obj = options[i].fleet.obj;
+		for(uint i = 0, cnt = chosen.length; i < cnt; ++i) {
+			Object@ obj = chosen[i].obj;
 			if(obj.region !is target)
 				from += (obj.position - target.position).normalized();
 		}
 		if(from.length < 0.3)
-			from = options[count - 1].fleet.obj.position - target.position;
+			from = chosen[chosen.length - 1].obj.position - target.position;
 		battle.gather.place(ai, target, from + target.position, 0.0);
 		battle.gather.slots = 0;
 		battle.gather.overkill = overkill;
@@ -1108,7 +1074,7 @@ class War : AIComponent {
 				break;
 		}
 
-		atk.gather.overkill = ai.behavior.attackStrengthOverkill;
+		atk.gather.overkill = sqrt(ai.behavior.attackStrengthOverkill);
 		atk.gather.active = true;
 	}
 
@@ -1317,7 +1283,7 @@ class War : AIComponent {
 			auto@ def = defenses.get(sys.obj);
 			def.lastAttacked = gameTime;
 			def.watchCapture(ai);
-			if(!def.attack.ready(ai, true))
+			if(!def.attack.ready(ai.behavior.combat, true))
 				continue;
 			if(isFightingIn(sys.obj))
 				continue;

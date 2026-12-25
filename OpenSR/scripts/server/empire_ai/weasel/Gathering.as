@@ -8,12 +8,6 @@ import empire_ai.weasel.WeaselAI;
 import regions.regions;
 import saving;
 
-enum GatherResult {
-	GR_Wait,
-	GR_Go,
-	GR_Abort,
-};
-
 final class Gathering {
 	bool active = false;
 	//Middle of the line on which the fleets wait
@@ -24,8 +18,8 @@ final class Gathering {
 	double advance = 0;
 	double deadline = 0;
 	uint slots = 0;
-	//How many times stronger than the enemy we have to be to go in
-	double overkill = 1.5;
+	//How many times stronger than the enemy we have to be to go in, in sqrt(HP * DPS)
+	double overkill = 1.22;
 
 	void save(SaveFile& file) {
 		file << active;
@@ -87,25 +81,5 @@ final class Gathering {
 		if(around.dot(from - target.position) < 0)
 			around *= -1.0;
 		return target.position + around * 1.3;
-	}
-
-	//here: strength of the fleets on the line, total: strength with the fleets on the way
-	uint decide(AI& ai, double here, double total, double enemy, bool allHere, bool attacked) {
-		double needed = enemy * overkill;
-
-		//The enemy found us. Waiting for more fleets would only let it fight us one by one.
-		if(attacked)
-			return here >= needed ? GR_Go : GR_Abort;
-
-		if(allHere) {
-			if(total >= needed)
-				return GR_Go;
-			//The enemy got stronger. Leave some time for more fleets to be called.
-			deadline = min(deadline, gameTime + ai.behavior.gatherExtraTime);
-		}
-
-		if(gameTime > deadline)
-			return here >= needed ? GR_Go : GR_Abort;
-		return GR_Wait;
 	}
 };
