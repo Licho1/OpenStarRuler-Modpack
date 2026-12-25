@@ -56,7 +56,8 @@ The next section has "group" on Hard for defend_strong, retreat, blind_calloff a
   when one fleet has 1.5 times that. The fleets in the test carry 33500: enough for loyalty 5 only when they are almost full, never for loyalty 6.
   It does not count the other fleets in orbit, although they share the cost. The older versions have the same rule.
 
-ECONOMY
+Economy, games of 5 AI empires, 45 game minutes, 10 games of "weighed" and 10 of "group" at the same time: planets, income, fleet strength and
+points differ by at most 3 % (p = 0.53 or more).
 
 Support ships that are lost in open space: the test logs every support ship of the AI that is lost outside of a fight, 15 cases. In 13 cases the
 ship was cut off because it was about 2500 units or more behind its flagship in another region (9 cases in older versions, 4 in "weighed").
