@@ -36,6 +36,55 @@ Stage s;
 
 string t() { return "[SC] t="+int(gameTime); }
 
+// Support ships of the AI that disappear without a fight. Prints one SUPPORT line for each.
+class TrackedSupport {
+	Ship@ ship;
+	Ship@ lead;
+	Region@ region;
+	double hp = 1, dist = 0, ftl = -1000, combat = -1000;
+};
+array<TrackedSupport@> supports;
+
+void trackSupports() {
+	for(uint i = 0, cnt = s.aiFleets.length; i < cnt; ++i) {
+		Ship@ lead = s.aiFleets[i];
+		if(lead is null || !lead.valid)
+			continue;
+		for(uint n = 0, ncnt = lead.supportCount; n < ncnt; ++n) {
+			Ship@ sup = cast<Ship>(lead.supportShip[n]);
+			bool known = sup is null;
+			for(uint k = 0, kcnt = supports.length; k < kcnt && !known; ++k)
+				known = supports[k].ship is sup;
+			if(known)
+				continue;
+			TrackedSupport add;
+			@add.ship = sup;
+			@add.lead = lead;
+			supports.insertLast(add);
+		}
+	}
+	for(int i = int(supports.length) - 1; i >= 0; --i) {
+		auto@ track = supports[i];
+		Ship@ sup = track.ship, lead = track.lead;
+		if(lead.inCombat || sup.inCombat)
+			track.combat = gameTime;
+		if(lead.inFTL || lead.isFTLing || sup.inFTL)
+			track.ftl = gameTime;
+		if(sup.valid && sup.Leader is lead) {
+			track.hp = sup.blueprint.currentHP / sup.blueprint.design.totalHP;
+			track.dist = sup.position.distanceTo(lead.position);
+			@track.region = sup.region;
+			continue;
+		}
+		if(gameTime > track.combat + 20.0 && lead.valid)
+			testLog(t()+" SUPPORT "+(!sup.valid ? "destroyed" : (sup.Leader is null ? "abandoned" : "transferred"))+" lead="+lead.id
+				+" hp="+int(track.hp * 100.0)+" dist="+int(track.dist)+" now="+int(sup.position.distanceTo(lead.position))
+				+" sinceFTL="+int(gameTime - track.ftl)+" region="+(lead.region is null ? "space" : lead.region.name)+"/"+(track.region is null ? "space" : track.region.name)
+				+" speed="+int(lead.velocity.length)+"/"+int(sup.velocity.length)+" orders="+lead.orderCount);
+		supports.removeAt(i);
+	}
+}
+
 double strength(array<Ship@>& fleets) {
 	double str = 0;
 	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
@@ -235,6 +284,7 @@ bool watch(double maxTime, double quiet = 60.0) {
 	}
 	drain();
 	sample();
+	trackSupports();
 	bool fight = false;
 	for(uint i = 0; i < s.aiFleets.length; ++i) {
 		if(s.aiFleets[i].valid && s.aiFleets[i].inCombat)

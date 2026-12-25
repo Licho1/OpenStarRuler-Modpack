@@ -45,6 +45,10 @@ To compare a change, run the same scenarios with `-ModpackDir <other OpenSR fold
 `-Behavior Default` or `Passive` changes the AI option of the game setup, which is Aggressive otherwise.
 `-AiLog` adds the messages of the AI about its war decisions.
 
+SUPPORT lines report support ships of the AI that disappear outside of a fight. There should be none.
+
+Test a changed decision with [Bench/harness](../harness/README.md) first. It needs seconds and no game.
+
 ## Natural games (about 7 minutes)
 
 Five Hard AIs, 75 systems, 45 game minutes. `-Aggressive` sets the option Aggressive of the game setup for all of them.
