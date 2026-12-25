@@ -114,6 +114,45 @@ FightPlan@ planFight(const CombatRules& rules, array<FightOption@>& fleets, doub
 	return best;
 }
 
+//Score of a running fight that the first 'count' fleets join when they arrive. Both sides lose ships until then.
+//Returns -INFINITY when one side is destroyed before they arrive. newCost: cost of the fleets that are not in the battle yet
+double reinforcedScore(const CombatRules& rules, array<FightOption@>& fleets, uint count, double theirs, double value, double& newCost) {
+	double ours = 0, all = 0, allCost = 0, time = 0;
+	double alone = 0, aloneCost = 0;
+	double enemy = theirs;
+	newCost = 0;
+	for(uint i = 0; i < count; ++i) {
+		auto@ option = fleets[i];
+		double wait = option.here ? 0.0 : option.arrival - time;
+		while(wait > 0) {
+			double step = min(wait, 5.0);
+			double both = pow(ours + enemy, 2.0 - rules.lossExponent) * rules.lossSpeed * step;
+			double ourLoss = both * pow(enemy, rules.lossExponent - 1.0);
+			enemy -= both * pow(ours, rules.lossExponent - 1.0);
+			ours -= ourLoss;
+			wait -= step;
+			time += step;
+			if(ours <= 0 || enemy <= 0)
+				return -INFINITY;
+		}
+		if(option.here) {
+			alone += option.strength;
+			aloneCost += option.cost;
+		}
+		ours += option.strength;
+		all += option.strength;
+		allCost += option.cost;
+		if(!option.joined)
+			newCost += option.cost;
+	}
+	double moneyPerStrength = allCost / all;
+	double together = fightScore(rules, ours, enemy, value, ours * moneyPerStrength)
+		+ ((theirs - enemy) * rules.enemyLossWeight - (all - ours)) * moneyPerStrength - newCost * rules.fleetUseCost;
+	//The more ships are gone by then, the more the fight is already decided
+	double decided = min((all - ours) / alone, 1.0);
+	return together * (1.0 - decided) + fightScore(rules, alone, theirs, value, aloneCost) * decided;
+}
+
 enum BattleDecision {
 	//Go on as before
 	BD_Stay,
@@ -198,23 +237,46 @@ final class BattleJudge {
 			return plan.gather && !isAttack ? BD_Gather : BD_Fight;
 		}
 
-		//Compare the fight as it is with the best plan. Leaving costs ships as well.
+		//Compare what we can do: go on, call more fleets into the running fight, gather outside, or leave.
 		hereScore = fightScore(rules, here, theirs, value, hereCost);
-		double leaving = fighting ? hereCost * rules.withdrawLoss : 0.0;
-		bool leave = (plan.count == 0 || plan.gather) && hereScore < plan.score - leaving - hereCost * rules.changeMargin;
-		if(leave && !mustFight) {
-			if(!losing.ready(rules, true))
-				return BD_Stay;
-			if(plan.count == 0 || isAttack)
-				return BD_Withdraw;
-			return BD_Gather;
+		double stayScore = hereScore, callScore = -INFINITY, callCost = 0;
+		uint callCount = 0;
+		for(uint i = 0, cnt = options.length; i < cnt; ++i) {
+			if(options[i].here)
+				continue;
+			double newCost = 0;
+			double score = reinforcedScore(rules, options, i + 1, theirs, value, newCost);
+			if(newCost <= 0)
+				stayScore = max(stayScore, score);
+			else if(score > callScore) {
+				callScore = score;
+				callCost = newCost;
+				callCount = i + 1;
+			}
+		}
+		//Call more only when they make a difference, and never to arrive after the fight is over
+		bool call = callCount != 0 && (callScore > 0 || mustFight) && callScore > stayScore + callCost * rules.changeMargin;
+		double going = call ? callScore : stayScore;
+
+		if(!mustFight) {
+			double leaving = (fighting ? hereCost * rules.withdrawLoss : 0.0) + hereCost * rules.changeMargin;
+			bool regroup = !isAttack && plan.count != 0 && plan.gather;
+			if(going < (regroup ? plan.score : 0.0) - leaving) {
+				if(!losing.ready(rules, true))
+					return BD_Stay;
+				return regroup ? BD_Gather : BD_Withdraw;
+			}
 		}
 		losing.ready(rules, false);
-		if(added == 0)
+		if(!call)
 			return BD_Stay;
-		//More fleets help only when they are close, or when the fleets that are here hold until they come
-		if(plan.gather && hereScore <= 0 && !mustFight)
-			return BD_Stay;
+		plan.count = callCount;
+		plan.score = callScore;
+		plan.gather = false;
+		plan.strength = 0;
+		for(uint i = 0; i < callCount; ++i)
+			plan.strength += options[i].strength;
+		plan.arrival = options[callCount - 1].arrival;
 		return BD_Fight;
 	}
 };

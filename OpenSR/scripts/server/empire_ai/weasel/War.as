@@ -962,7 +962,7 @@ class War : AIComponent {
 				continue;
 			if(planetValue.isHome(ai, pl))
 				isHome = true;
-			value += planetValue.value(ai, pl);
+			value += max(planetValue.value(ai, pl), ai.behavior.combat.minPlanetValue);
 		}
 		return value;
 	}

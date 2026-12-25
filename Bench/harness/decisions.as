@@ -71,8 +71,13 @@ void odds() {
 }
 
 void defense() {
-	{ BattleJudge j; auto@ o = group(4, 100); expect("food planet, equal enemy", ask(j, o, 4, 0), BD_Withdraw); }
-	{ BattleJudge j; auto@ o = group(4, 100); expect("food planet, weak enemy", ask(j, o, 1.5, 0), BD_Fight); }
+	{ BattleJudge j; auto@ o = group(4, 100); expect("food planet, equal enemy", ask(j, o, 4, rules.minPlanetValue), BD_Withdraw); }
+	{ BattleJudge j; auto@ o = group(4, 100); expect("food planet, weak enemy", ask(j, o, 2, rules.minPlanetValue), BD_Fight); }
+	{
+		BattleJudge j; auto@ o = group(4, 100);
+		expect("food planet, one small raider", ask(j, o, 0.05, rules.minPlanetValue), BD_Fight);
+		check(j.plan.count == 1, "one fleet is enough against a raider");
+	}
 	{ BattleJudge j; auto@ o = group(4, 100); expect("valuable planet, equal enemy", ask(j, o, 4, 5000), BD_Fight); }
 	{ BattleJudge j; auto@ o = group(4, 100); expect("valuable planet, twice the enemy", ask(j, o, 8, 5000), BD_Withdraw); }
 	{ BattleJudge j; auto@ o = group(4, 100); expect("home planet, twice the enemy", ask(j, o, 8, 5000, INFINITY, true), BD_Fight); }
@@ -103,7 +108,10 @@ void inFight() {
 	}
 	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); expect("many more enemies arrive", ask(j, o, 9, 1000), BD_Withdraw); }
 	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); expect("home planet is never left", ask(j, o, 9, 1000, INFINITY, true), BD_Stay); }
+	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); add(o, group(1, 60)); expect("clearly winning, one more fleet is far away", ask(j, o, 1.5, 3000), BD_Stay); }
 	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); expect("clearly winning", ask(j, o, 1.5, 0), BD_Stay); }
+	//The planet that fell adds its own strength to the enemy while the fleets enter
+	{ BattleJudge j; auto@ o = group(4, 30, true, true); expect("even fight to take back a valuable planet, enemy 7 % stronger", ask(j, o, 4.28, 2875), BD_Stay); }
 	{ BattleJudge j; auto@ o = group(4, 9, true); expect("fleets enter now, enemy as strong, valuable", ask(j, o, 4, 5000), BD_Stay); }
 }
 
@@ -129,6 +137,10 @@ void hysteresis() {
 
 void attack() {
 	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); expect("attack: trap", ask(j, o, 9, 1000, INFINITY, false, true), BD_Withdraw); }
+	{ BattleJudge j; auto@ o = group(2, 0, true, true, true); add(o, group(1, 85)); expect("attack: winning 2:1, a third fleet is far away", ask(j, o, 1, 1000, INFINITY, false, true), BD_Stay); }
+	{ BattleJudge j; auto@ o = group(2, 9, true); add(o, group(1, 85)); expect("attack: two fleets fly in, a third is far away", ask(j, o, 1, 1000, INFINITY, false, true), BD_Stay); }
+	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); add(o, group(2, 10)); expect("attack: even fight, two fleets are next to it", ask(j, o, 3, 1000, INFINITY, false, true), BD_Fight); }
+	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); add(o, group(2, 200)); expect("attack: even fight, over before two more fleets come", ask(j, o, 3, 1000, INFINITY, false, true), BD_Stay); }
 	{ BattleJudge j; auto@ o = group(4, 0, true, true, true); add(o, group(4, 100)); uint d = ask(j, o, 5, 1000, INFINITY, false, true); check(d != BD_Gather, "an attack does not gather again"); }
 }
 
@@ -214,7 +226,7 @@ void sanity() {
 			o.insertLast(f);
 			if(j) joined += f.strength;
 		}
-		double theirs = randomd(0, 10), value = pow(10, randomd(0, 4));
+		double theirs = randomd(0, 10), value = pow(10, randomd(2, 4));
 		bool must = randomd() < 0.1, isAttack = randomd() < 0.3;
 		BattleJudge j;
 		j.losing.due = 0;
@@ -229,6 +241,14 @@ void sanity() {
 			BattleJudge k;
 			k.losing.due = 0;
 			uint e = k.decide(rules, o, theirs * 1.5, value, deadline, must, isAttack);
+			if(e == BD_Fight || e == BD_Gather) {
+				string l = "";
+				for(uint i = 0; i < o.length; ++i)
+					l += " " + fixed(o[i].strength, 2) + "@" + int(o[i].arrival) + (o[i].joined ? "j" : "") + (o[i].here ? "h" : "");
+				print("  case " + n + ": enemy " + fixed(theirs, 2) + " value " + int(value) + " deadline " + int(min(deadline, 9999.0)) + (isAttack ? " attack" : "") + l
+					+ ", first here " + fixed(j.here, 2) + " score " + int(j.hereScore) + " plan " + j.plan.count + " " + int(j.plan.score)
+					+ ", second score " + int(k.hereScore) + " plan " + k.plan.count + " " + int(k.plan.score));
+			}
 			check(e == BD_Withdraw || e == BD_Stay || theirs <= 0, "stronger enemy, case " + n + ": " + name(e));
 		}
 	}

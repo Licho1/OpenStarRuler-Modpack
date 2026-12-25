@@ -53,8 +53,6 @@ final class Outcome {
 	uint withdrawals = 0;
 };
 
-//Speed of the losses, so that a fight of 4 against 2 fleets takes about 48 seconds as measured
-double lossSpeed = 0.0105;
 const CombatRules WORLD;
 //Fleets shoot after they came near, and take less fire while they leave
 double approachTime = 15, leaveTime = 20, leaveFire = 0.16;
@@ -82,7 +80,7 @@ Case@ makeCase(uint seed, bool reinforcements) {
 		c.secondTime = randomd(20, 300);
 	}
 	double r = randomd();
-	c.value = r < 0.35 ? 0.0 : pow(10, randomd(2.3, 3.8));
+	c.value = r < 0.35 ? 100.0 : pow(10, randomd(2.3, 3.8));
 	c.fallTime = randomd(60, 200);
 	c.luck = exp(randomNormal() * 0.177);
 	return c;
@@ -172,13 +170,13 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 			out_.fought = true;
 			double e = WORLD.lossExponent;
 			double both = inside + enemy;
-			double g = lossSpeed * pow(both, 2.0 - e);
+			double g = WORLD.lossSpeed * pow(both, 2.0 - e);
 			double ourLoss = inside > 0 ? g * pow(enemy, e - 1.0) * (enemy / both + inside / both) / c.luck : 0.0;
 			double theirLoss = inside > 0 ? g * pow(inside, e - 1.0) * c.luck : 0.0;
 			if(inside > 0)
 				damage(fleets, W_Inside, ourLoss / inside);
 			if(leaving > 0)
-				damage(fleets, W_Leaving, lossSpeed * leaveFire * pow(enemy + leaving, 2.0 - e) * pow(enemy, e - 1.0) / leaving);
+				damage(fleets, W_Leaving, WORLD.lossSpeed * leaveFire * pow(enemy + leaving, 2.0 - e) * pow(enemy, e - 1.0) / leaving);
 			enemy = max(enemy - theirLoss, 0.0);
 			if(enemy < enemyTotal * 0.03)
 				enemy = 0;
@@ -391,7 +389,7 @@ void row(const string& name, CombatRules@ rules, uint policy, bool reinforcement
 		their += o.enemyLost;
 		if(o.withdrawals > 0)
 			withdrawn += 1;
-		if(c.value > 0) {
+		if(c.value > 100) {
 			valuable += 1;
 			if(!o.planetLost)
 				saved += 1;

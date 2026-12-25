@@ -11,15 +11,19 @@ final class CombatRules {
 
 	//Exponent of the fleet losses: a group keeps (1 - (weak/strong)^e)^(1/e) of itself. 2 would be Lanchester's square law.
 	double lossExponent = 1.5;
+	//Speed of the losses, so that 4 fleets need 48 seconds to destroy 2
+	double lossSpeed = 0.0105;
 	//How sure the stronger side wins
 	double winSharpness = 5.0;
 	//Part of a group that we expect to lose when it leaves a fight
 	double withdrawLoss = 0.25;
 
 	//How much the loss of enemy ships is worth to us, compared to our own ships
-	double enemyLossWeight = 0.75;
+	double enemyLossWeight = 0.6;
+	//Every planet is worth this much, because a new one costs money and time, and a single small ship must not get planets for free
+	double minPlanetValue = 100.0;
 	//How much of the value of a planet is left when we have to take it back
-	double retakeValueFactor = 0.3;
+	double retakeValueFactor = 0.5;
 	//How long a planet holds when we do not see yet how fast the enemy captures it (in seconds)
 	double fallTimeGuess = 60.0;
 	//Part of the cost of a fleet that a fight has to be worth before we use the fleet
