@@ -884,7 +884,18 @@ class War : AIComponent {
 		return false;
 	}
 
+	//Looks at some visible enemy systems in every tick, so that we know their fleets before we plan an attack
+	uint nextWatched = 0;
+	void watchEnemySystems() {
+		for(uint i = 0, cnt = min(systems.all.length, uint(4)); i < cnt; ++i) {
+			auto@ sys = systems.all[nextWatched++ % systems.all.length];
+			if(sys.obj.PlanetsMask & ai.enemyMask != 0 && sys.visibleNow(ai))
+				memory.see(ai, sys.obj, getTotalFleetStrength(sys.obj, ai.enemyMask));
+		}
+	}
+
 	void tick(double time) override {
+		watchEnemySystems();
 		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
 			if(!battles[i].tick(ai, this, time)) {
 				battles.removeAt(i);
