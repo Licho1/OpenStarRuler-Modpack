@@ -1,4 +1,4 @@
-Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality of life improvements, better tools and controls, a smarter AI and a large number of fixes. Support ships, planet defenses, engage orders and scouts now do what you would expect them to do, and you stay in command. It is built on the OpenSR Modpack and keeps all of its fixes.
+Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality of life improvements, better tools and controls, a smarter AI and a large number of fixes. It is built on the OpenSR Modpack and keeps all of its fixes.
 
 **Standalone:** Licho's Edition contains all fixes and improvements of the OpenSR Modpack (v1.2.0) and adds everything below. You do not need the OpenSR Modpack. Do not enable both at the same time. In multiplayer, all players need the same version of Licho's Edition.
 
