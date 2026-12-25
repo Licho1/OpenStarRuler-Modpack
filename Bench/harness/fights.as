@@ -304,6 +304,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 			o.here = f.where == W_Inside || (f.where == W_Flying && f.entering);
 			o.fighting = f.where == W_Inside && f.timer <= 0;
 			o.arrival = o.here ? 0.0 : f.eta;
+			o.entry = o.arrival;
 			options.insertLast(o);
 		}
 		uint d = judge.decide(rules, options, enemy, out_.planetLost ? c.value * rules.retakeValueFactor : c.value, fallTime, false, false);

@@ -962,7 +962,12 @@ class War : AIComponent {
 		option.index = list.length;
 		option.strength = sqrt(max(fleet.strength, 0.0));
 		option.cost = fleetCost(fleet);
-		option.arrival = fleet.obj.region is sys.obj ? 0.0 : movement.eta(fleet.obj, sys.obj);
+		if(fleet.obj.region !is sys.obj) {
+			vec3d edge;
+			getNearPosition(fleet.obj, sys.obj, edge);
+			option.arrival = movement.eta(fleet.obj, sys.obj);
+			option.entry = min(movement.eta(fleet.obj, edge), option.arrival);
+		}
 		list.insertLast(fleet);
 		return option;
 	}

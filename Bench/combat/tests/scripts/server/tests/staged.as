@@ -262,6 +262,20 @@ void drain() {
 	}
 }
 
+// Loyalty that the AI still has to break, and the supplies of its fleets that are there
+string siege() {
+	if(s.planet is null || !s.planet.valid || s.planet.owner is s.ai)
+		return "";
+	string text = " loyalty="+int(s.planet.getLoyaltyFacing(s.ai))+"/"+int(s.planet.baseLoyalty)
+		+" protected="+(s.planet.isProtected(s.ai) ? 1 : 0)+" supplies=";
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		Ship@ ship = s.aiFleets[i];
+		if(ship.valid && ship.region is s.target)
+			text += int(ship.Supply)+"/"+int(ship.MaxSupply)+(ship.inOrbit ? "o " : " ");
+	}
+	return text;
+}
+
 // Common frame of all scenarios. Returns true when the fight is over.
 bool watch(double maxTime, double quiet = 60.0) {
 	if(!started())
@@ -307,7 +321,7 @@ bool watch(double maxTime, double quiet = 60.0) {
 	if(gameTime >= s.nextLog) {
 		s.nextLog = gameTime + 10.0;
 		testLog(t()+" STATE ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets)+" aiThere="+present(s.aiFleets, s.target)
-			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength()));
+			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength())+siege());
 	}
 	bool over = gameTime > s.begin + maxTime || (s.contact >= 0 && gameTime > s.lastFight + quiet) || alive(s.aiFleets) == 0;
 	return over;

@@ -62,6 +62,8 @@ final class FightOption {
 	//Place of the fleet in the list of the caller
 	uint index = 0;
 	double arrival = 0;
+	//When it reaches the edge of the system, where the enemy can already meet it
+	double entry = 0;
 	double strength = 0;
 	double cost = 0;
 	//Whether the fleet is already in the battle, is in the system or enters it now, and shoots
@@ -91,13 +93,15 @@ final class FightPlan {
 //The fleets have to be sorted by arrival. The value counts fully only for a group that arrives before the deadline.
 FightPlan@ planFight(const CombatRules& rules, array<FightOption@>& fleets, double theirs, double value, double deadline, bool mustFight) {
 	FightPlan best;
-	double strength = 0, cost = 0;
+	double strength = 0, cost = 0, firstEntry = INFINITY, lastEntry = 0;
 	best.score = mustFight ? -INFINITY : 0.0;
 	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 		strength += fleets[i].strength;
 		cost += fleets[i].cost;
 		double arrival = fleets[i].arrival;
-		bool gather = arrival - fleets[0].arrival > rules.gatherSpread;
+		firstEntry = min(firstEntry, fleets[i].entry);
+		lastEntry = max(lastEntry, fleets[i].entry);
+		bool gather = lastEntry - firstEntry > rules.gatherSpread;
 		double worth = value;
 		if(arrival + (gather ? rules.gatherApproach : 0.0) > deadline)
 			worth *= rules.retakeValueFactor;
@@ -192,6 +196,7 @@ final class BattleJudge {
 			if(option.joined && (option.here || option.arrival < rules.gatherSpread * 2.0)) {
 				option.here = true;
 				option.arrival = 0;
+				option.entry = 0;
 				here += option.strength;
 				hereCost += option.cost;
 				if(option.fighting)

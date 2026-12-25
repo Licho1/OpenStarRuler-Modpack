@@ -5,6 +5,7 @@ const double FLEET_COST = 500;
 FightOption@ fleet(double arrival, bool joined = false, bool here = false, bool fighting = false, double strength = 1) {
 	FightOption o;
 	o.arrival = arrival;
+	o.entry = arrival;
 	o.strength = strength;
 	o.cost = strength * FLEET_COST;
 	o.joined = joined;
@@ -46,6 +47,7 @@ void expect(const string& what, uint got, uint want) {
 void main() {
 	odds();
 	defense();
+	neighbour();
 	inFight();
 	hysteresis();
 	attack();
@@ -97,6 +99,18 @@ void defense() {
 		expect("near fleets are enough", ask(j, o, 1, 1000, 100), BD_Fight);
 		check(j.plan.count == 3, "only the near fleets fight");
 	}
+}
+
+//A fleet from the next system needs almost as long to the planet as the others, but it meets the enemy at the edge much earlier
+void neighbour() {
+	BattleJudge j;
+	array<FightOption@> o = {fleet(93), fleet(95), fleet(98), fleet(100), fleet(101)};
+	for(uint i = 0; i < o.length; ++i)
+		o[i].entry = i == 0 ? 25 : 60 + i;
+	expect("fleets that enter far apart", ask(j, o, 3, 1000), BD_Gather);
+	check(j.plan.count == 5, "the neighbour waits for all five");
+	o[0].entry = 58;
+	expect("fleets that enter together", ask(j, o, 3, 1000), BD_Fight);
 }
 
 void inFight() {
