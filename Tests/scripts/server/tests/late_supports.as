@@ -1,7 +1,6 @@
 // Support ships that a shipyard finishes after their flagship has left follow it and reach the fleet.
 import object_creation;
 import systems;
-import empire;
 
 Ship@ lead;
 array<Ship@> late;
@@ -39,19 +38,27 @@ bool test_late_supports_reach_the_fleet(double elapsed) {
 		if(dsg is null || findDesign(true) is null || playerEmpire.Homeworld is null)
 			return true;
 		Planet@ home = playerEmpire.Homeworld;
-		// Fly to the farthest neighbour without creeps, to a point beside the star, because a ship that touches a star burns
-		const SystemDesc@ desc = getSystem(home.region);
+		// Fly into empty space, as far as possible from every star and from everybody who could attack
 		double best = 0;
-		for(uint i = 0; i < desc.adjacent.length; ++i) {
-			Region@ reg = getSystem(desc.adjacent[i]).object;
-			double dist = reg.position.distanceTo(home.position);
-			if(dist > best && reg.getStrength(Creeps) == 0 && reg.getStrength(Pirates) == 0) {
-				best = dist;
-				goal = reg.position + (reg.position - home.position).cross(vec3d_up()).normalized(reg.radius * 0.6);
+		for(uint i = 0; i < 48; ++i) {
+			vec3d dir = quaterniond_fromAxisAngle(vec3d_up(), twopi * i / 48.0) * vec3d_front();
+			double room = INFINITY;
+			for(uint n = 0, ncnt = systemCount; n < ncnt; ++n) {
+				vec3d star = getSystem(n).position - home.position;
+				star.y = 0;
+				// The whole way counts for stars, the end also for the size of the system
+				double along = clamp(star.dot(dir), 0.0, 9000.0);
+				room = min(room, star.distanceTo(dir * along));
+				room = min(room, star.distanceTo(dir * 9000.0) - getSystem(n).radius);
+			}
+			if(room > best) {
+				best = room;
+				goal = home.position + dir * 9000.0;
 			}
 		}
-		testCheck(best > 0, "found a neighbour without creeps");
-		if(best == 0)
+		testLog("the way keeps "+int(best)+" away from every star");
+		testCheck(best > 300.0, "found a free way into empty space");
+		if(best <= 300.0)
 			return true;
 		@lead = createShip(home.position + vec3d(home.radius + 60.0, 0, 0), dsg, playerEmpire, free=true);
 		lead.setHoldFire(true);
@@ -81,7 +88,7 @@ bool test_late_supports_reach_the_fleet(double elapsed) {
 		string text;
 		for(uint i = 0; i < late.length; ++i)
 			text += " "+(late[i].valid && late[i].Leader is lead ? ""+int(late[i].position.distanceTo(lead.position)) : (late[i].valid ? "cut off" : "destroyed"));
-		testLog("t="+int(elapsed - leftAt)+" fleet flew "+int(away)+", support ships behind:"+text);
+		testLog("t="+int(elapsed - leftAt)+(lead.valid ? "" : " FLEET DESTROYED")+" fleet flew "+int(away)+", support ships behind:"+text);
 	}
 	if(arrivedAt < 0 && lead.position.distanceTo(goal) < 50.0) {
 		arrivedAt = elapsed;
@@ -92,6 +99,13 @@ bool test_late_supports_reach_the_fleet(double elapsed) {
 		testCheck(late.length == 4, "four ships were finished late: "+late.length);
 		testCheck(all, "support ships that reached the fleet: "+following(lead.getFormationRadius() * 1.5)+" of "+late.length);
 		gameSpeed = 1.0;
+		// The next tests use the same game
+		for(uint i = 0; i < late.length; ++i) {
+			if(late[i].valid)
+				late[i].destroy();
+		}
+		if(lead.valid)
+			lead.destroy();
 		return true;
 	}
 	return false;
