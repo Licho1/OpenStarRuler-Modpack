@@ -1,5 +1,22 @@
 # Results
 
+## Shared capture
+
+Several fleets take a planet together and share its supply cost (CaptureTeam.as). "weighed" is commit c786a24, "shared" is this version together with
+the correction for late support ships. At most 2 games ran at the same time.
+
+| Scenario | Difficulty | Version | Wins the fight | Takes the planet |
+|---|---|---|---|---|
+| loyal | Hard | weighed | 2 of 2 | 0 of 2 |
+| loyal | Hard | shared | 4 of 4 | 4 of 4 |
+| loyal | Normal | shared | 2 of 2 | 2 of 2 |
+| counterattack | Hard | weighed | 3 of 3 | 2 of 3 |
+| counterattack | Hard | shared | 3 of 3 | 3 of 3 |
+
+- One of the "loyal" games and all "Normal" ones ran without the correction for late support ships.
+- In 2 of the 3 games of "counterattack" the first fleet stopped its capture for lack of supplies, and the second fleet finished it.
+- A capture costs 4000 supplies per point of loyalty. The game takes the supplies from any fleet in orbit that still has some.
+
 ## Weighed defence and withdrawal
 
 "single" is commit 4c7ef3f, "group" is commit 5e1cfbd: attacks gather, defenders fly in one by one, and no group withdraws. "weighed" is the version that weighs every fight
@@ -58,8 +75,7 @@ so small differences to this table mean nothing. Not measured: blind_calloff on 
 - Gap: AI fleets that win the fight sometimes do not take the planet. One cause is found, in the 2 games where the test logged loyalty and supplies.
   A capture costs 4000 supplies per point of loyalty, and the AI starts it only
   when one fleet has 1.5 times that. The fleets in the test carry 33500: enough for loyalty 5 only when they are almost full, never for loyalty 6.
-  It does not count the other fleets in orbit, although they share the cost. The older versions have the same rule.
-  In one earlier game a fleet started the capture, ran out of supplies and failed. The reason is not known.
+  It does not count the other fleets in orbit, although they share the cost. The older versions have the same rule. See "Shared capture".
 
 Economy, games of 5 AI empires, 45 game minutes, 10 games of "weighed" and 10 of "group" at the same time: planets, income, fleet strength and
 points differ by at most 3 % (p = 0.53 or more).
