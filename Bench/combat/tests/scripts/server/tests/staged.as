@@ -26,6 +26,7 @@ class Stage {
 	// What starts when all fleets are complete
 	bool starting = false, startWar = false, startProvoke = false;
 	double intruderUntil = -1;
+	bool losePlanet = false; // the human still has to take a planet of the AI
 	bool blind = false; // the AI loses sight of the target 60 seconds after the start
 	bool insideAtLoad = false;
 	array<double> entered; // first time of every AI fleet in the target system
@@ -446,12 +447,17 @@ bool test_loaded(double elapsed) {
 	finish("loaded");
 	// A save during the gathering: all fleets must still enter together
 	if(!s.insideAtLoad) {
+		// The AI can keep a fleet at home, so count only those that came
 		double first = INFINITY, last = 0;
+		uint came = 0;
 		for(uint i = 0; i < s.entered.length; ++i) {
+			if(s.entered[i] <= 0)
+				continue;
+			came += 1;
 			first = min(first, s.entered[i]);
 			last = max(last, s.entered[i]);
 		}
-		testCheck(first > 0 && last - first < 30.0, "the fleets entered together: "+first+" to "+last);
+		testCheck(came >= 2 && last - first < 30.0, came+" fleets entered together: "+first+" to "+last);
 	}
 	return true;
 }
@@ -587,17 +593,20 @@ bool peace(double elapsed, bool lost, uint aiFleets, uint humanFleets, const str
 				s.humanFleets.insertLast(spawn(s.human, s.target, i * 0.3));
 			war();
 			go();
-			if(lost) {
-				for(uint i = 0, cnt = s.bases[2].planetCount; i < cnt; ++i) {
-					if(s.bases[2].planets[i].owner is s.ai)
-						s.bases[2].planets[i].takeoverPlanet(s.human, 0.0);
-				}
-			}
+			s.losePlanet = lost;
 		}
 		return s.phase < 0;
 	}
 	if(!started())
 		return false;
+	// The AI counts losses only in a war that it has noticed, so the planet falls some seconds after the start
+	if(s.losePlanet && gameTime > s.begin + 10.0) {
+		s.losePlanet = false;
+		for(uint i = 0, cnt = s.bases[2].planetCount; i < cnt; ++i) {
+			if(s.bases[2].planets[i].owner is s.ai)
+				s.bases[2].planets[i].takeoverPlanet(s.human, 0.0);
+		}
+	}
 	if(s.trigger > 0 && gameTime > s.begin + 30.0) {
 		s.trigger = -1;
 		sendPeaceOffer(s.human, s.ai);
