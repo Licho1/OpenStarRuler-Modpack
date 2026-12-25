@@ -8,5 +8,5 @@ if(!(Test-Path $exe) -or (Get-Item $exe).LastWriteTime -lt (Get-Item "$PSScriptR
 	if($LASTEXITCODE) { exit 2 }
 }
 $ai = "$ModDir\scripts\server\empire_ai\weasel"
-& $exe $Function "$PSScriptRoot\stubs.as" "$ai\CombatRules.as" "$ai\BattleJudge.as" "$PSScriptRoot\$Script.as"
+& $exe $Function "$PSScriptRoot\stubs.as" "$ai\CombatRules.as" "$ai\BattleJudge.as" "$ai\CaptureTeam.as" "$PSScriptRoot\$Script.as"
 exit $LASTEXITCODE

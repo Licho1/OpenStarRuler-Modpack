@@ -1,8 +1,8 @@
 # Harness for the decisions of the AI
 
 Runs the decision code of the AI empires without the game, in a small program that contains only the AngelScript engine.
-It uses the files of the mod, not a copy: `CombatRules.as` (all numbers) and `BattleJudge.as` (which fleets fight, whether they
-wait for each other, when they leave, how long the AI needs to react). `War.as` collects the values for these files and gives the orders.
+It uses the files of the mod, not a copy: `CombatRules.as` (all numbers), `BattleJudge.as` (which fleets fight, whether they
+wait for each other, when they leave, how long the AI needs to react) and `CaptureTeam.as` (which fleets take a planet together). `War.as` collects the values for these files and gives the orders.
 
 Check a changed decision here first. Start the games of `Bench/combat` only when the results here are good.
 

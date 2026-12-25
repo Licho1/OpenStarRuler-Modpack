@@ -15,6 +15,7 @@ import empire_ai.weasel.searches;
 import empire_ai.weasel.Gathering;
 import empire_ai.weasel.EnemyMemory;
 import empire_ai.weasel.BattleJudge;
+import empire_ai.weasel.CaptureTeam;
 import empire_ai.weasel.PlanetValue;
 import empire_ai.weasel.Defense;
 
@@ -538,37 +539,49 @@ class Battle {
 		//Capture enemy planets if possible
 		//TODO: Respond to defense by abandoning all but 1 capture and swarming around the best one
 		if(!inCombat) {
+			array<BattleMission@> free;
 			for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 				auto@ miss = fleets[i];
 				if(miss.capturing !is null) {
-					if(canCapture(ai, miss, miss.capturing) && miss.fleet.remainingSupplies > captureSupply(ai.empire, miss.capturing) && miss.fleet.obj.hasOrders) {
+					if(canCapture(ai, miss, miss.capturing) && miss.fleet.obj.hasOrders
+							&& capturingSupplies(miss.capturing) > captureSupply(ai.empire, miss.capturing)) {
 						inCombat = true;
 						continue;
 					}
 					else {
-						if(miss.capturing.owner is ai.empire && miss.captureFrom !is null)
+						if(miss.capturing.owner is ai.empire && miss.captureFrom !is null) {
 							war.relations.recordTakenFrom(miss.captureFrom, miss.capturing);
+							//The whole team took it only once
+							for(uint n = 0; n < cnt; ++n) {
+								if(fleets[n].capturing is miss.capturing)
+									@fleets[n].captureFrom = null;
+							}
+						}
 						@miss.capturing = null;
 						@miss.captureFrom = null;
 					}
 				}
-				if(!miss.arrived)
-					continue;
+				if(miss.arrived)
+					free.insertLast(miss);
+			}
+
+			while(free.length != 0) {
+				array<double> supplies;
+				for(uint i = 0, cnt = free.length; i < cnt; ++i)
+					supplies.insertLast(free[i].fleet.remainingSupplies);
 
 				Planet@ bestCapture;
+				array<uint>@ bestTeam;
 				double totalWeight = 0;
 
 				for(uint i = 0, cnt = system.planets.length; i < cnt; ++i) {
 					Planet@ check = system.planets[i];
-					if(!canCapture(ai, miss, check))
-						continue;
-
-					//Don't send two fleets to the same thing
-					if(isCapturing(check))
+					if(!canCapture(ai, free[0], check) || isCapturing(check))
 						continue;
 
 					//Make sure we have the supplies remaining to capture
-					if(miss.fleet.remainingSupplies < captureSupply(ai.empire, check) * ai.behavior.captureSupplyEstimate)
+					auto@ team = captureTeam(supplies, captureSupply(ai.empire, check) * ai.behavior.captureSupplyEstimate);
+					if(team.length == 0)
 						continue;
 
 					double str = check.getFleetStrength();
@@ -578,19 +591,28 @@ class Battle {
 						w /= str;
 
 					totalWeight += w;
-					if(randomd() < w / totalWeight)
+					if(bestCapture is null || randomd() < w / totalWeight) {
 						@bestCapture = check;
+						@bestTeam = team;
+					}
 				}
 
-				if(bestCapture !is null) {
-					if(war.log)
-						ai.print("BATTLE: Capture "+bestCapture.name+" with "+miss.fleet.obj.name, system.obj);
+				if(bestCapture is null)
+					break;
 
+				if(war.log)
+					ai.print("BATTLE: Capture "+bestCapture.name+" with "+bestTeam.length+" fleets", system.obj);
+				for(uint i = 0, cnt = bestTeam.length; i < cnt; ++i) {
+					auto@ miss = free[bestTeam[i]];
 					@miss.capturing = bestCapture;
 					@miss.captureFrom = bestCapture.owner;
 					miss.fleet.obj.addCaptureOrder(bestCapture);
-					inCombat = true;
 				}
+				for(int i = int(free.length) - 1; i >= 0; --i) {
+					if(free[i].capturing !is null)
+						free.removeAt(i);
+				}
+				inCombat = true;
 			}
 		}
 		else {
@@ -832,6 +854,16 @@ class Battle {
 				return true;
 		}
 		return false;
+	}
+
+	//Supplies of all fleets that take this planet
+	double capturingSupplies(Planet@ pl) {
+		double supplies = 0;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			if(fleets[i].capturing is pl && fleets[i].fleet.obj.hasOrders)
+				supplies += fleets[i].fleet.remainingSupplies;
+		}
+		return supplies;
 	}
 
 	bool get_isCapturingAny() {

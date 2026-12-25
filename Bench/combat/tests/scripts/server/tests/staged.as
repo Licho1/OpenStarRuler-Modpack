@@ -373,10 +373,16 @@ bool ready(double elapsed) {
 }
 
 // The human declared war and holds a system next to the AI home with one fleet. The AI has three fleets there.
-bool test_counterattack(double elapsed) {
+bool test_counterattack(double elapsed) { return counterattack(elapsed, 0, "counterattack"); }
+// The same, but one fleet does not carry enough supplies to take the planet
+bool test_loyal(double elapsed) { return counterattack(elapsed, 5, "loyal"); }
+bool counterattack(double elapsed, int loyalty, const string& name) {
 	if(s.phase < 2) {
 		if(ready(elapsed)) {
 			@s.planet = settle(s.target, s.human);
+			// It grows until the AI arrives
+			if(loyalty > 0)
+				s.planet.modBaseLoyalty(loyalty);
 			s.target.grantVision(s.ai);
 			for(uint i = 0; i < 3; ++i)
 				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
@@ -386,7 +392,7 @@ bool test_counterattack(double elapsed) {
 		}
 		return s.phase < 0;
 	}
-	return watch(600.0, 150.0) && finish("counterattack");
+	return watch(700.0, 240.0) && finish(name);
 }
 
 // Four equal AI fleets, the target is held by two such fleets. apart: the fleets start in four systems,

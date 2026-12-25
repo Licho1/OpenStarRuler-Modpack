@@ -57,6 +57,7 @@ void main() {
 	gathering();
 	sameAnswer();
 	capture();
+	team();
 	saves();
 	sanity();
 }
@@ -306,5 +307,36 @@ void sanity() {
 			}
 			check(e == BD_Withdraw || e == BD_Stay || theirs <= 0, "stronger enemy, case " + n + ": " + name(e));
 		}
+	}
+}
+
+string text(array<uint>@ team) {
+	string l = "";
+	for(uint i = 0; i < team.length; ++i)
+		l += team[i] + " ";
+	return l;
+}
+
+void team() {
+	{ array<double> s = {33500, 20000, 33500}; auto@ t = captureTeam(s, 6000); check(t.length == 1 && t[0] == 1, "one fleet is enough, the emptiest that can: " + text(t)); }
+	{ array<double> s = {33500, 20000, 30000}; auto@ t = captureTeam(s, 36000); check(t.length == 2 && t[0] == 0 && t[1] == 2, "loyalty 6 needs two: " + text(t)); }
+	{ array<double> s = {10000, 12000}; check(captureTeam(s, 36000).length == 0, "too few supplies together"); }
+	{ array<double> s; check(captureTeam(s, 1).length == 0, "no fleets"); }
+	for(uint n = 0; n < 5000; ++n) {
+		array<double> s;
+		double total = 0, needed = randomd(1, 90000);
+		for(uint i = 0, cnt = uint(randomd(1, 8)); i < cnt; ++i) {
+			s.insertLast(randomd(0, 33500));
+			total += s[i];
+		}
+		auto@ t = captureTeam(s, needed);
+		double have = 0, least = INFINITY;
+		for(uint i = 0; i < t.length; ++i) {
+			have += s[t[i]];
+			least = min(least, s[t[i]]);
+			check(t.find(t[i]) == int(i), "every fleet once");
+		}
+		check((t.length != 0) == (total >= needed), "a team exactly when the supplies are enough");
+		check(t.length == 0 || (have >= needed && have - least < needed), "nobody too many");
 	}
 }

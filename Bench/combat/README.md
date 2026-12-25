@@ -15,6 +15,7 @@ python Bench\combat\staged.py base
 | Scenario | Situation | A good AI |
 |---|---|---|
 | counterattack | The human declares war and holds a system next to the AI home with 1 fleet, the AI has 3 | attacks and wins |
+| loyal | The same, but the planet has 5 more loyalty, so one fleet does not carry enough supplies to take it | wins, two fleets take the planet together |
 | piecemeal | 4 AI fleets start in 4 systems, the target is held by 2 fleets | gathers first, loses about 15 % of its strength |
 | together | The same, but all 4 AI fleets start at home. A control for piecemeal | the same |
 | fortress | 2 AI fleets are ready, the target is held by 5. 6 more AI fleets have no supplies | does not attack |
