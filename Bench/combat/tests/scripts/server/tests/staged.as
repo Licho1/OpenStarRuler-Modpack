@@ -477,7 +477,10 @@ bool test_together(double elapsed) { return fourAgainstTwo(elapsed, false, "toge
 
 // Two AI fleets at home, the target is held by five such fleets. Six more AI fleets in the bases are out of supply:
 // the empire as a whole is stronger than the enemy, the fleets that are ready are not.
-bool test_fortress(double elapsed) {
+bool test_fortress(double elapsed) { return fortress(elapsed, false, "fortress"); }
+// The same, but the human fleets leave the target after 60 seconds and come back 60 seconds later
+bool test_away(double elapsed) { return fortress(elapsed, true, "away"); }
+bool fortress(double elapsed, bool away, const string& name) {
 	if(s.phase < 2) {
 		if(ready(elapsed)) {
 			@s.planet = settle(s.target, s.human);
@@ -501,7 +504,24 @@ bool test_fortress(double elapsed) {
 		provoke();
 		go();
 	}
-	return watch(400.0) && finish("fortress");
+	if(away && started()) {
+		if(s.phase == 3 && gameTime > s.begin + 60.0) {
+			s.phase = 4;
+			vec3d dir = (s.target.position - s.home.position).normalized();
+			for(uint i = 0; i < s.humanFleets.length; ++i)
+				s.humanFleets[i].addMoveOrder(s.target.position + dir * (s.target.radius + 1500.0 + i * 200.0));
+			testLog(t()+" AWAY");
+		}
+		else if(s.phase == 4 && gameTime > s.begin + 120.0) {
+			s.phase = 5;
+			for(uint i = 0; i < s.humanFleets.length; ++i) {
+				vec3d pos = s.target.position + quaterniond_fromAxisAngle(vec3d_up(), i * 0.3) * vec3d_front(s.target.radius * 0.5);
+				s.humanFleets[i].addMoveOrder(pos);
+			}
+			testLog(t()+" BACK there="+present(s.humanFleets, s.target));
+		}
+	}
+	return watch(400.0) && finish(name);
 }
 
 void siege(uint fleets) {

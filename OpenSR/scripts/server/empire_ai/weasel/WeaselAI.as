@@ -260,6 +260,8 @@ final class AIBehavior {
 	bool honestBattleIntel = true;
 	//How much stronger than last seen we expect an enemy to be when we do not see it now
 	double unseenStrengthFactor = 1.25;
+	//How long we expect that enemy fleets come back to a system in which we saw them (in seconds)
+	double enemyMemoryTime = 180.0;
 	//How many battles we can be performing at once
 	uint maxBattles = UINT_MAX;
 	//How much we try to overkill while fighting

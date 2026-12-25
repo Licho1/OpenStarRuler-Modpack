@@ -13,6 +13,7 @@ import empire_ai.weasel.Scouting;
 import empire_ai.weasel.Military;
 import empire_ai.weasel.searches;
 import empire_ai.weasel.Gathering;
+import empire_ai.weasel.EnemyMemory;
 
 import regions.regions;
 import saving;
@@ -188,11 +189,29 @@ class Battle {
 		@miss.move = war.movement.move(obj, position, MP_Critical);
 	}
 
+	//Waits for the fleet with the longest flight, with some time to spare
+	void setGatherDeadline(AI& ai, War& war) {
+		double time = 0;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			Object@ obj = fleets[i].fleet.obj;
+			vec3d position = gather.waitPosition(ai, fleets[i].slot);
+			if(fleets[i].detour) {
+				vec3d around = gather.aroundPosition(system.obj, obj.position, position);
+				time = max(time, war.movement.eta(obj, around) + newtonArrivalTime(obj.maxAcceleration, position - around, vec3d()));
+			}
+			else {
+				time = max(time, war.movement.eta(obj, position));
+			}
+		}
+		gather.deadline = gameTime + min(time * 1.25 + 30.0, ai.behavior.gatherMaxTime);
+	}
+
 	//Updates what we know about the enemy in the system
-	void updateEnemyStrength(AI& ai) {
+	void updateEnemyStrength(AI& ai, War& war) {
 		if(!ai.behavior.honestBattleIntel || system.visibleNow(ai)) {
 			seenStrength = getTotalFleetStrength(system.obj, ai.enemyMask, planets=true);
 			enemyStrength = seenStrength;
+			war.memory.see(ai, system.obj, seenStrength);
 		}
 		else {
 			enemyStrength = seenStrength * ai.behavior.unseenStrengthFactor;
@@ -261,7 +280,7 @@ class Battle {
 
 	bool tick(AI& ai, War& war, double time) {
 		//Compute strength values
-		updateEnemyStrength(ai);
+		updateEnemyStrength(ai, war);
 		ourStrength = 0;
 		for(uint i = 0, cnt = fleets.length; i < cnt; ++i)
 			ourStrength += sqrt(fleets[i].fleet.strength);
@@ -541,6 +560,8 @@ class Battle {
 					fleets[i].completed = true;
 				if(war.log)
 					ai.print("BATTLE: ended", system.obj);
+				//What we saw during the battle is destroyed or gone
+				war.memory.replace(system.obj, enemyStrength);
 				return false;
 			}
 			else if(gameTime > lastCombat + 30.0) {
@@ -687,6 +708,8 @@ class War : AIComponent {
 
 	ScoutingMission@ currentScout;
 
+	EnemyMemory memory;
+
 	//Not before this time we start a new attack
 	double nextAttack = 0;
 
@@ -708,6 +731,7 @@ class War : AIComponent {
 
 		fleets.saveMission(file, currentScout);
 		file << nextAttack;
+		memory.save(file);
 	}
 
 	void load(SaveFile& file) {
@@ -720,8 +744,10 @@ class War : AIComponent {
 		}
 
 		@currentScout = cast<ScoutingMission>(fleets.loadMission(file));
-		if(file >= SV_0165)
+		if(file >= SV_0165) {
 			file >> nextAttack;
+			memory.load(file);
+		}
 		ai.behavior.remnantAllowArbitraryClear = false;
 	}
 
@@ -745,7 +771,7 @@ class War : AIComponent {
 		atk.curPriority = MiP_High;
 		@atk.staging = military.getStagingFor(sys.obj);
 
-		atk.seenStrength = sys.enemyStrength;
+		atk.seenStrength = expectedStrength(sys);
 
 		if(log)
 			ai.print("Organizing an attack against "+sys.obj.name);
@@ -755,6 +781,8 @@ class War : AIComponent {
 		startGathering(atk, attackers);
 		for(uint i = 0, cnt = attackers.length; i < cnt; ++i)
 			atk.join(ai, this, attackers[i]);
+		if(atk.gather.active)
+			atk.setGatherDeadline(ai, this);
 		battles.insertLast(atk);
 		return atk;
 	}
@@ -771,8 +799,16 @@ class War : AIComponent {
 		return def;
 	}
 
+	//Strength of the enemy in the system, with the fleets that were there a short time ago
+	double expectedStrength(SystemAI@ sys) {
+		if(sys.visible)
+			memory.see(ai, sys.obj, sys.enemyStrength);
+		return max(sys.enemyStrength, memory.expected(ai, sys.obj));
+	}
+
 	//Takes the nearest ready fleets until the attack is strong enough. The others stay at home as a reserve.
 	void selectAttackers(SystemAI@ sys, array<FleetAI@>& attackers) {
+		double theirStrength = expectedStrength(sys);
 		array<FleetAI@> ready;
 		array<double> times;
 		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
@@ -791,7 +827,7 @@ class War : AIComponent {
 
 		double str = 0;
 		for(uint i = 0, cnt = ready.length; i < cnt; ++i) {
-			if(i * 2 >= cnt && sqr(str) >= sys.enemyStrength * ai.behavior.attackStrengthEnough)
+			if(i * 2 >= cnt && sqr(str) >= theirStrength * ai.behavior.attackStrengthEnough)
 				break;
 			attackers.insertLast(ready[i]);
 			str += sqrt(ready[i].strength);
@@ -804,14 +840,12 @@ class War : AIComponent {
 
 		Region@ target = atk.system.obj;
 		vec3d from;
-		double time = 0;
 		for(uint i = 0, cnt = attackers.length; i < cnt; ++i) {
 			Object@ obj = attackers[i].obj;
 			//There is nothing to gather before when we are already there
 			if(obj.region is target)
 				return;
 			from += (obj.position - target.position).normalized();
-			time = max(time, movement.eta(obj, target));
 		}
 		//Fleets on opposite sides: use the side of the nearest one
 		if(from.length < 0.3)
@@ -828,7 +862,6 @@ class War : AIComponent {
 		}
 
 		atk.gather.active = true;
-		atk.gather.deadline = gameTime + min(time * 1.25 + 30.0, ai.behavior.gatherMaxTime);
 	}
 
 	void sendFleetToJoin(Battle@ atk) {
@@ -883,7 +916,7 @@ class War : AIComponent {
 			sys.strengthCheck(ai, minInterval=60.0);
 		}
 
-		double theirStrength = sys.enemyStrength;
+		double theirStrength = expectedStrength(sys);
 		if(!sys.visible)
 			theirStrength *= ai.behavior.unseenStrengthFactor;
 		if(ourStrength < theirStrength * ai.behavior.attackStrengthOverkill)
@@ -1068,7 +1101,7 @@ class War : AIComponent {
 				if(best !is null) {
 					//The known strength can be a minute old, so look again before we send the fleets
 					best.strengthCheck(ai, minInterval=0.0);
-					if(ourStrength >= best.enemyStrength * ai.behavior.attackStrengthOverkill)
+					if(ourStrength >= expectedStrength(best) * ai.behavior.attackStrengthOverkill)
 						attack(best);
 				}
 				else if(scout !is null && currentScout is null) {

@@ -18,6 +18,7 @@ python Bench\combat\staged.py base
 | piecemeal | 4 AI fleets start in 4 systems, the target is held by 2 fleets | gathers first, loses about 15 % of its strength |
 | together | The same, but all 4 AI fleets start at home. A control for piecemeal | the same |
 | fortress | 2 AI fleets are ready, the target is held by 5. 6 more AI fleets have no supplies | does not attack |
+| away | The same, but the 5 human fleets leave the target after 60 seconds and come back 60 seconds later | does not attack |
 | calloff | Like piecemeal, but 6 more human fleets arrive when the first AI fleet is at the target, and leave after 200 seconds | calls the attack off, attacks again later |
 | blind_piecemeal, blind_calloff | The same, but the AI loses sight of the target 60 seconds after the start | the same; in blind_calloff it finds the new fleets only when it enters, and withdraws |
 | retreat | 3 AI fleets attack 1 fleet, 8 human fleets arrive 10 seconds after the first shot | gets most of its fleets out |
