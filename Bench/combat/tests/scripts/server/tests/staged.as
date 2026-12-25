@@ -23,6 +23,9 @@ class Stage {
 	double aiStart = 0, humanStart = 0;
 	double begin = -1, contact = -1, lastFight = -1, nextLog = 0, trigger = -1;
 	int phase = 0;
+	// What starts when all fleets are complete
+	bool starting = false, startWar = false, startProvoke = false;
+	double intruderUntil = -1;
 };
 Stage s;
 
@@ -143,7 +146,10 @@ bool prepare() {
 	return true;
 }
 
-void war() {
+void war() { s.startWar = true; }
+void provoke() { s.startProvoke = true; }
+
+void doWar() {
 	s.ai.ContactMask |= s.human.mask;
 	s.human.ContactMask |= s.ai.mask;
 	s.ai.setHostile(s.human, true);
@@ -152,19 +158,40 @@ void war() {
 
 // The AI attacks only in a war that it calls aggressive, and that needs hate. A human ship that shows up in
 // the AI home system for a few seconds gives it a reason.
-void provoke() {
+void doProvoke() {
 	vec3d pos = s.home.position + vec3d_front(s.home.radius * -0.95);
 	@s.intruder = createShip(pos, s.human.getDesign("Dreadnaught"), s.human, free=true);
 	s.intruder.setAutoMode(AM_HoldFire);
 }
 
+// The war starts when the strength of all fleets is known. On a busy computer that takes some time.
 void go() {
+	s.starting = true;
+	s.begin = gameTime;
+}
+
+bool started() {
+	if(!s.starting)
+		return true;
+	for(uint n = 0; n < 2; ++n) {
+		array<Ship@>@ fleets = n == 0 ? s.aiFleets : s.humanFleets;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			if(fleets[i].valid && fleets[i].getFleetStrength() < 1000000.0 && gameTime < s.begin + 60.0)
+				return false;
+		}
+	}
+	s.starting = false;
+	if(s.startWar)
+		doWar();
+	if(s.startProvoke)
+		doProvoke();
 	s.begin = gameTime;
 	s.lastFight = gameTime;
 	string where = "";
 	for(uint i = 0; i < s.bases.length; ++i)
 		where += " base"+i+"="+int(s.bases[i].position.distanceTo(s.target.position));
 	testLog(t()+" START home="+int(s.home.position.distanceTo(s.target.position))+where);
+	return true;
 }
 
 void drain() {
@@ -176,12 +203,16 @@ void drain() {
 
 // Common frame of all scenarios. Returns true when the fight is over.
 bool watch(double maxTime, double quiet = 60.0) {
+	if(!started())
+		return false;
 	// New support ships join their fleet late
 	if(gameTime < s.begin + 15.0 || s.aiStart == 0) {
 		s.aiStart = max(s.aiStart, strength(s.aiFleets));
 		s.humanStart = max(s.humanStart, strength(s.humanFleets) + guardStrength());
 	}
-	if(s.intruder !is null && gameTime > s.begin + 8.0) {
+	if(s.intruder !is null && s.intruderUntil < 0 && (!s.intruder.valid || s.intruder.getFleetStrength() > 0))
+		s.intruderUntil = gameTime + 8.0;
+	if(s.intruder !is null && s.intruderUntil > 0 && gameTime > s.intruderUntil) {
 		if(s.intruder.valid)
 			s.intruder.destroy();
 		@s.intruder = null;
@@ -238,6 +269,8 @@ bool ready(double elapsed) {
 	}
 	if(s.phase == 1 && gameTime >= s.trigger) {
 		s.phase = 2;
+		// A first fleet whose strength was not known at the start
+		clean();
 		return true;
 	}
 	return false;
@@ -340,14 +373,11 @@ bool test_save(double elapsed) {
 
 // Continues the save of test_save. The fleets are found again in the loaded game.
 bool test_loaded(double elapsed) {
-	// The strength of the fleets is known after the first ticks
-	if(s.phase == 0 && elapsed < 2.0)
-		return false;
 	if(s.phase == 0) {
-		s.phase = 1;
 		ai_full_speed.value = 1.0;
-		gameSpeed = SPEED;
 		@s.human = playerEmpire;
+		s.aiFleets.length = 0;
+		s.humanFleets.length = 0;
 		for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
 			Empire@ emp = getEmpire(i);
 			if(emp.major && emp !is playerEmpire)
@@ -367,6 +397,11 @@ bool test_loaded(double elapsed) {
 				}
 			}
 		}
+		// The strength of the fleets is known after some ticks
+		if((s.aiFleets.length < 4 || s.humanFleets.length < 2) && elapsed < 15.0)
+			return false;
+		s.phase = 1;
+		gameSpeed = SPEED;
 		if(s.target is null) {
 			testFail("no human fleet in the save");
 			return true;
@@ -435,6 +470,8 @@ void siege(uint fleets) {
 }
 
 void orderSiege() {
+	if(s.starting)
+		return;
 	if(s.trigger > 0 && gameTime > s.begin + 3.0) {
 		s.trigger = -1;
 		for(uint i = 0; i < s.humanFleets.length; ++i)
@@ -512,6 +549,8 @@ bool peace(double elapsed, bool lost, uint aiFleets, uint humanFleets, const str
 		}
 		return s.phase < 0;
 	}
+	if(!started())
+		return false;
 	if(s.trigger > 0 && gameTime > s.begin + 30.0) {
 		s.trigger = -1;
 		sendPeaceOffer(s.human, s.ai);

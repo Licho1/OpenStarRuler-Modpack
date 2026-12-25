@@ -27,6 +27,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **AI builds the flagships it orders:** on Hard and higher difficulties, the AI now builds most of the flagships that it orders. In the original game more than half of these orders fail, because the new design is too expensive or the money goes to planets first.
 - **AI fights back:** when you declare war on an AI empire, it attacks your systems if it is strong enough. In the original game it often only defends. It also refuses peace after you took its planets or destroyed its fleets, unless you are stronger.
 - **AI checks the odds:** the AI compares its fleets with the defenders before an attack. In the original game it sends fleets against much stronger enemies.
+- **AI attacks as a group:** AI fleets gather outside your system and enter it together, instead of arriving one by one. If you bring in too many fleets while they wait, they turn back.
 - **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment, or when they read the orders of a ship that just finished one.
 - The AI builds tractor ships and collects free artifacts and asteroids with them.
 
