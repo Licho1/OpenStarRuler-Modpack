@@ -380,9 +380,8 @@ bool counterattack(double elapsed, int loyalty, const string& name) {
 	if(s.phase < 2) {
 		if(ready(elapsed)) {
 			@s.planet = settle(s.target, s.human);
-			// It grows until the AI arrives
 			if(loyalty > 0)
-				s.planet.modBaseLoyalty(loyalty);
+				s.human.GlobalLoyalty += loyalty;
 			s.target.grantVision(s.ai);
 			for(uint i = 0; i < 3; ++i)
 				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
@@ -392,7 +391,7 @@ bool counterattack(double elapsed, int loyalty, const string& name) {
 		}
 		return s.phase < 0;
 	}
-	return watch(700.0, 240.0) && finish(name);
+	return watch(loyalty > 0 ? 900.0 : 600.0, loyalty > 0 ? 300.0 : 150.0) && finish(name);
 }
 
 // Four equal AI fleets, the target is held by two such fleets. apart: the fleets start in four systems,

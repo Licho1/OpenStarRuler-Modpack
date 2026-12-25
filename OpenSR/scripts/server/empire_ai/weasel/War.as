@@ -543,12 +543,18 @@ class Battle {
 			for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 				auto@ miss = fleets[i];
 				if(miss.capturing !is null) {
-					if(canCapture(ai, miss, miss.capturing) && miss.fleet.obj.hasOrders
-							&& capturingSupplies(miss.capturing) > captureSupply(ai.empire, miss.capturing)) {
+					bool possible = canCapture(ai, miss, miss.capturing) && miss.fleet.obj.hasOrders;
+					if(possible && capturingSupplies(miss.capturing) > captureSupply(ai.empire, miss.capturing)) {
 						inCombat = true;
 						continue;
 					}
 					else {
+						//Without this the fleet stays in orbit and loses the rest of its supplies for nothing
+						if(possible) {
+							if(war.log)
+								ai.print("BATTLE: Stop the capture of "+miss.capturing.name+", not enough supplies", system.obj);
+							miss.fleet.obj.clearOrders();
+						}
 						if(miss.capturing.owner is ai.empire && miss.captureFrom !is null) {
 							war.relations.recordTakenFrom(miss.captureFrom, miss.capturing);
 							//The whole team took it only once
