@@ -4,7 +4,7 @@
 - The AI empires compare their fleets with the defenders before they attack. Before, they sent single fleets against much stronger enemies. The error is also in the original game.
 - The AI empires gather their fleets outside your system and attack together. If they see you bring in more fleets than they can beat while they gather, they call the attack off. They do not send all fleets against a weak target.
 - The AI empires weigh whether a planet is worth a fight. They give up a cheap planet against a strong attack, gather their fleets to relieve a valuable one, and leave a lost fight together. How fast they react depends on the difficulty. They can no longer abandon a planet that you attack.
-- Support ships that are finished after their fleet has left now fly after it and join it. They have 3 minutes to catch up. Before, they were often cut off on the way and destroyed. This applies to your fleets and to the fleets of the AI. The error is also in the original game.
+- Support ships that are finished after their fleet has left now catch up with it, for you and for the AI. Before, they were often destroyed on the way. The error is also in the original game.
 
 # 1.3
 - The AI empires are stronger than in the OpenSR Modpack, close to the original game. They build a second factory early again, spend on fleets, colonize without long breaks, give up at most one planet at a time when they are in debt, and build outposts, moon bases and tractor ships only when they can afford them.
