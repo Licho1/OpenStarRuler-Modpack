@@ -1,5 +1,5 @@
 # Unreleased
-- The AI empires are stronger than in the OpenSR Modpack, close to the original game. They spend on fleets again, colonize without long breaks, give up at most one planet at a time when they are in debt, and build outposts, moon bases and tractor ships only when they can afford them.
+- The AI empires are stronger than in the OpenSR Modpack, close to the original game. They build their first factory early again, spend on fleets, colonize without long breaks, give up at most one planet at a time when they are in debt, and build outposts, moon bases and tractor ships only when they can afford them.
 - Auto-collect takes parts of the Revenant first, then other artifacts, then asteroids with resources, and asteroids with ore last. Before, it could start with a nearby ore asteroid.
 - Fixed a crash in games with two or more AI empires. The AI empires could damage the memory of the game when they ordered outposts at the same moment. The error is also in the OpenSR Modpack.
 - Fixed a rare crash in long games. An AI empire could read the orders of a ship at the moment when the ship finished an order. The error is also in the original game.
