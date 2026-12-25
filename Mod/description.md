@@ -43,6 +43,7 @@ Less micromanagement, more empire. Licho's Edition takes the routine work off yo
 # AI
 - **Stronger AI empires:** in the OpenSR Modpack the AI grows slower and has smaller fleets than in the original game. Here it is about as strong as in the original game, without extra resources.
 - The AI builds tractor ships and collects free artifacts and asteroids with them.
+- **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment.
 
 # Other fixes
 - Guarded debris and derelict stations stay in place when the ship that guards them is destroyed.

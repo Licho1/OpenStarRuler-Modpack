@@ -269,10 +269,6 @@ abstract class Check {
 	double get_checkInTime() const { return _checkInTime; }
 }
 
-namespace SystemCheck {
-	array<SystemOrder@> allOrders;
-}
-
 final class SystemCheck : Check {
 	SystemAI@ ai;
 
@@ -422,19 +418,13 @@ final class SystemCheck : Check {
 
 	void addOrder(SystemOrder@ order) {
 		orders.insertLast(order);
-		SystemCheck::allOrders.insertLast(order);
 	}
 
 	void removeOrder(SystemOrder@ order) {
 		orders.remove(order);
-		SystemCheck::allOrders.remove(order);
 		@order = null;
 	}
 };
-
-namespace PlanetCheck {
-	array<PlanetOrder@> allOrders;
-}
 
 final class PlanetCheck : Check {
 	PlanetAI@ ai;
@@ -543,12 +533,10 @@ final class PlanetCheck : Check {
 
 	void addOrder(PlanetOrder@ order) {
 		orders.insertLast(order);
-		PlanetCheck::allOrders.insertLast(order);
 	}
 
 	void removeOrder(PlanetOrder@ order) {
 		orders.remove(order);
-		PlanetCheck::allOrders.remove(order);
 		@order = null;
 	}
 };
@@ -1215,33 +1203,11 @@ final class Infrastructure : AIComponent {
 		return null;
 	}
 
-	bool isBuilding(const OrbitalModule@ module) {
-		for (uint i = 0, cnt = SystemCheck::allOrders.length; i < cnt; ++i) {
-			auto@ orbital = cast<IOrbitalConstruction>(SystemCheck::allOrders[i].info);
-			if (orbital !is null) {
-				if (orbital.module is module)
-					return true;
-			}
-		}
-		return false;
-	}
-
 	bool isBuilding(SystemCheck& sys, const OrbitalModule@ module) {
 		for (uint i = 0, cnt = sys.orders.length; i < cnt; ++i) {
 			auto@ orbital = cast<IOrbitalConstruction>(sys.orders[i].info);
 			if (orbital !is null) {
 				if (orbital.module is module)
-					return true;
-			}
-		}
-		return false;
-	}
-
-	bool isBuilding(const ConstructionType@ consType) {
-		for (uint i = 0, cnt = PlanetCheck::allOrders.length; i < cnt; ++i) {
-			auto@ generic = cast<IGenericConstruction>(PlanetCheck::allOrders[i].info);
-			if (generic !is null) {
-				if (generic.construction is consType)
 					return true;
 			}
 		}
