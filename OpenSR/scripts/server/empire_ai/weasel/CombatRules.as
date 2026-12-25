@@ -35,8 +35,6 @@ final class CombatRules {
 	double gatherSpread = 8.0;
 	//How long it takes from the gathering until the fleets stop a capture (in seconds)
 	double gatherApproach = 35.0;
-	//Part of the planned strength that has to be at the gathering when its time is over
-	double gatherPart = 0.8;
 	//How long a gathering waits when all fleets are there but too weak (in seconds)
 	double gatherExtraTime = 20.0;
 

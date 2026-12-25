@@ -51,6 +51,7 @@ void main() {
 	attack();
 	delays();
 	gathering();
+	sameAnswer();
 	capture();
 	saves();
 	sanity();
@@ -178,6 +179,20 @@ void gathering() {
 	check(decideGathering(rules, 4, 4, 5, true, false, dl) == GR_Abort, "time is over");
 	dl = gameTime - 1;
 	check(decideGathering(rules, 3.2, 4, 3, false, false, dl) == GR_Go, "time is over, enough are here");
+}
+
+//A gathering must not start a fight that is called off at once
+void sameAnswer() {
+	for(double theirs = 0.1; theirs < 9; theirs += 0.1) {
+		for(double value = 100; value < 7000; value *= 1.5) {
+			double need = neededStrength(rules, theirs, value, FLEET_COST);
+			BattleJudge j;
+			j.losing.due = 0;
+			array<FightOption@> o;
+			o.insertLast(fleet(0, true, true, false, need * 1.01));
+			check(j.decide(rules, o, theirs, value, INFINITY, false, false) == BD_Stay, "goes in and stays, enemy " + fixed(theirs, 1) + " value " + int(value));
+		}
+	}
 }
 
 void capture() {

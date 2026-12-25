@@ -305,6 +305,19 @@ uint decideGathering(const CombatRules& rules, double here, double total, double
 	return GR_Wait;
 }
 
+//The smallest strength with which a fight for this value is worth it
+double neededStrength(const CombatRules& rules, double theirs, double value, double moneyPerStrength) {
+	double low = 0, high = theirs * 4.0;
+	for(uint i = 0; i < 12; ++i) {
+		double middle = (low + high) * 0.5;
+		if(fightScore(rules, middle, theirs, value, middle * moneyPerStrength) > 0)
+			high = middle;
+		else
+			low = middle;
+	}
+	return high;
+}
+
 //Whether the fleets that wait should save the planet now, without the fleets that are still on the way.
 //rest: seconds until the last fleet is there, fallTime: seconds until the planet falls
 bool goesEarly(const CombatRules& rules, double here, double hereCost, double total, double totalCost, double rest, double theirs, double value, double fallTime) {

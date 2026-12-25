@@ -266,13 +266,17 @@ class Battle {
 				attacked = true;
 		}
 
-		uint result = decideGathering(ai.behavior.combat, here, sqrt(ourStrength), sqrt(enemyStrength) * gather.overkill,
-			allHere, attacked, gather.deadline);
-		if(result == GR_Wait && !isAttack) {
-			double value = 0, deadline = INFINITY;
+		double theirs = sqrt(enemyStrength), total = sqrt(ourStrength);
+		double needed = theirs * gather.overkill;
+		double value = 0, deadline = INFINITY;
+		if(!isAttack) {
 			bool mustFight = false;
 			war.stakes(system, value, deadline, mustFight);
-			if(goesEarly(ai.behavior.combat, here, hereCost, sqrt(ourStrength), totalCost, rest, sqrt(enemyStrength), value, deadline))
+			needed = mustFight || total <= 0 ? 0.0 : neededStrength(ai.behavior.combat, theirs, value, totalCost / total);
+		}
+		uint result = decideGathering(ai.behavior.combat, here, total, needed, allHere, attacked, gather.deadline);
+		if(result == GR_Wait && !isAttack) {
+			if(goesEarly(ai.behavior.combat, here, hereCost, total, totalCost, rest, theirs, value, deadline))
 				result = GR_Go;
 		}
 		if(result == GR_Wait)
@@ -715,11 +719,8 @@ class Battle {
 		array<FleetAI@> chosen;
 		for(uint i = 0; i < plan.count; ++i)
 			chosen.insertLast(candidates[options[i].index]);
-		if(decision == BD_Gather) {
-			//The plan is already worth it, so we go when most of its strength is there
-			war.startRelief(this, chosen, mustFight ? 0.0
-				: min(plan.strength / sqrt(enemyStrength) * ai.behavior.combat.gatherPart, sqrt(ai.behavior.attackStrengthOverkill)));
-		}
+		if(decision == BD_Gather)
+			war.startRelief(this, chosen);
 		for(uint i = 0, cnt = chosen.length; i < cnt; ++i) {
 			if(!has(chosen[i]))
 				join(ai, war, chosen[i]);
@@ -982,7 +983,7 @@ class War : AIComponent {
 	}
 
 	//Brings the fleets of a defense together outside the system. Fleets that are inside leave it.
-	void startRelief(Battle@ battle, array<FleetAI@>& chosen, double overkill) {
+	void startRelief(Battle@ battle, array<FleetAI@>& chosen) {
 		Region@ target = battle.system.obj;
 		vec3d from;
 		for(uint i = 0, cnt = chosen.length; i < cnt; ++i) {
@@ -994,7 +995,6 @@ class War : AIComponent {
 			from = chosen[chosen.length - 1].obj.position - target.position;
 		battle.gather.place(ai, target, from + target.position, 0.0);
 		battle.gather.slots = 0;
-		battle.gather.overkill = overkill;
 		battle.gather.active = true;
 		for(uint i = 0, cnt = battle.fleets.length; i < cnt; ++i) {
 			auto@ miss = battle.fleets[i];

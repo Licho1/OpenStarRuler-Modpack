@@ -123,7 +123,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 	}
 	double enemy = c.enemy, enemyTotal = c.enemy, captured = 0, retake = 0;
 	bool secondCame = c.second <= 0, active = policy != P_Never, gathering = false, started = false;
-	double gatherDeadline = 0, gatherNeed = 0, nextWeigh = 0, nextDecision = 0;
+	double gatherDeadline = 0, nextWeigh = 0, nextDecision = 0;
 	Reaction attack;
 	BattleJudge judge;
 	CaptureWatch watch;
@@ -258,7 +258,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 					rest = max(rest, f.where == W_Leaving ? f.timer : f.eta - GATHER_FLIGHT);
 				}
 			}
-			uint r = decideGathering(rules, here, all, enemy * gatherNeed, allHere, false, gatherDeadline);
+			uint r = decideGathering(rules, here, all, neededStrength(rules, enemy, out_.planetLost ? c.value * rules.retakeValueFactor : c.value, FLEET_COST), allHere, false, gatherDeadline);
 			if(r == GR_Wait && !out_.planetLost && goesEarly(rules, here, hereCost, all, allCost, rest, enemy, c.value, fallTime))
 				r = GR_Go;
 			if(r == GR_Wait)
@@ -351,7 +351,6 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 		}
 		if(d == BD_Gather) {
 			gathering = true;
-			gatherNeed = min(judge.plan.strength / enemy * rules.gatherPart, 1.22);
 			gatherDeadline = gameTime + min(judge.plan.arrival * 1.25 + 30.0, 240.0);
 			if(judge.plan.arrival + rules.gatherApproach < fallTime)
 				gatherDeadline = min(gatherDeadline, gameTime + fallTime - rules.gatherApproach);
@@ -473,7 +472,7 @@ void regret() {
 //Changes one number at a time
 void sweep() {
 	array<string> names = {"as it is", "withdrawLoss 0.15", "withdrawLoss 0.25", "withdrawLoss 0.5", "changeMargin 0", "changeMargin 0.2", "winSharpness 3.5", "winSharpness 7",
-		"gatherPart 0.6", "gatherPart 0.95", "retakeValue 0.1", "retakeValue 0.6", "fleetUseCost 0", "fleetUseCost 0.1", "gatherSpread 4", "gatherSpread 20",
+		"lossSpeed / 2", "lossSpeed * 2", "retakeValue 0.2", "retakeValue 0.8", "fleetUseCost 0", "fleetUseCost 0.1", "gatherSpread 4", "gatherSpread 20",
 		"fallTimeGuess 50", "fallTimeGuess 130", "delay 4", "delay 30", "delay 60", "lossExponent 1.25", "lossExponent 1.75"};
 	for(uint i = 0; i < names.length; ++i) {
 		CombatRules r;
@@ -485,10 +484,10 @@ void sweep() {
 			case 5: r.changeMargin = 0.2; break;
 			case 6: r.winSharpness = 3.5; break;
 			case 7: r.winSharpness = 7; break;
-			case 8: r.gatherPart = 0.6; break;
-			case 9: r.gatherPart = 0.95; break;
-			case 10: r.retakeValueFactor = 0.1; break;
-			case 11: r.retakeValueFactor = 0.6; break;
+			case 8: r.lossSpeed /= 2; break;
+			case 9: r.lossSpeed *= 2; break;
+			case 10: r.retakeValueFactor = 0.2; break;
+			case 11: r.retakeValueFactor = 0.8; break;
 			case 12: r.fleetUseCost = 0; break;
 			case 13: r.fleetUseCost = 0.1; break;
 			case 14: r.gatherSpread = 4; break;
