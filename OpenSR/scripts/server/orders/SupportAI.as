@@ -10,6 +10,9 @@ const double MAX_LEADER_RESCUE_DIST_SQ = MAX_LEADER_RESCUE_DIST * MAX_LEADER_RES
 const double MAX_SUPPORT_ABANDON_DIST = 2500.0;
 const double MAX_SUPPORT_ABANDON_DIST_SQ = MAX_SUPPORT_ABANDON_DIST * MAX_SUPPORT_ABANDON_DIST;
 
+//Time that a support ship has to catch up with its leader, for example when a shipyard finished it after the fleet left
+const double SUPPORT_CATCH_UP_TIME = 3.0 * 60.0;
+
 enum SupportOrder {
 	SO_Idle,
 	SO_Attack,
@@ -21,6 +24,8 @@ enum SupportOrder {
 
 tidy class SupportAI : Component_SupportAI, Savable {
 	double expire_progress = 0;
+	//How long the leader has been too far away. Not saved: a loaded ship gets the full time again
+	double behindTime = 0;
 	bool findLeader = true;
 	bool leaderDelta = false;
 	vec3d newOffset;
@@ -430,11 +435,17 @@ tidy class SupportAI : Component_SupportAI, Savable {
 		}
 
 		if(leader !is null) {
+			bool isBehind = ship.position.distanceToSQ(leader.position) > abandonDist
+					&& (ship.region is null || ship.region !is leader.region)
+					&& !ship.isFTLing && (!leader.isShip || !cast<Ship>(leader).isFTLing);
+			if(isBehind)
+				behindTime += time;
+			else
+				behindTime = 0;
+
 			if(leader.owner !is obj.owner
-				|| (ship.position.distanceToSQ(leader.position) > abandonDist
-						&& (ship.region is null || ship.region !is leader.region)
-						&& !ship.isFTLing && (!leader.isShip || !cast<Ship>(leader).isFTLing))
-						&& (!detached || order == SO_Idle) && !obj.inCombat) {
+				|| (isBehind && behindTime > SUPPORT_CATCH_UP_TIME
+						&& (!detached || order == SO_Idle) && !obj.inCombat)) {
 				//We tell the leader we died, as we are being abandoned and will probably die
 				leader.unregisterSupport(obj, true);
 				auto@ prevLeader = leader;
@@ -442,6 +453,7 @@ tidy class SupportAI : Component_SupportAI, Savable {
 				@leader = null;
 				leaderId = 0;
 				ship.triggerLeaderChange(prevLeader, null);
+				behindTime = 0;
 			}
 			else {
 				double fleetRad = leader.getFormationRadius();

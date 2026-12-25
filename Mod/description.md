@@ -20,6 +20,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 # Fixes: support ships and auto-buy
 - **Balanced fleets.** Auto-buy spreads the money evenly between your support ship designs in each fleet, instead of buying mostly one design. A design you add catches up with the others. A design you retire is no longer bought or rebuilt.
 - **Refill after battle.** Auto-buy replaces lost ships also when the fleet was full before the battle. Ships you bought by hand come back first, the rest is filled evenly between your designs.
+- **Late support ships catch up.** A support ship that is finished after its fleet has left flies after it and joins it. In the original game such ships are often cut off on the way and destroyed.
 - **No idle shipyard.** Auto-buy starts the next support ship right after the previous one is done.
 
 # Smarter AI
