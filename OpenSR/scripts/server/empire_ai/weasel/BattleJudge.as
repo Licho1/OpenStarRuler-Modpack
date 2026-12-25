@@ -264,6 +264,8 @@ final class BattleJudge {
 			if(going < (regroup ? plan.score : 0.0) - leaving) {
 				if(!losing.ready(rules, true))
 					return BD_Stay;
+				//The fight after the gathering is a new event
+				losing.ready(rules, false);
 				return regroup ? BD_Gather : BD_Withdraw;
 			}
 		}

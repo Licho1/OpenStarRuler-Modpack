@@ -20,6 +20,9 @@ final class CombatRules {
 
 	//How much the loss of enemy ships is worth to us, compared to our own ships
 	double enemyLossWeight = 0.6;
+	//An attack is worth at least this part of the cost of its fleets. Attacks start only when we are clearly stronger,
+	//so expensive fleets must not turn back only because they are expensive.
+	double attackValuePart = 0.25;
 	//Every planet is worth this much, because a new one costs money and time, and a single small ship must not get planets for free
 	double minPlanetValue = 100.0;
 	//How much of the value of a planet is left when we have to take it back

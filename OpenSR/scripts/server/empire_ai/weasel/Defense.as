@@ -18,6 +18,10 @@ final class SystemDefense {
 	CaptureWatch capture;
 	//The most that our planets here were worth since the attack began
 	double value = 0;
+	//Their worth now, calculated again after a few seconds
+	double owned = 0;
+	bool home = false;
+	double ownedTime = -1000;
 
 	void save(SaveFile& file) {
 		file << region;

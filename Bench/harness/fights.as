@@ -352,8 +352,6 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 		if(d == BD_Gather) {
 			gathering = true;
 			gatherDeadline = gameTime + min(judge.plan.arrival * 1.25 + 30.0, 240.0);
-			if(judge.plan.arrival + rules.gatherApproach < fallTime)
-				gatherDeadline = min(gatherDeadline, gameTime + fallTime - rules.gatherApproach);
 		}
 	}
 

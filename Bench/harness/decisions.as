@@ -49,6 +49,8 @@ void main() {
 	inFight();
 	hysteresis();
 	attack();
+	expensive();
+	delayAfterGathering();
 	delays();
 	gathering();
 	sameAnswer();
@@ -143,6 +145,30 @@ void attack() {
 	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); add(o, group(2, 10)); expect("attack: even fight, two fleets are next to it", ask(j, o, 3, 1000, INFINITY, false, true), BD_Fight); }
 	{ BattleJudge j; auto@ o = group(3, 0, true, true, true); add(o, group(2, 200)); expect("attack: even fight, over before two more fleets come", ask(j, o, 3, 1000, INFINITY, false, true), BD_Stay); }
 	{ BattleJudge j; auto@ o = group(4, 0, true, true, true); add(o, group(4, 100)); uint d = ask(j, o, 5, 1000, INFINITY, false, true); check(d != BD_Gather, "an attack does not gather again"); }
+}
+
+//Expensive fleets start an attack at 1.22 times the strength, and then go on
+void expensive() {
+	for(double cost = 500; cost < 100000; cost *= 2) {
+		array<FightOption@> o;
+		auto@ f = fleet(100, true);
+		f.cost = cost;
+		o.insertLast(f);
+		BattleJudge j;
+		j.losing.due = 0;
+		check(j.decide(rules, o, 1.0 / 1.22, max(1000.0, cost * rules.attackValuePart), INFINITY, false, true) == BD_Stay, "attack goes on, cost " + int(cost));
+	}
+}
+
+//The enemy gets stronger while we gather: a new event with its own delay
+void delayAfterGathering() {
+	BattleJudge j;
+	auto@ o = group(2, 0, true, true, true); add(o, group(3, 60));
+	check(ask(j, o, 3.5, 3000) == BD_Gather, "gathers");
+	gameTime += 90;
+	auto@ all = group(5, 0, true, true);
+	check(j.decide(rules, all, 12, 3000, INFINITY, false, false) == BD_Stay, "does not react at once after the gathering");
+	check(ask(j, all, 12, 3000) == BD_Withdraw, "but later");
 }
 
 void delays() {
