@@ -1,4 +1,4 @@
-# Unreleased
+# 1.3
 - The AI empires are stronger than in the OpenSR Modpack, close to the original game. They build a second factory early again, spend on fleets, colonize without long breaks, give up at most one planet at a time when they are in debt, and build outposts, moon bases and tractor ships only when they can afford them.
 - On Hard and higher difficulties, the AI empires build most of the flagships that they order. In the original game more than half of these orders fail, because the new design is too expensive or the money goes to planets first.
 - Auto-collect takes parts of the Revenant first, then other artifacts, then asteroids with resources, and asteroids with ore last. Before, it could start with a nearby ore asteroid.
