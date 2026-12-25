@@ -29,6 +29,7 @@ class Stage {
 	bool losePlanet = false; // the human still has to take a planet of the AI
 	bool blind = false; // the AI loses sight of the target 60 seconds after the start
 	bool insideAtLoad = false;
+	uint loadTicks = 0;
 	array<double> entered; // first time of every AI fleet in the target system
 };
 Stage s;
@@ -422,8 +423,9 @@ bool test_loaded(double elapsed) {
 				}
 			}
 		}
-		// The strength of the fleets is known after some ticks
-		if((s.aiFleets.length < 4 || s.humanFleets.length < 2) && elapsed < 15.0)
+		// The strength of the fleets is known after some ticks. The first ticks after a load can be long, so count them.
+		s.loadTicks += 1;
+		if((s.aiFleets.length < 4 || s.humanFleets.length < 2) && s.loadTicks < 100)
 			return false;
 		s.phase = 1;
 		gameSpeed = SPEED;
