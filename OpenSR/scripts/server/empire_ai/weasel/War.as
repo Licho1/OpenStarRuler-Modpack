@@ -886,8 +886,12 @@ class War : AIComponent {
 				}
 
 				//Make the attack with our fleets
-				if(best !is null)
-					attack(best);
+				if(best !is null) {
+					//The known strength can be a minute old, so look again before we send the fleets
+					best.strengthCheck(ai, minInterval=0.0);
+					if(ourStrength >= best.enemyStrength * ai.behavior.attackStrengthOverkill)
+						attack(best);
+				}
 				else if(scout !is null && currentScout is null) {
 					if(log)
 						ai.print("War requests scout to flyby "+scout.obj.name);
