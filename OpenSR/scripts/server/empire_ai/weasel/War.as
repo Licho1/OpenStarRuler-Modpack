@@ -17,7 +17,6 @@ import empire_ai.weasel.Gathering;
 import regions.regions;
 import saving;
 
-from orders import OrderType;
 
 class BattleMission : Mission {
 	Region@ battleIn;
@@ -30,6 +29,8 @@ class BattleMission : Mission {
 	//Place in the line of a gathering attack, and whether the fleet is there
 	uint slot = 0;
 	bool gathered = false;
+	//Flying around the enemy system on the way to the line
+	bool detour = false;
 
 	void save(Fleets& fleets, SaveFile& file) override {
 		file << battleIn;
@@ -41,6 +42,7 @@ class BattleMission : Mission {
 		file << arrived;
 		file << slot;
 		file << gathered;
+		file << detour;
 	}
 
 	void load(Fleets& fleets, SaveFile& file) override {
@@ -54,6 +56,7 @@ class BattleMission : Mission {
 		if(file >= SV_0165) {
 			file >> slot;
 			file >> gathered;
+			file >> detour;
 		}
 	}
 };
@@ -179,16 +182,10 @@ class Battle {
 	void moveToGather(AI& ai, War& war, BattleMission@ miss) {
 		Object@ obj = miss.fleet.obj;
 		vec3d position = gather.waitPosition(ai, miss.slot);
+		miss.detour = !miss.detour && gather.isBlocked(system.obj, obj.position, position);
+		if(miss.detour)
+			position = gather.aroundPosition(system.obj, obj.position, position);
 		@miss.move = war.movement.move(obj, position, MP_Critical);
-		if(obj.firstOrderType == OT_Move && gather.isBlocked(system.obj, obj.position, position)) {
-			//Fly around the enemy system
-			vec3d around = position - system.obj.position;
-			around = quaterniond_fromAxisAngle(vec3d_up(), pi * 0.5) * around;
-			if(around.dot(obj.position - system.obj.position) < 0)
-				around *= -1.0;
-			obj.addMoveOrder(system.obj.position + around);
-			obj.addMoveOrder(position, append=true);
-		}
 	}
 
 	//Updates what we know about the enemy in the system
@@ -231,8 +228,10 @@ class Battle {
 				+" vs their "+standardize(enemyStrength * 0.001, true), system.obj);
 
 		if(result == GR_Go) {
-			for(uint i = 0, cnt = fleets.length; i < cnt; ++i)
+			for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+				fleets[i].detour = false;
 				@fleets[i].move = war.movement.move(fleets[i].fleet.obj, gather.attackPosition(ai, fleets[i].slot), MP_Critical);
+			}
 			return true;
 		}
 
@@ -310,6 +309,10 @@ class Battle {
 					continue;
 				}
 				if(miss.move.completed) {
+					if(gather.active && miss.detour) {
+						moveToGather(ai, war, miss);
+						continue;
+					}
 					if(gather.active)
 						miss.gathered = true;
 					else

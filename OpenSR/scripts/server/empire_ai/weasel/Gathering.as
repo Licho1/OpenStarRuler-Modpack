@@ -75,6 +75,14 @@ final class Gathering {
 		return (from + dir * along).distanceTo(target.position) < target.radius;
 	}
 
+	//A point beside the enemy system for a flight in two parts, on the side of 'from'
+	vec3d aroundPosition(Region& target, const vec3d& from, const vec3d& to) {
+		vec3d around = quaterniond_fromAxisAngle(vec3d_up(), pi * 0.5) * (to - target.position);
+		if(around.dot(from - target.position) < 0)
+			around *= -1.0;
+		return target.position + around * 1.3;
+	}
+
 	//here: strength of the fleets on the line, total: strength with the fleets on the way
 	uint decide(AI& ai, double here, double total, double enemy, bool allHere, bool attacked) {
 		double needed = enemy * ai.behavior.attackStrengthOverkill;

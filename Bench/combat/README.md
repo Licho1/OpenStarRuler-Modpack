@@ -18,9 +18,15 @@ python Bench\combat\staged.py base
 | piecemeal | 4 AI fleets start in 4 systems, the target is held by 2 fleets | gathers first, loses about 15 % of its strength |
 | together | The same, but all 4 AI fleets start at home. A control for piecemeal | the same |
 | fortress | 2 AI fleets are ready, the target is held by 5. 6 more AI fleets have no supplies | does not attack |
+| calloff | Like piecemeal, but 6 more human fleets arrive when the first AI fleet is at the target, and leave after 200 seconds | calls the attack off, attacks again later |
+| blind_piecemeal, blind_calloff | The same, but the AI loses sight of the target 60 seconds after the start | the same; in blind_calloff it finds the new fleets only when it enters, and withdraws |
 | retreat | 3 AI fleets attack 1 fleet, 8 human fleets arrive 10 seconds after the first shot | gets most of its fleets out |
 | defend_weak | 2 human fleets besiege an AI planet, 4 AI fleets are in other systems | wins with small losses |
 | defend_strong | The same with 8 human fleets | keeps its fleets, gives the planet up |
+
+`save` is piecemeal with a save when the first AI fleet is at the target. `run.ps1` then loads the save in a second run (`loaded`) and checks that the fleets
+still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
+`-Difficulty 0..3` sets the difficulty of the AI (default 2, Hard).
 
 The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
 

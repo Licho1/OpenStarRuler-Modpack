@@ -26,6 +26,9 @@ class Stage {
 	// What starts when all fleets are complete
 	bool starting = false, startWar = false, startProvoke = false;
 	double intruderUntil = -1;
+	bool blind = false; // the AI loses sight of the target 60 seconds after the start
+	bool insideAtLoad = false;
+	array<double> entered; // first time of every AI fleet in the target system
 };
 Stage s;
 
@@ -217,6 +220,17 @@ bool watch(double maxTime, double quiet = 60.0) {
 			s.intruder.destroy();
 		@s.intruder = null;
 	}
+	if(s.blind && gameTime > s.begin + 60.0) {
+		s.blind = false;
+		s.target.revokeVision(s.ai);
+		testLog(t()+" BLIND");
+	}
+	while(s.entered.length < s.aiFleets.length)
+		s.entered.insertLast(0.0);
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		if(s.entered[i] == 0 && s.aiFleets[i].valid && s.aiFleets[i].region is s.target)
+			s.entered[i] = gameTime;
+	}
 	drain();
 	sample();
 	bool fight = false;
@@ -242,10 +256,19 @@ bool watch(double maxTime, double quiet = 60.0) {
 
 bool finish(const string& name) {
 	double ai = strength(s.aiFleets), human = strength(s.humanFleets) + guardStrength();
+	double first = INFINITY, last = 0;
+	uint num = 0;
+	for(uint i = 0; i < s.entered.length; ++i) {
+		if(s.entered[i] == 0)
+			continue;
+		num += 1;
+		first = min(first, s.entered[i]);
+		last = max(last, s.entered[i]);
+	}
 	string owner = s.planet is null ? "-" : (s.planet.owner is s.ai ? "ai" : (s.planet.owner is s.human ? "human" : "none"));
 	testLog(t()+" RESULT scenario="+name+" aiStart="+int(s.aiStart)+" aiLeft="+int(ai)+" aiAlive="+alive(s.aiFleets)+"/"+s.aiFleets.length
 		+" humanStart="+int(s.humanStart)+" humanLeft="+int(human)+" humanAlive="+alive(s.humanFleets)+"/"+s.humanFleets.length
-		+" contact="+(s.contact < 0 ? -1 : int(s.contact - s.begin))+" planet="+owner+" length="+int(gameTime - s.begin));
+		+" contact="+(s.contact < 0 ? -1 : int(s.contact - s.begin))+" planet="+owner+" length="+int(gameTime - s.begin)+" entered="+num+" spread="+(num > 0 ? int(last - first) : -1));
 	gameSpeed = 1.0;
 	return true;
 }
@@ -330,9 +353,10 @@ bool attackBegins() {
 }
 
 // Like piecemeal, but six more human fleets arrive when the first AI fleet is at the target. They leave after 200 seconds.
-bool test_calloff(double elapsed) {
+bool test_calloff(double elapsed) { return calloff(elapsed, "calloff"); }
+bool calloff(double elapsed, const string& name) {
 	if(s.phase < 2)
-		return fourAgainstTwo(elapsed, true, "calloff");
+		return fourAgainstTwo(elapsed, true, name);
 	if(s.phase == 2 && attackBegins()) {
 		s.phase = 3;
 		s.trigger = gameTime + 200.0;
@@ -348,7 +372,7 @@ bool test_calloff(double elapsed) {
 		}
 		testLog(t()+" GUESTS LEFT ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets));
 	}
-	return watch(900.0, 250.0) && finish("calloff");
+	return watch(900.0, 250.0) && finish(name);
 }
 
 // Like piecemeal, but the game is saved when the first AI fleet is at the target. run.ps1 then loads it and runs "loaded".
@@ -414,9 +438,32 @@ bool test_loaded(double elapsed) {
 		testCheck(s.humanFleets.length == 2, "human fleets in the save: "+s.humanFleets.length);
 		s.begin = gameTime;
 		s.lastFight = gameTime;
+		s.insideAtLoad = present(s.aiFleets, s.target) != 0;
 		testLog(t()+" LOADED inside="+present(s.aiFleets, s.target));
 	}
-	return watch(600.0, 150.0) && finish("loaded");
+	if(!watch(600.0, 150.0))
+		return false;
+	finish("loaded");
+	// A save during the gathering: all fleets must still enter together
+	if(!s.insideAtLoad) {
+		double first = INFINITY, last = 0;
+		for(uint i = 0; i < s.entered.length; ++i) {
+			first = min(first, s.entered[i]);
+			last = max(last, s.entered[i]);
+		}
+		testCheck(first > 0 && last - first < 30.0, "the fleets entered together: "+first+" to "+last);
+	}
+	return true;
+}
+
+// The same fights, but the AI loses sight of the target before the attack
+bool test_blind_piecemeal(double elapsed) {
+	s.blind = s.blind || s.phase == 0;
+	return fourAgainstTwo(elapsed, true, "blind_piecemeal");
+}
+bool test_blind_calloff(double elapsed) {
+	s.blind = s.blind || s.phase == 0;
+	return calloff(elapsed, "blind_calloff");
 }
 
 bool test_piecemeal(double elapsed) { return fourAgainstTwo(elapsed, true, "piecemeal"); }
