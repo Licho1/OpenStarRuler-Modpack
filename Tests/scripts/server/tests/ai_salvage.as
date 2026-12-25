@@ -116,9 +116,16 @@ bool test_ai_collects_artifact(double elapsed) {
 	return false;
 }
 
-//Without help, AI empires build their own tractor ships once there is free cargo
+//Rich AI empires build their own tractor ships once there is free cargo
 //near their space, and put them on Auto-collect.
 bool test_ai_builds_tractor(double elapsed) {
+	if(elapsed == 0) {
+		//Tractor ships wait until the empire can afford them
+		for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+			if(isAIEmpire(getEmpire(i)))
+				getEmpire(i).modTotalBudget(+3000, MoT_Misc);
+		}
+	}
 	if(elapsed == 0 || gameSpeed < 10.0)
 		gameSpeed = 20.0;
 	for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {

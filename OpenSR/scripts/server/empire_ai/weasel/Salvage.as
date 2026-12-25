@@ -10,6 +10,7 @@ import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.Fleets;
 import empire_ai.weasel.Systems;
 import empire_ai.weasel.Construction;
+import empire_ai.weasel.Budget;
 
 import orders;
 import tractor_tow;
@@ -83,6 +84,7 @@ class Salvage : AIComponent {
 	Fleets@ fleets;
 	Systems@ systems;
 	Construction@ construction;
+	Budget@ budget;
 
 	array<BuildFlagship@> constructing;
 	double lostAt = -INFINITY;
@@ -94,6 +96,7 @@ class Salvage : AIComponent {
 		@fleets = cast<Fleets>(ai.fleets);
 		@systems = cast<Systems>(ai.systems);
 		@construction = cast<Construction>(ai.construction);
+		@budget = cast<Budget>(ai.budget);
 
 		//Star Children have no planet shipyards for flagships.
 		if(ai.empire.hasTrait(getTraitID("StarChildren")))
@@ -201,9 +204,13 @@ class Salvage : AIComponent {
 		const Design@ dsg = getDesign();
 		if(dsg is null)
 			return;
+		//The maintenance is high, so the empire needs a good budget also after it pays for the ship.
+		if(ai.empire.EstNextBudget - int(ceil(dsg.total(HV_MaintainCost))) < budget.highThreshold)
+			return;
 		if(log)
 			ai.print("Build tractor ship for "+knownCargo+" free objects");
-		constructing.insertLast(construction.buildFlagship(dsg, priority=0.5));
+		//Priority 1.0, because the budget pays requests with a lower priority without checking the money.
+		constructing.insertLast(construction.buildFlagship(dsg, priority=1.0));
 	}
 };
 

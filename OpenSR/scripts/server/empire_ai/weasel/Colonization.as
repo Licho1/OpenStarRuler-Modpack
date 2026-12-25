@@ -167,7 +167,7 @@ final class Colonization : AIComponent {
 	bool queueColonization = true;
 
 	// BEGIN NON-MIT CODE - SOI (AI)
-	//Colonization focus
+	//Not used, only keeps the save format
 	private uint _phase = CP_Expansion;
 
 	//Territory request data
@@ -879,89 +879,49 @@ final class Colonization : AIComponent {
 		return null;
 	}
 
+	// BEGIN NON-MIT CODE - SOI (AI)
+	//Abandon the planet that is the least useful for our budget
+	void abandonWorstPlanet() {
+		auto@ homeworld = ai.empire.Homeworld;
+		Planet@ worst;
+		uint worstRank = 3;
+		for (uint i = 0, cnt = planets.planets.length; i < cnt; i++) {
+			auto@ pl = planets.planets[i].obj;
+			if (pl is homeworld)
+				continue;
+			int resId = pl.primaryResourceType;
+			if (resId == -1)
+				continue;
+			const ResourceType@ type = getResource(resId);
+			uint rank = 3;
+			if ((type.cls is scalableClass || type.level > 0) && pl.resourceLevel == 0)
+				rank = 0;
+			else if ((type.cls is foodClass || type.cls is waterClass) && !pl.primaryResourceExported)
+				rank = 1;
+			else if (!(type.cls is foodClass || type.cls is waterClass || type.cls is scalableClass) && type.level == 0
+					&& !pl.primaryResourceExported)
+				rank = 2;
+			if (rank < worstRank) {
+				worstRank = rank;
+				@worst = pl;
+			}
+		}
+		if (worst !is null) {
+			if (log)
+				ai.print("Colonization: negative budget, abandoning planet", worst);
+			worst.forceAbandon();
+		}
+	}
+	// END NON-MIT CODE
+
 	void turn() {
 		//Figure out how much we can colonize
 		remainColonizations = ai.behavior.maxColonizations;
 
 		// BEGIN NON-MIT CODE - SOI (AI)
-		//Decide colonization phase
-		if (_phase == CP_Expansion) {
-			if (ai.empire.EstNextBudget < budget.criticalThreshold) {
-				remainColonizations = 0;
-				_phase = CP_Stabilization;
-				if (log)
-					ai.print("Colonization: entering stabilization phase with estimated next budget: " + ai.empire.EstNextBudget);
-			}
-			else if (ai.empire.EstNextBudget < budget.lowThreshold) {
-				remainColonizations = 1;
-				if (log)
-					ai.print("Colonization: continuing expansion phase with estimated next budget: " + ai.empire.EstNextBudget);
-			}
-			else if (ai.empire.EstNextBudget < budget.mediumThreshold) {
-				remainColonizations = min(2, ai.behavior.maxColonizations);
-				if (log)
-					ai.print("Colonization: continuing expansion phase with estimated next budget: " + ai.empire.EstNextBudget);
-			}
-		}
-		else if (_phase == CP_Stabilization) {
-			if (ai.empire.RemainingBudget > budget.mediumThreshold) {
-				_phase = CP_Expansion;
-				if (log)
-					ai.print("Colonization: entering expansion phase with budget: " + ai.empire.RemainingBudget);
-			}
-			else {
-				remainColonizations = 1;
-				if (log)
-					ai.print("Colonization: continuing stabilization phase with budget: " + ai.empire.RemainingBudget);
-			}
-		}
-
-		if (ai.empire.EstNextBudget <= 0) {
-			//We are in trouble. Abandon planets sucking budget up
-			if (log)
-				ai.print("Colonization: negative budget, abandoning planets");
-			auto@ homeworld = ai.empire.Homeworld;
-			for (uint i = 0, cnt = planets.planets.length; i < cnt; i++) {
-				auto@ pl = planets.planets[i].obj;
-				if (pl is homeworld)
-					continue;
-				int resId = pl.primaryResourceType;
-				if(resId == -1)
-					continue;
-				const ResourceType@ type = getResource(resId);
-				if ((type.cls is scalableClass || type.level > 0) && pl.resourceLevel == 0) {
-					pl.forceAbandon();
-				}
-			}
-			//If we are still in trouble, abandon more planets
-			if (ai.empire.EstNextBudget <= 0) {
-				for (uint i = 0, cnt = planets.planets.length; i < cnt; i++) {
-					auto@ pl = planets.planets[i].obj;
-					if (pl is homeworld)
-						continue;
-					int resId = pl.primaryResourceType;
-					if(resId == -1)
-						continue;
-					const ResourceType@ type = getResource(resId);
-					if ((type.cls is foodClass || type.cls is waterClass) && !pl.primaryResourceExported)
-						pl.forceAbandon();
-				}
-				//More!
-				if (ai.empire.EstNextBudget <= 0) {
-					for (uint i = 0, cnt = planets.planets.length; i < cnt; i++) {
-						auto@ pl = planets.planets[i].obj;
-						if (pl is homeworld)
-							continue;
-						int resId = pl.primaryResourceType;
-						if(resId == -1)
-							continue;
-						const ResourceType@ type = getResource(resId);
-						if (!(type.cls is foodClass || type.cls is waterClass || type.cls is scalableClass) && type.level == 0)
-							pl.forceAbandon();
-					}
-				}
-			}
-		}
+		//Give up at most one planet per budget cycle, the lost income shows only in the next one
+		if (ai.empire.EstNextBudget <= 0)
+			abandonWorstPlanet();
 
 		//Check if we need to push for territory
 		if (shouldForceExpansion()) {
