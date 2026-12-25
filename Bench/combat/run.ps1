@@ -1,10 +1,11 @@
 # Runs combat bench games without a window, at most -Max at a time, at low priority.
 #   natural games (5 AIs, 45 game minutes):  run.ps1 -Arm base -Count 3 [-Aggressive]
 #   staged fights (1 AI against a human stand-in, about one minute):  run.ps1 -Arm base -Count 3 -Scenario piecemeal,fortress
+# -Behavior sets the AI option of the game setup for the staged fights
 # -AiLog adds the messages of the AI about war, relations, military and fleets
 # Raw output: C:\temp\osr-combat\<run>. The [CB] and [SC] lines go to .cache\combat\<natural|scenario>\<run>.txt
 param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [int]$Max = 4, [int]$Timeout = 1200,
-	[string[]]$Scenario = @(), [switch]$Aggressive, [string]$ModpackDir = '', [switch]$AiLog)
+	[string[]]$Scenario = @(), [switch]$Aggressive, [ValidateSet('Aggressive','Default','Passive')][string]$Behavior = 'Aggressive', [string]$ModpackDir = '', [switch]$AiLog)
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $ModpackDir) { $ModpackDir = "$repo\OpenSR" }
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -15,6 +16,7 @@ Copy-Item -Recurse "$PSScriptRoot\tests" $tests
 $file = "$tests\scripts\shared\settings\game_settings.as"
 $text = Get-Content -Raw $file
 if ($Scenario.Count) { $text = $text.Replace('STAGED = false', 'STAGED = true') }
+if ($Behavior -ne 'Aggressive') { $text = $text.Replace('STAGED_FLAGS = AIF_Aggressive', $(if ($Behavior -eq 'Passive') { 'STAGED_FLAGS = AIF_Passive' } else { 'STAGED_FLAGS = 0' })) }
 if ($Aggressive) { $text = $text.Replace('AI_FLAGS = 0', 'AI_FLAGS = AIF_Aggressive') }
 [IO.File]::WriteAllText($file, $text)
 if ($AiLog) {

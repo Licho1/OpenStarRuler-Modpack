@@ -1,9 +1,10 @@
 import traits;
 import saving;
 
-//run.ps1 changes these two lines
+//run.ps1 changes these lines
 const bool STAGED = false;
 const int AI_FLAGS = 0;
+const int STAGED_FLAGS = AIF_Aggressive;
 
 enum EmpireType {
 	ET_Player,
@@ -304,7 +305,7 @@ class GameSettings : SettingsContainer, Serializable {
 				empires[i].shipset = i == 0 ? "Volkur" : "Gevron";
 				empires[i].type = i == 0 ? ET_Player : ET_WeaselAI;
 				empires[i].difficulty = 2;
-				empires[i].aiFlags = AIF_Aggressive;
+				empires[i].aiFlags = STAGED_FLAGS;
 			}
 		}
 		else {

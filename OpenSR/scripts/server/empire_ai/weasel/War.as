@@ -234,7 +234,7 @@ class Battle {
 				}
 				// END NON-MIT CODE
 				if(shouldRetreat) {
-					war.fleets.returnToBase(miss.fleet);
+					war.fleets.returnToBase(miss.fleet, MP_Critical);
 					fleets.removeAt(i);
 					miss.canceled = true;
 					--i; --cnt;
@@ -609,7 +609,7 @@ class War : AIComponent {
 				continue;
 			if(!flAI.readyForAction)
 				continue;
-			str += flAI.strength;
+			str += sqrt(flAI.strength);
 		}
 		return str * str;
 	}
@@ -782,7 +782,8 @@ class War : AIComponent {
 			if(miss !is null && miss.battleIn is battle.system.obj)
 				return 0.0;
 		}
-		else if(fleet.isHome && fleet.stationed is battle.system.obj) {
+
+		if(fleet.mission is null && fleet.isHome && fleet.stationed is battle.system.obj) {
 			//This should be allowed to fight always
 		}
 		else if(battle.curPriority >= MiP_Critical) {
@@ -802,11 +803,10 @@ class War : AIComponent {
 			}
 		}
 		else {
-			if(!fleet.readyForAction)
+			if(!fleet.isFitForBattle)
 				return 0.0;
 		}
-		double fleetStrength = fleet.strength;
-		if(battle.ourStrength + fleetStrength < battle.enemyStrength * ai.behavior.battleStrengthOverkill)
+		if(sqr(sqrt(battle.ourStrength) + sqrt(fleet.strength)) < battle.enemyStrength * ai.behavior.battleStrengthOverkill)
 			w *= 0.25;
 		return w;
 	}
@@ -835,7 +835,7 @@ class War : AIComponent {
 		}
 
 		//Change our behavior a little depending on the state
-		ai.behavior.remnantAllowArbitraryClear = !relations.isFightingWar(aggressive=true) && battles.length == 0;
+		ai.behavior.remnantAllowArbitraryClear = !relations.wantsAnyAttack() && battles.length == 0;
 
 		//Find any systems that need defending
 		//TODO: Defend allies at lowered priority
@@ -853,7 +853,7 @@ class War : AIComponent {
 		uint ready = fleets.countCombatReadyFleets();
 		if(ready != 0) {
 			//See if we can start a new attack
-			if(battles.length < ai.behavior.maxBattles && relations.isFightingWar(aggressive=true)
+			if(battles.length < ai.behavior.maxBattles && relations.wantsAnyAttack()
 					&& (battles.length == 0 || ready > ai.behavior.battleReserveFleets)) {
 				//Determine our own strength
 				ourStrength = getCombatReadyStrength();
@@ -871,7 +871,7 @@ class War : AIComponent {
 						continue;
 
 					auto@ relation = relations.get(intel.empire);
-					if(!relation.atWar || !relation.aggressive)
+					if(!relation.wantsAttack(ai))
 						continue;
 
 					for(uint n = 0, ncnt = intel.shared.length; n < ncnt; ++n) {

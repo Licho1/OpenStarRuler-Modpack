@@ -227,7 +227,7 @@ tidy final class DesignTarget {
 		}
 		
 		if(holes != 0)
-			w /= pow(0.9, double(holes));
+			w *= pow(0.9, double(holes));
 
 		//TODO: Check FTL
 

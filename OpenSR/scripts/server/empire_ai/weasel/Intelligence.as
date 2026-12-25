@@ -230,8 +230,9 @@ final class Intel {
 
 		if(acc < 0.6) {
 			//In low-accuracy situations, base it on the empire overall strength metric
-			theirStrength = empire.TotalMilitary;
-			ourStrength = ai.empire.TotalMilitary;
+			// This metric is the sum of the square roots of the fleet strengths
+			theirStrength = sqr(empire.TotalMilitary);
+			ourStrength = sqr(ai.empire.TotalMilitary);
 		}
 		else {
 			theirStrength = getPredictiveStrength(cutOff * 10.0);
@@ -346,7 +347,7 @@ final class Intel {
 	
 		//Try to update some stuff
 		SystemAI@ check;
-		double lru = 0;
+		double lru = INFINITY;
 
 		for(uint i = 0, cnt = shared.length; i < cnt; ++i) {
 			auto@ sys = shared[i];
@@ -481,6 +482,7 @@ class Intelligence : AIComponent {
 			minAcc = min(itl.accuracy(ai, this, cutOff), minAcc);
 		}
 
+		//Strengths of several empires add up as square roots, like the strengths of several fleets
 		double ourStrength = 0, theirStrength = 0;
 		for(uint i = 0, cnt = intel.length; i < cnt; ++i) {
 			auto@ itl = intel[i];
@@ -493,7 +495,7 @@ class Intelligence : AIComponent {
 			if(minAcc < 0.6)
 				str = itl.empire.TotalMilitary;
 			else
-				str = itl.getPredictiveStrength(cutOff * 10.0);
+				str = sqrt(itl.getPredictiveStrength(cutOff * 10.0));
 
 			if(itl.empire.mask & theirMask != 0)
 				theirStrength += str;
@@ -505,18 +507,18 @@ class Intelligence : AIComponent {
 			if(minAcc < 0.6)
 				ourStrength += ai.empire.TotalMilitary;
 			else
-				ourStrength += fleets.totalStrength;
+				ourStrength += sqrt(fleets.totalStrength);
 		}
 		if(theirMask & ai.empire.mask != 0) {
 			if(minAcc < 0.6)
 				theirStrength += ai.empire.TotalMilitary;
 			else
-				theirStrength += fleets.totalStrength;
+				theirStrength += sqrt(fleets.totalStrength);
 		}
 
 		if(theirStrength == 0)
 			return 10.0;
-		return ourStrength / theirStrength;
+		return sqr(ourStrength / theirStrength);
 	}
 
 	void turn() override {

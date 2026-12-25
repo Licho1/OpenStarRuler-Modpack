@@ -306,6 +306,17 @@ final class Relation {
 		return alliedTo & ai.empire.mask != 0;
 	}
 
+	//We did not start this war, but we are strong enough to attack them.
+	// Passive empires do this too: they never declare war, but they fight whoever declared war on them.
+	bool canCounterattack(AI& ai) {
+		return atWar && !aggressive && defeatable >= ai.behavior.counterattackOverkill;
+	}
+
+	//Whether we want to attack this empire in the current war
+	bool wantsAttack(AI& ai) {
+		return atWar && (aggressive || canCounterattack(ai));
+	}
+
 	bool canDeclareWar(AI& ai) {
 		if(empire.SubjugatedBy !is null)
 			return false;
@@ -454,6 +465,15 @@ class Relations : AIComponent {
 				if(!aggressive || relations[i].aggressive)
 					return true;
 			}
+		}
+		return false;
+	}
+
+	//Whether there is an empire that we want to attack
+	bool wantsAnyAttack() {
+		for(uint i = 0, cnt = relations.length; i < cnt; ++i) {
+			if(relations[i] !is null && relations[i].wantsAttack(ai))
+				return true;
 		}
 		return false;
 	}
@@ -829,6 +849,9 @@ class Relations : AIComponent {
 			if(!isOffer) {
 				if(other.defeatable < 0.5 || other.hate < 50.0)
 					accept = true;
+				//They took more from us than we took back, and we can still fight for it
+				if(other.warLost > other.warTaken && other.canCounterattack(ai))
+					accept = false;
 			}
 		}
 		return accept;
