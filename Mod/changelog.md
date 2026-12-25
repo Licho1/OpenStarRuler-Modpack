@@ -1,6 +1,7 @@
 # Unreleased
 - Auto-collect takes parts of the Revenant first, then other artifacts, then asteroids with resources, and asteroids with ore last. Before, it could start with a nearby ore asteroid.
 - Fixed a crash in games with two or more AI empires. The AI empires could damage the memory of the game when they ordered outposts at the same moment. The error is also in the OpenSR Modpack.
+- Fixed a rare crash in long games. An AI empire could read the orders of a ship at the moment when the ship finished an order. The error is also in the original game.
 
 # 1.2
 - "Engage Enemies in System" and "Engage Nearby Enemies" now also attack Remnants and pirates, and "in System" finds enemies anywhere in the system. New fleets start with "Engage Enemies in System": choose "Hold Position" for a fleet that should leave Remnants alone.
