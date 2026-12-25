@@ -14,7 +14,9 @@ if (-not $ModpackDir) { $ModpackDir = "$repo\OpenSR" }
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 # A copy of the test mod with the wanted game settings
-$tests = "C:\temp\osr-combat\src-$PID"
+# One process can call this script several times
+$id = "$PID-$(Get-Date -Format HHmmssfff)"
+$tests = "C:\temp\osr-combat\src-$id"
 Copy-Item -Recurse "$PSScriptRoot\tests" $tests
 $file = "$tests\scripts\shared\settings\game_settings.as"
 $text = Get-Content -Raw $file
@@ -25,7 +27,7 @@ if ($Aggressive) { $text = $text.Replace('AI_FLAGS = 0', 'AI_FLAGS = AIF_Aggress
 [IO.File]::WriteAllText($file, $text)
 # A copy of the mod whose AI prints its war decisions
 function Add-AiLog([string]$dir, [string]$name) {
-	$mod = "C:\temp\osr-combat\$name-$PID"
+	$mod = "C:\temp\osr-combat\$name-$id"
 	Copy-Item -Recurse $dir $mod
 	$file = "$mod\scripts\server\empire_ai\weasel\WeaselAI.as"
 	$text = [IO.File]::ReadAllText($file)

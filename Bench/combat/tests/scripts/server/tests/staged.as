@@ -41,7 +41,8 @@ class TrackedSupport {
 	Ship@ ship;
 	Ship@ lead;
 	Region@ region;
-	double hp = 1, dist = 0, ftl = -1000, combat = -1000;
+	double hp = 1, dist = 0, ftl = -1000, combat = -1000, joined = 0, moved = 0;
+	bool moving = false, jumping = false;
 };
 array<TrackedSupport@> supports;
 
@@ -60,6 +61,7 @@ void trackSupports() {
 			TrackedSupport add;
 			@add.ship = sup;
 			@add.lead = lead;
+			add.joined = gameTime;
 			supports.insertLast(add);
 		}
 	}
@@ -74,12 +76,17 @@ void trackSupports() {
 			track.hp = sup.blueprint.currentHP / sup.blueprint.design.totalHP;
 			track.dist = sup.position.distanceTo(lead.position);
 			@track.region = sup.region;
+			track.moving = sup.isMoving;
+			track.jumping = sup.inFTL;
+			if(sup.velocity.length > 1.0)
+				track.moved = gameTime;
 			continue;
 		}
 		if(gameTime > track.combat + 20.0 && lead.valid)
 			testLog(t()+" SUPPORT "+(!sup.valid ? "destroyed" : (sup.Leader is null ? "abandoned" : "transferred"))+" lead="+lead.id
 				+" hp="+int(track.hp * 100.0)+" dist="+int(track.dist)+" now="+int(sup.position.distanceTo(lead.position))
 				+" sinceFTL="+int(gameTime - track.ftl)+" region="+(lead.region is null ? "space" : lead.region.name)+"/"+(track.region is null ? "space" : track.region.name)
+				+" inFleet="+int(gameTime - track.joined)+" still="+int(gameTime - track.moved)+" moving="+track.moving+" jumping="+track.jumping
 				+" speed="+int(lead.velocity.length)+"/"+int(sup.velocity.length)+" orders="+lead.orderCount);
 		supports.removeAt(i);
 	}
