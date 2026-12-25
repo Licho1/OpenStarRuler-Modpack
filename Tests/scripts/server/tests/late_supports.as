@@ -124,7 +124,7 @@ const Design@ bought;
 uint phase = 0;
 double since = 0, laborChange = 0;
 // How long the shipyard needs for one ship
-const double BUILD_TIME = 75.0;
+const double BUILD_TIME = 50.0;
 
 uint together(double range) {
 	uint n = 0;
@@ -158,13 +158,11 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 			return true;
 		}
 		playerEmpire.modTotalBudget(+1000000, MoT_Misc);
-		laborChange = getLaborCost(bought) / BUILD_TIME - home.laborIncome;
-		home.modLaborIncome(laborChange);
 		@fleet = createShip(home.position + vec3d(home.radius + 60.0, 0, 0), dsg, playerEmpire, free=true);
 		fleet.setHoldFire(true);
 		fleet.autoFillSupports = false;
 		fleet.autoBuySupports = false;
-		gameSpeed = 5.0;
+		gameSpeed = 7.0;
 		phase = 1;
 		since = elapsed;
 		return false;
@@ -181,38 +179,39 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 		return stopPlayerTest();
 	}
 	if(phase == 1) {
-		// The shipyard starts the first ship, then the fleet leaves
+		// The shipyard has saved labor for the first ship. The fleet leaves when it works on the second one
 		if(elapsed < since + 3.0)
 			return false;
-		if(!fleet.hasOrderedSupports) {
-			fleet.orderSupports(bought, 2);
+		if(laborChange == 0) {
+			// The planet has its labor only some seconds after the start of the game
+			laborChange = (getLaborCost(bought) / BUILD_TIME - home.laborIncome) / home.laborFactor;
+			home.modLaborIncome(laborChange);
+			fleet.orderSupports(bought, 3);
 			return false;
 		}
-		if(!home.constructingSupport)
+		if(fleet.supportCount != 1 || !home.constructingSupport)
 			return false;
 		fleet.addMoveOrder(freeWay(home.position, 9000.0));
-		testLog("ordered 2 "+bought.name+", the shipyard works on one, the fleet leaves");
+		testLog("t="+int(elapsed - since)+" ordered 3 "+bought.name+", one is built, the shipyard works on the second, the fleet leaves");
 		phase = 2;
 		since = elapsed;
 	}
 	else if(phase == 2) {
-		if(fleet.supportCount == 0)
+		if(fleet.supportCount < 2)
 			return false;
-		testLog("t="+int(elapsed - since)+" the ship is built, fleet is "+int(away)+" away");
+		testLog("t="+int(elapsed - since)+" the second ship is built, fleet is "+int(away)+" away");
 		testCheck(away > 2500.0, "the fleet is far away when the ship is finished");
-		testCheck(fleet.supportCount == 1 && fleet.hasOrderedSupports, "the second order waits until the fleet is at a shipyard");
+		testCheck(fleet.supportCount == 2 && fleet.hasOrderedSupports, "the third order waits until the fleet is at a shipyard");
 		fleet.scuttleSupports(bought, 1);
 		phase = 3;
 		since = elapsed;
 	}
 	else if(phase == 3) {
-		if(fleet.hasOrderedSupports || together(range) < 1)
+		if(fleet.hasOrderedSupports || together(range) < 2 || away < 8900.0)
 			return false;
-		testLog("t="+int(elapsed - since)+" the bought ship reached the fleet");
-		testCheck(fleet.supportCount == 1 && fleet.SupplyGhost == 0, "the canceled order is gone, the ship stays");
+		testLog("t="+int(elapsed - since)+" both bought ships are with the fleet, "+int(away)+" away");
+		testCheck(fleet.supportCount == 2 && fleet.SupplyGhost == 0, "the canceled order is gone, the ships stay");
 		// The fleet is there. Two more ships are finished, and the player dismisses one of them
-		if(away < 8900.0)
-			return false;
 		@last = createShip(home, bought, playerEmpire, fleet, free=true);
 		createShip(home, bought, playerEmpire, fleet, free=true);
 		phase = 4;
@@ -221,8 +220,8 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 	else if(phase == 4) {
 		if(elapsed < since + 5.0)
 			return false;
-		testCheck(fleet.supportCount == 3, "two more ships belong to the fleet: "+fleet.supportCount);
-		fleet.scuttleSupports(bought, 2);
+		testCheck(fleet.supportCount == 4, "two more ships belong to the fleet: "+fleet.supportCount);
+		fleet.scuttleSupports(bought, 3);
 		phase = 5;
 		since = elapsed;
 	}
