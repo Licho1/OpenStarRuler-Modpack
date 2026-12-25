@@ -472,7 +472,7 @@ final class Colonization : AIComponent {
 		for(uint i = 0, cnt = penalties.length; i < cnt; ++i) {
 			auto@ pen = penalties[i];
 			if(pen.pl !is null && pen.pl.owner is ai.empire)
-				pen.pl.forceAbandon();
+				pen.pl.abandon();
 			if(pen.until < gameTime) {
 				if(pen.pl !is null)
 					penaltySet.erase(pen.pl.id);
@@ -563,7 +563,7 @@ final class Colonization : AIComponent {
 		if(data.colonizeFrom is null)
 			awaitingSource.remove(data);
 		if(data.target.owner is ai.empire)
-			data.target.forceAbandon();
+			data.target.abandon();
 		data.canceled = true;
 		sourceUpdate = 0;
 		colonizing.remove(data);
