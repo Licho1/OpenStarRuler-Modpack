@@ -248,14 +248,19 @@ class Battle {
 		if(fleets.length == 0)
 			return true;
 
-		double here = 0;
+		double here = 0, hereCost = 0, totalCost = 0, rest = 0;
 		bool allHere = true, attacked = false;
 		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 			auto@ miss = fleets[i];
+			double cost = isAttack ? 0.0 : fleetCost(miss.fleet);
+			totalCost += cost;
 			if(!miss.gathered) {
 				allHere = false;
+				if(!isAttack)
+					rest = max(rest, war.movement.eta(miss.fleet.obj, gather.waitPosition(ai, miss.slot)));
 				continue;
 			}
+			hereCost += cost;
 			here += sqrt(miss.fleet.strength);
 			if(miss.fleet.obj.inCombat)
 				attacked = true;
@@ -263,6 +268,13 @@ class Battle {
 
 		uint result = decideGathering(ai.behavior.combat, here, sqrt(ourStrength), sqrt(enemyStrength) * gather.overkill,
 			allHere, attacked, gather.deadline);
+		if(result == GR_Wait && !isAttack) {
+			double value = 0, deadline = INFINITY;
+			bool mustFight = false;
+			war.stakes(system, value, deadline, mustFight);
+			if(goesEarly(ai.behavior.combat, here, hereCost, sqrt(ourStrength), totalCost, rest, sqrt(enemyStrength), value, deadline))
+				result = GR_Go;
+		}
 		if(result == GR_Wait)
 			return true;
 
@@ -663,12 +675,8 @@ class Battle {
 	bool weigh(AI& ai, War& war) {
 		bool mustFight = false;
 		double value = ai.behavior.attackValue, deadline = INFINITY;
-		if(!isAttack) {
-			auto@ def = war.defenses.get(system.obj);
-			def.watchCapture(ai);
-			value = war.systemValue(system, mustFight);
-			deadline = def.capture.timeLeft;
-		}
+		if(!isAttack)
+			war.stakes(system, value, deadline, mustFight);
 
 		array<FightOption@> options;
 		array<FleetAI@> candidates;
@@ -956,6 +964,20 @@ class War : AIComponent {
 			value += planetValue.value(ai, pl);
 		}
 		return value;
+	}
+
+	//What we fight for in a defense, and how many seconds are left until the enemy takes it
+	void stakes(SystemAI@ sys, double& value, double& deadline, bool& mustFight) {
+		auto@ def = defenses.get(sys.obj);
+		def.lastAttacked = gameTime;
+		def.watchCapture(ai);
+		double owned = systemValue(sys, mustFight);
+		//Planets that fell can be taken back
+		def.value = max(def.value, owned);
+		value = owned + (def.value - owned) * ai.behavior.combat.retakeValueFactor;
+		deadline = def.capture.timeLeft;
+		if(deadline == INFINITY && sys.obj.PlanetsMask & ai.mask != 0)
+			deadline = ai.behavior.combat.fallTimeGuess;
 	}
 
 	//Brings the fleets of a defense together outside the system. Fleets that are inside leave it.

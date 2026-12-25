@@ -16,6 +16,8 @@ final class SystemDefense {
 	double nextDecision = 0;
 	//Progress of the enemy with the planet that falls first
 	CaptureWatch capture;
+	//The most that our planets here were worth since the attack began
+	double value = 0;
 
 	void save(SaveFile& file) {
 		file << region;
@@ -23,6 +25,7 @@ final class SystemDefense {
 		file << lastAttacked;
 		file << nextDecision;
 		capture.save(file);
+		file << value;
 	}
 
 	void load(SaveFile& file) {
@@ -31,6 +34,7 @@ final class SystemDefense {
 		file >> lastAttacked;
 		file >> nextDecision;
 		capture.load(file);
+		file >> value;
 	}
 
 	//Watches how fast the enemy captures our planets

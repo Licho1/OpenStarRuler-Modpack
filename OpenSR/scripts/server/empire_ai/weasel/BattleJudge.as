@@ -162,10 +162,19 @@ final class BattleJudge {
 		options.sortAsc();
 		@plan = planFight(rules, options, theirs, value, deadline, mustFight);
 
-		uint added = 0;
-		for(uint i = 0; i < plan.count; ++i) {
-			if(!options[i].joined)
+		uint added = 0, joined = 0;
+		double joinedStrength = 0, joinedCost = 0, joinedArrival = 0;
+		for(uint i = 0, cnt = options.length; i < cnt; ++i) {
+			auto@ option = options[i];
+			if(option.joined) {
+				joined += 1;
+				joinedStrength += option.strength;
+				joinedCost += option.cost;
+				joinedArrival = option.arrival;
+			}
+			else if(i < plan.count) {
 				added += 1;
+			}
 		}
 
 		if(theirs <= 0) {
@@ -174,11 +183,18 @@ final class BattleJudge {
 		}
 
 		if(here <= 0) {
-			losing.ready(rules, false);
+			//Fleets on the way turn back only after the delay, and new ones join only when it makes a difference
 			if(plan.count == 0)
-				return BD_Withdraw;
+				return joined == 0 || losing.ready(rules, true) ? BD_Withdraw : BD_Stay;
+			losing.ready(rules, false);
 			if(added == 0)
 				return BD_Stay;
+			if(joined > 0) {
+				double worth = joinedArrival > deadline ? value * rules.retakeValueFactor : value;
+				double joinedScore = fightScore(rules, joinedStrength, theirs, worth, joinedCost) - joinedCost * rules.fleetUseCost;
+				if(plan.score < joinedScore + joinedCost * rules.changeMargin)
+					return BD_Stay;
+			}
 			return plan.gather && !isAttack ? BD_Gather : BD_Fight;
 		}
 
@@ -227,21 +243,35 @@ uint decideGathering(const CombatRules& rules, double here, double total, double
 	return GR_Wait;
 }
 
+//Whether the fleets that wait should save the planet now, without the fleets that are still on the way.
+//rest: seconds until the last fleet is there, fallTime: seconds until the planet falls
+bool goesEarly(const CombatRules& rules, double here, double hereCost, double total, double totalCost, double rest, double theirs, double value, double fallTime) {
+	if(here <= 0 || rules.gatherApproach > fallTime)
+		return false;
+	double later = rest + rules.gatherApproach > fallTime ? value * rules.retakeValueFactor : value;
+	double now = fightScore(rules, here, theirs, value, hereCost);
+	return now > 0 && now >= fightScore(rules, total, theirs, later, totalCost);
+}
+
 //Watches how fast the enemy captures our planets
 final class CaptureWatch {
 	double captured = 0;
+	//When it started, and the progress that we saw then
 	double start = 0;
+	double startCaptured = 0;
 	double time = 0;
 
 	void save(SaveFile& file) {
 		file << captured;
 		file << start;
+		file << startCaptured;
 		file << time;
 	}
 
 	void load(SaveFile& file) {
 		file >> captured;
 		file >> start;
+		file >> startCaptured;
 		file >> time;
 	}
 
@@ -252,16 +282,18 @@ final class CaptureWatch {
 		//Nobody captures, or our ships drove the enemy back
 		if(now <= 0.0 || now < captured)
 			start = 0;
-		else if(start <= 0)
+		else if(start <= 0) {
 			start = gameTime;
+			startCaptured = now;
+		}
 		captured = now;
 		time = gameTime;
 	}
 
 	//Seconds until the planet falls
 	double get_timeLeft() const {
-		if(start <= 0 || captured <= 0 || time < start + 4.0)
+		if(start <= 0 || captured <= startCaptured || time < start + 4.0)
 			return INFINITY;
-		return (1.0 - captured) * (time - start) / captured;
+		return max((1.0 - captured) * (time - start) / (captured - startCaptured) - (gameTime - time), 0.0);
 	}
 };

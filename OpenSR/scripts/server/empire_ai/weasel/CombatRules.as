@@ -12,14 +12,16 @@ final class CombatRules {
 	//Exponent of the fleet losses: a group keeps (1 - (weak/strong)^e)^(1/e) of itself. 2 would be Lanchester's square law.
 	double lossExponent = 1.5;
 	//How sure the stronger side wins
-	double winSharpness = 6.0;
+	double winSharpness = 5.0;
 	//Part of a group that we expect to lose when it leaves a fight
-	double withdrawLoss = 0.35;
+	double withdrawLoss = 0.25;
 
 	//How much the loss of enemy ships is worth to us, compared to our own ships
-	double enemyLossWeight = 0.5;
+	double enemyLossWeight = 0.75;
 	//How much of the value of a planet is left when we have to take it back
 	double retakeValueFactor = 0.3;
+	//How long a planet holds when we do not see yet how fast the enemy captures it (in seconds)
+	double fallTimeGuess = 60.0;
 	//Part of the cost of a fleet that a fight has to be worth before we use the fleet
 	double fleetUseCost = 0.03;
 	//Part of the cost of our fleets that a new decision has to be better than the current one
@@ -27,8 +29,8 @@ final class CombatRules {
 
 	//Fleets that arrive further apart than this gather before they fight (in seconds)
 	double gatherSpread = 8.0;
-	//How long the last flight from the gathering into the system takes (in seconds)
-	double gatherApproach = 20.0;
+	//How long it takes from the gathering until the fleets stop a capture (in seconds)
+	double gatherApproach = 35.0;
 	//Part of the planned strength that has to be at the gathering when its time is over
 	double gatherPart = 0.8;
 	//How long a gathering waits when all fleets are there but too weak (in seconds)
