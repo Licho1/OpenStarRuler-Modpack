@@ -1,5 +1,67 @@
 # Results
 
+## Weighed defence and withdrawal
+
+"group" is commit 5e1cfbd: attacks gather, defenders fly in one by one, and no group withdraws. "weighed" is the version that weighs every fight
+(BattleJudge.as). At most 2 games ran at the same time. Games where the engine crashed at the start (2 of "weighed", 1 of "group") and games where
+the AI had no planet to defend are left out. Median (smallest..largest). "Entry" is the time between the first and the last AI fleet that enters
+the target system. Lines with * were measured before the last change (a fleet from the next system waits for the others too).
+
+| Scenario | Difficulty | Version | Fights | AI strength lost % | Human strength lost % | AI fleets lost | Entry, seconds | Planet at the end |
+|---|---|---|---|---|---|---|---|---|
+| defend_weak | Hard | group | 5 of 5 | 35 (22..100) | 100 (62..100) | 1 (0..4) of 4 | 96 (28..120) | AI 5 |
+| defend_weak | Hard | weighed | 3 of 3 | 14 (12..28) | 100 | 0 (0..1) of 4 | 8 (8..9) | AI 3 |
+| defend_weak | Hard | weighed * | 4 of 4 | 10 (8..12) | 100 | 0 of 4 | 7 (3..9) | AI 4 |
+| defend_weak | Normal | group | 4 of 4 | 24 (15..32) | 100 | 0 of 4 | 54 (26..79) | AI 4 |
+| defend_weak | Normal | weighed * | 4 of 4 | 13 (12..16) | 100 | 0 of 4 | 8 (7..9) | AI 4 |
+| defend_second | Hard | group | 5 of 5 | 57 (46..61) | 100 | 1 (1..3) of 5 | 106 (66..128) | AI 5 |
+| defend_second | Hard | weighed | 5 of 5 | 22 (16..26) | 100 | 0 of 5 | 8 (7..12) | AI 4, human 1 |
+| defend_second | Normal | group | 2 of 2 | 40 (34..46) | 100 | 1 of 5 | 103 (83..123) | AI 2 |
+| defend_second | Normal | weighed | 4 of 4 | 22 (10..28) | 100 | 0 of 5 | 7 (4..8) | AI 4 |
+| defend_chain | Hard | group | 5 of 5 | 100 | 39 (25..44) | 4 of 4 | 40 (16..63) | AI 2, human 3 |
+| defend_chain | Hard | weighed | 3 of 5 | 48 (0..86) | 51 (0..100) | 0 (0..2) of 4 | 10 (6..13) | AI 1, human 4 |
+| defend_chain | Normal | group | 4 of 4 | 100 | 43 (23..50) | 4 of 4 | 28 (27..44) | human 3, nobody 1 |
+| defend_chain | Normal | weighed * | 4 of 4 | 65 (27..86) | 82 (56..100) | 0 (0..2) of 4 | 10 (1..16) | AI 1, human 3 |
+| defend_food | Hard | group | 5 of 5 | 100 (88..100) | 36 (29..47) | 4 (3..4) of 4 | 31 (19..54) | human 5 |
+| defend_food | Hard | weighed * | 0 of 5 | 0 | 0 | 0 of 4 | - | human 5 |
+| defend_food | Normal | group | 4 of 4 | 100 | 30 (23..45) | 4 of 4 | 41 (30..66) | AI 1, human 3 |
+| defend_food | Normal | weighed * | 0 of 4 | 0 | 0 | 0 of 4 | - | human 4 |
+| defend_strong | Hard | weighed * | 0 of 5 | 0 | 0 | 0 of 4 | - | human 5 |
+| defend_strong | Normal | group | 4 of 4 | 100 | 6 (4..8) | 4 of 4 | 56 (30..152) | human 4 |
+| defend_strong | Normal | weighed * | 0 of 4 | 0 | 0 | 0 of 4 | - | human 4 |
+| retreat | Hard | weighed * | 4 of 4 | 8 (1..31) | not measured | 0 (0..1) of 3 | 0 (0..2) | human 4 |
+| retreat | Normal | group | 4 of 4 | 100 | not measured | 3 of 3 | 59 (55..70) | human 4 |
+| retreat | Normal | weighed * | 4 of 4 | 51 (35..66) | not measured | 2 (0..2) of 3 | 1 (0..1) | human 4 |
+| blind_calloff | Hard | weighed * | 4 of 4 | 40 (28..74) | not measured | 2 (1..3) of 4 | 5 (0..8) | AI 1, human 3 |
+| piecemeal | Hard | weighed * | 3 of 3 | 16 (6..30) | 100 | 0 (0..1) of 4 | 8 (8..12) | AI 3 |
+| together | Hard | weighed * | 3 of 3 | 23 (6..28) | 100 | 0 (0..1) of 4 | 2 (1..7) | AI 3 |
+| calloff | Hard | weighed * | 3 of 3 | 27 (26..30) | not measured | 1 (0..1) of 4 | 2 (0..4) | AI 3 |
+| blind_piecemeal | Hard | weighed * | 3 of 3 | 26 (22..32) | 100 | 1 (0..1) of 4 | 7 (7..11) | AI 3 |
+| away | Hard | weighed * | 0 of 3 | 0 | 0 | 0 | - | human 3 |
+| fortress | Hard | weighed * | 0 of 3 | 0 | 0 | 0 | - | human 3 |
+| counterattack | Hard | group | 6 of 6 | 8 (4..11) | 100 | 0 of 3 | 2 (1..4) | AI 6 |
+| counterattack | Hard | weighed | 3 of 3 | 2 (1..7) | 100 | 0 of 3 | 0 (0..1) | AI 2, human 1 |
+| counterattack | Hard, Default | weighed | 2 of 2 | 21 (16..26) | 100 | 0 (0..1) of 3 | 0 | AI 2 |
+| counterattack | Hard, Passive | weighed | 2 of 2 | 6 (5..8) | 100 | 0 of 3 | 0 | AI 2 |
+
+The next section has "group" on Hard for defend_strong, retreat, blind_calloff and the other attacks.
+
+- The AI keeps its fleets where "group" lost them all. The price: in an even fight for a valuable planet (defend_chain) it turns back when
+  the attacker is stronger than the gathered fleets, so it keeps the planet less often on Hard (1 of 5, "group" 2 of 5; too few games to be sure).
+- A planet that is worth less than the fleets (defend_food, defend_strong) is given up.
+- Peace offers with the option Default, 2 games per scenario: peace_lost is refused, peace_weak and peace_calm are accepted.
+- Saves of both older versions and of this version load and continue, one game each during an attack and during a defence. Fleets that an
+  older version sent out one by one before the save still arrive one by one.
+- Gap: AI fleets that win the fight sometimes do not take the planet. A capture costs 4000 supplies per point of loyalty, and the AI starts it only
+  when one fleet has 1.5 times that. The fleets in the test carry 33500: enough for loyalty 5 only when they are almost full, never for loyalty 6.
+  It does not count the other fleets in orbit, although they share the cost. The older versions have the same rule.
+
+ECONOMY
+
+Support ships that are lost in open space: the test logs every support ship of the AI that is lost outside of a fight, 15 cases. In 13 cases the
+ship was cut off because it was about 2500 units or more behind its flagship in another region (9 cases in older versions, 4 in "weighed").
+In 12 of these 13 it had joined the fleet at most 28 seconds before. A shipyard adds a finished ship to its fleet also when the fleet has already left.
+
 ## Group attacks
 
 "single" is commit 4c7ef3f, where every fleet flies into the enemy system on its own. "group" is the version whose fleets gather outside first and
@@ -59,8 +121,8 @@ A save in the middle of the gathering continues in the loaded game: in 8 of 8 ga
 Economy, games of 5 AI empires, 45 game minutes, 20 games per version: planets, income and points differ by at most 1 %. Fleet strength is 7 % lower in
 "group" (p = 0.27). In the second half of the games, all of them on the final version, it is 4 % higher (p = 0.66).
 
-Open problem: AI fleets sometimes lose up to half of their strength at once in open space, without an enemy nearby. It happened in 5 of 286 fights with
-group attacks and in 1 of 187 fights without them. The cause is unknown. A separate test with 119 jumps and 205 flights did not repeat it.
+AI fleets sometimes lose up to half of their strength at once in open space, without an enemy nearby. It happened in 5 of 286 fights with
+group attacks and in 1 of 187 fights without them. The section above has the cause that the test found.
 
 ## Repaired war decisions
 
