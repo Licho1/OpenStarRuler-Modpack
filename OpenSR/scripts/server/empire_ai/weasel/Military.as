@@ -503,7 +503,10 @@ class Military : AIComponent {
 	void findSomethingToDo() {
 		//See if we should retrofit anything
 		if(mainWait is null && !spentMoney && gameTime > ai.behavior.flagshipBuildMinGameTime) {
-			int availMoney = budget.spendable(BT_Military);
+			//Leave some money and maintenance for the new planets and buildings of this cycle. Otherwise the
+			//empire is in debt more often and gets fewer planets.
+			int availMoney = max(budget.spendable(BT_Military) - 100, 0);
+			int availMaint = max(budget.maintainable(BT_Military) - 100, 0);
 			int moneyTargetSize = floor(double(availMoney) * ai.behavior.shipSizePerMoney);
 
 			//See if one of our fleets is old enough that we can retrofit it
@@ -573,7 +576,7 @@ class Military : AIComponent {
 
 				int expMaint = double(targetSize) * ai.behavior.maintenancePerShipSize;
 				int expCost = double(targetSize) / ai.behavior.shipSizePerMoney;
-				if(budget.canSpend(BT_Military, expCost, expMaint)) {
+				if(expCost <= availMoney && expMaint <= availMaint) {
 					//Make sure we're building an adequately sized flagship
 					uint count = 0;
 					double avgSize = 0.0;
@@ -591,7 +594,7 @@ class Military : AIComponent {
 					if(count < ai.behavior.maxActiveFleets && targetSize > 0 && targetSize >= avgSize * ai.behavior.flagshipBuildMinAvgSize) {
 						//Build the flagship
 						DesignTarget@ design = designs.design(DP_Combat, targetSize,
-								availMoney, budget.maintainable(BT_Military),
+								availMoney, availMaint,
 								factory.laborToBear(ai),
 								findSize=true);
 						@mainWait = construction.buildFlagship(design);
