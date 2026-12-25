@@ -293,7 +293,7 @@ final class Budget : AIComponent {
 					return false;
 			}
 			//Everything else is only limited by the maintenance we can really pay (see below). A limit on
-			//development would block the first factory: its maintenance is over 150 and early budgets are small.
+			//development would block the second factory: its maintenance is over 150 and early budgets are small.
 			if (type == BT_Infrastructure
 				&& ((maint > 200 && ai.empire.EstNextBudget < mediumThreshold)
 				|| (maint > 100 && ai.empire.EstNextBudget < lowThreshold)
