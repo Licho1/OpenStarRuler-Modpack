@@ -292,8 +292,9 @@ final class Budget : AIComponent {
 				if (type != _focus && type != BT_Military)
 					return false;
 			}
-			//Colonization and military are only limited by the maintenance we can really pay (see below)
-			if (type != BT_Colonization && type != BT_Military
+			//Everything else is only limited by the maintenance we can really pay (see below). A limit on
+			//development would block the second factory: its maintenance is over 150 and early budgets are small.
+			if (type == BT_Infrastructure
 				&& ((maint > 200 && ai.empire.EstNextBudget < mediumThreshold)
 				|| (maint > 100 && ai.empire.EstNextBudget < lowThreshold)
 				|| (maint > 0 && ai.empire.EstNextBudget < criticalThreshold)))
