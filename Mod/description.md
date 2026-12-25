@@ -41,6 +41,7 @@ Less micromanagement, more empire. Licho's Edition takes the routine work off yo
 - **Losing votes:** when a vote you take part in turns against you, its notification comes back, flashes and shows LOSING.
 
 # AI
+- **Stronger AI empires:** in the OpenSR Modpack the AI grows slower and has smaller fleets than in the original game. Here it is about as strong as in the original game, without extra resources.
 - The AI builds tractor ships and collects free artifacts and asteroids with them.
 
 # Other fixes

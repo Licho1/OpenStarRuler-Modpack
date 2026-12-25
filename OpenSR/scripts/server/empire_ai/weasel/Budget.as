@@ -288,18 +288,20 @@ final class Budget : AIComponent {
 			//Rules for normal priority requests
 			//Don't allow any spending not in our current focus
 			if (_focusing) {
-				if (type != _focus)
+				//The military keeps its share, otherwise the empire stays defenseless
+				if (type != _focus && type != BT_Military)
 					return false;
 			}
-			if (type != BT_Colonization
-				&& (maint > 200 && ai.empire.EstNextBudget < mediumThreshold)
+			//Colonization and military are only limited by the maintenance we can really pay (see below)
+			if (type != BT_Colonization && type != BT_Military
+				&& ((maint > 200 && ai.empire.EstNextBudget < mediumThreshold)
 				|| (maint > 100 && ai.empire.EstNextBudget < lowThreshold)
-				|| (maint > 0 && ai.empire.EstNextBudget < criticalThreshold))
+				|| (maint > 0 && ai.empire.EstNextBudget < criticalThreshold)))
 				//Don't allow any high maintenance cost if our estimated next budget is too low
 				return false;
 
 			//Don't allow generic spending until we've checked if we need to spend on military this cycle
-			if(type == BT_Development && !checkedMilitarySpending && Progress < 0.33)
+			if((type == BT_Development || type == BT_Infrastructure) && !checkedMilitarySpending && Progress < 0.33)
 				canFree = 0;
 			if(type == BT_Colonization)
 				canFree += 160;
