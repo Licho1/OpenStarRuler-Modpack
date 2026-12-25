@@ -24,6 +24,9 @@ python Bench\combat\staged.py base
 | retreat | 3 AI fleets attack 1 fleet, 8 human fleets arrive 10 seconds after the first shot | gets most of its fleets out |
 | defend_weak | 2 human fleets besiege an AI planet, 4 AI fleets are in other systems | wins with small losses |
 | defend_strong | The same with 8 human fleets | keeps its fleets, gives the planet up |
+| defend_second | 3 human fleets besiege an AI planet, 2 AI fleets are near and 3 are far away | the near fleets wait for the far ones, together they win |
+| defend_food | 4 human fleets besiege a food planet of level 0, 4 AI fleets are in other systems | gives the planet up and keeps its fleets |
+| defend_chain | the same against a planet of level 3 | gathers and fights for the planet |
 
 `save` is piecemeal with a save when the first AI fleet is at the target. `run.ps1` then loads the save in a second run (`loaded`) and checks that the fleets
 still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
