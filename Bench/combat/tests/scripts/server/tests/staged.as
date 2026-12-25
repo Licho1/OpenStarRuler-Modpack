@@ -423,9 +423,9 @@ bool test_loaded(double elapsed) {
 				}
 			}
 		}
-		// The strength of the fleets is known after some ticks. The first ticks after a load can be long, so count them.
+		// The strength of the fleets is known after some ticks. That took up to 5 seconds, 2000 ticks are about 30.
 		s.loadTicks += 1;
-		if((s.aiFleets.length < 4 || s.humanFleets.length < 2) && s.loadTicks < 100)
+		if((s.aiFleets.length < 4 || s.humanFleets.length < 2) && s.loadTicks < 2000)
 			return false;
 		s.phase = 1;
 		gameSpeed = SPEED;
