@@ -124,7 +124,7 @@ const Design@ bought;
 uint phase = 0;
 double since = 0, laborChange = 0;
 // How long the shipyard needs for one ship
-const double BUILD_TIME = 50.0;
+const double BUILD_TIME = 65.0;
 
 uint together(double range) {
 	uint n = 0;
