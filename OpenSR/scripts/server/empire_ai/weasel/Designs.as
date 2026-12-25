@@ -260,8 +260,14 @@ tidy final class DesignTarget {
 	const Design@ design(AI& ai, Designs& designs) {
 		int trySize = targetSize;
 		if(findSize) {
-			trySize = randomd(0.75, 1.25) * targetSize;
-			trySize = 5 * round(double(designer.size) / 5.0);
+			if(ai.behavior.secureFlagshipOrders) {
+				//Try different sizes, so that at least one design fits the budget. The evaluation rejects the
+				//designs that are too expensive and prefers strong ones, so the AI gets the largest one it can pay.
+				trySize = max(5.0 * round(randomd(0.75, 1.25) * double(targetSize) / 5.0), 5.0);
+			}
+			else {
+				trySize = 5 * round(double(designer.size) / 5.0);
+			}
 		}
 		if(designs.race !is null) {
 			const Design@ fromRace;
