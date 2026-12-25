@@ -673,7 +673,8 @@ class Battle {
 		bool fighting = false;
 		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 			auto@ option = war.candidate(fleets[i].fleet, system);
-			if(fleets[i].arrived || fleets[i].fleet.obj.region is system.obj) {
+			//Fleets that enter together do not arrive at the same second
+			if(fleets[i].arrived || fleets[i].fleet.obj.region is system.obj || option.arrival < ai.behavior.gatherSpread * 2.0) {
 				option.arrival = 0;
 				hereRoot += sqrt(option.strength);
 				hereCost += option.cost;
