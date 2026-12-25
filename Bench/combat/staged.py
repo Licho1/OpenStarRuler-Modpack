@@ -1,5 +1,6 @@
 """Summary of the staged fights: python staged.py <arm> [<arm> ...]   (reads .cache/combat/<scenario>/<arm>-<n>.txt)
-Strength is sqrt(HP*DPS) summed over the fleets of the scenario. Values: median (smallest..largest)."""
+Strength is sqrt(HP*DPS) summed over the fleets of the scenario. "lost" is the largest drop after the first contact,
+because fleets repair themselves after the fight. Values: median (smallest..largest)."""
 import re, sys, glob, os, statistics as st
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.cache', 'combat')
 order = ['counterattack', 'piecemeal', 'together', 'fortress', 'retreat', 'defend_weak', 'defend_strong']
@@ -12,8 +13,16 @@ for sc in order:
             m = re.search(r'RESULT (.*)', open(p, encoding='utf8', errors='replace').read())
             if not m: print('  no result:', p); continue
             r = dict(x.split('=') for x in m.group(1).split()); n += 1
-            ai.append(100 * (1 - min(1, int(r['aiLeft']) / int(r['aiStart']))))
-            if int(r['humanStart']): hu.append(100 * (1 - min(1, int(r['humanLeft']) / int(r['humanStart']))))
+            text = open(p, encoding='utf8', errors='replace').read()
+            low_ai, low_hu, seen = int(r['aiLeft']), int(r['humanLeft']), False
+            for line in text.splitlines():
+                seen = seen or ' CONTACT ' in line
+                m = re.search(r'STATE ai=(\d+) .* human=(\d+) .* guards=(\d+)', line)
+                if m and seen: low_ai, low_hu = min(low_ai, int(m[1])), min(low_hu, int(m[2]) + int(m[3]))
+            if int(r['contact']) < 0: low_ai, low_hu = int(r['aiStart']), int(r['humanStart'])
+            ai.append(100 * (1 - min(1, low_ai / int(r['aiStart']))))
+            # In retreat the human strength is the one after the reinforcement
+            if sc != 'retreat': hu.append(100 * (1 - min(1, low_hu / max(1, int(r['humanStart'])))))
             a, b = map(int, r['aiAlive'].split('/')); fl.append(b - a)
             con.append(int(r['contact'])); own.append(r['planet'])
         if n:

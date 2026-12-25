@@ -26,6 +26,10 @@ if ($AiLog) {
 	$text = [IO.File]::ReadAllText($file)
 	$text = $text.Replace("`t`tlogCritical();", "`t`tlogCritical(); log(war); log(relations); log(military); log(fleets);")
 	[IO.File]::WriteAllText($file, $text)
+	$file = "$mod\scripts\server\empire_ai\weasel\War.as"
+	$text = [IO.File]::ReadAllText($file)
+	$text = $text.Replace("if(shouldRetreat) {", "if(shouldRetreat) {`n`t`t`t`t`tai.print(`"BATTLE: retreat, supplies `"+miss.fleet.supplies+`" fleet `"+miss.fleet.fleetHealth+`" flagship `"+miss.fleet.flagshipHealth+`" ours `"+int(ourStrength/1000)+`" theirs `"+int(enemyStrength/1000), miss.fleet.obj);")
+	[IO.File]::WriteAllText($file, $text)
 }
 $jobs = foreach ($n in $First..($First + $Count - 1)) {
 	if ($Scenario.Count) { foreach ($sc in $Scenario) { [pscustomobject]@{ Kind = $sc; Run = "$Arm-$n"; Filter = "staged.$sc" } } }
