@@ -447,7 +447,25 @@ bool test_save(double elapsed) {
 	return false;
 }
 
-// Continues the save of test_save. The fleets are found again in the loaded game.
+// Like defend_weak, but the game is saved while the AI gathers its fleets to relieve the planet
+bool test_save_defend(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed))
+			siege(2);
+		return s.phase < 0;
+	}
+	orderSiege();
+	watch(600.0, 150.0);
+	if(s.phase == 2 && gameTime > s.begin + 110.0) {
+		s.phase = 3;
+		s.trigger = gameTime + 20.0;
+		testLog(t()+" SAVE inside="+present(s.aiFleets, s.target));
+		testFocusCamera(s.target);
+	}
+	return s.phase == 3 && gameTime > s.trigger;
+}
+
+// Continues the save of test_save or test_save_defend. The fleets are found again in the loaded game.
 bool test_loaded(double elapsed) {
 	if(s.phase == 0) {
 		ai_full_speed.value = 1.0;

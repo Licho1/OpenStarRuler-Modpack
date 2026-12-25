@@ -684,8 +684,9 @@ class Battle {
 			auto@ fleet = fleets[i].fleet;
 			auto@ option = war.fightOption(fleet, system, candidates);
 			option.joined = true;
-			option.here = fleets[i].arrived || fleet.obj.region is system.obj;
-			option.fighting = option.here && fleet.obj.inCombat;
+			//Fleets that gathered enter as one group
+			option.here = fleets[i].arrived || fleets[i].gathered || fleet.obj.region is system.obj;
+			option.fighting = fleet.obj.region is system.obj && fleet.obj.inCombat;
 			options.insertLast(option);
 		}
 		for(uint i = 0, cnt = war.fleets.fleets.length; i < cnt; ++i) {

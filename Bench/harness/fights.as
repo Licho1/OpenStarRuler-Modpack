@@ -27,6 +27,8 @@ final class SimFleet {
 	uint where = W_Free;
 	bool joined = false;
 	bool gathering = false;
+	//Flies in with the group that gathered
+	bool entering = false;
 	double timer = 0;
 };
 
@@ -269,8 +271,10 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 				if(!f.joined)
 					continue;
 				f.gathering = false;
-				if(f.where == W_Waiting)
+				if(f.where == W_Waiting) {
 					f.where = r == GR_Go ? W_Flying : W_Free;
+					f.entering = r == GR_Go;
+				}
 				if(r == GR_Abort) {
 					f.joined = false;
 					if(f.where == W_Flying)
@@ -299,8 +303,8 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 			o.strength = f.strength;
 			o.cost = f.start * FLEET_COST;
 			o.joined = f.joined;
-			o.here = f.where == W_Inside;
-			o.fighting = o.here && f.timer <= 0;
+			o.here = f.where == W_Inside || (f.where == W_Flying && f.entering);
+			o.fighting = f.where == W_Inside && f.timer <= 0;
 			o.arrival = o.here ? 0.0 : f.eta;
 			options.insertLast(o);
 		}
@@ -316,6 +320,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 				if(!f.joined)
 					continue;
 				f.joined = false;
+				f.entering = false;
 				if(f.where == W_Inside) {
 					f.where = W_Leaving;
 					f.timer = leaveTime;
@@ -337,6 +342,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 				continue;
 			if(d == BD_Gather) {
 				f.gathering = true;
+				f.entering = false;
 				if(f.where == W_Inside) {
 					f.where = W_Leaving;
 					f.timer = leaveTime;
