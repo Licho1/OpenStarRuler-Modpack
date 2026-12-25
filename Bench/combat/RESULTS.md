@@ -16,6 +16,8 @@ the correction for late support ships. At most 2 games ran at the same time.
 - One of the "loyal" games and all "Normal" ones ran without the correction for late support ships.
 - In 2 of the 3 games of "counterattack" the first fleet stopped its capture for lack of supplies, and the second fleet finished it.
 - A capture costs 4000 supplies per point of loyalty. The game takes the supplies from any fleet in orbit that still has some.
+- Economy, 10 games per version, 45 game minutes: planets, income, fleet strength and points differ by at most 2.4 % (p = 0.42 or more).
+  The games of "weighed" ran two hours earlier, not at the same time.
 
 ## Weighed defence and withdrawal
 
