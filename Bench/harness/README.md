@@ -31,5 +31,13 @@ Strength is sqrt(HP * DPS), so the strengths of fleets can be added. These value
 - The luck of a fight changes the odds by a factor with a standard deviation of 0.35 (natural logarithm).
 - 4 fleets need about 48 seconds to destroy 2.
 
+Almost all of these fights were between 1.7 to 1 and 3 to 1 and the AI won them. How even fights end is an assumption that follows from the same formula.
+
+One own fleet in the orbit of a planet stops its capture, as in the game.
+
 Not in the model: supplies, planets and stations that shoot, the time until a flight speeds up, enemies that move to another system.
 The results compare ways to lead the fleets. They do not predict the result of one fight in the game.
+
+`enemyLossWeight` and `retakeValueFactor` are also part of the score, so the sweep cannot tell which values are right. They are decisions about
+how the AI should behave: 0.6 means that a planet of little value is relieved from about two times the strength of the enemy, 0.5 means that
+a lost planet is worth half when it is taken back.
