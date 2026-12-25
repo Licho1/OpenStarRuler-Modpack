@@ -11,33 +11,33 @@ Median (smallest..largest). "Entry" is the time between the first and the last A
 | piecemeal | Hard | single | 5 of 5 | 75 (34..86) | 100 (9..100) | 134 (93..154) | AI 3, human 2 |
 | piecemeal | Hard | group | 6 of 6 | 29 (11..55) | 100 | 12 (8..82) | AI 4, human 2 |
 | piecemeal | Normal | single | 5 of 5 | 51 (23..100) | 100 (47..100) | 69 (18..138) | AI 4, human 1 |
-| piecemeal | Normal | group | 5 of 5 | 23 (5..54) | 100 | 10 (4..22) | AI 5 |
+| piecemeal | Normal | group | 5 of 5 | 23 (11..29) | 100 | 8 (6..9) | AI 4, human 1 |
 | together | Hard | single | 5 of 5 | 23 (17..100) | 100 (30..100) | 7 (2..98) | AI 4, human 1 |
 | together | Hard | group | 6 of 6 | 23 (11..30) | 100 | 3 (0..4) | AI 6 |
 | calloff | Hard | single | 5 of 5 | 100 (19..100) | not measured | 71 (26..141) | human 5 |
 | calloff | Hard | group | 6 of 6 | 22 (1..49) | not measured | 7 (1..82) | AI 5, nobody 1 |
 | calloff | Normal | single | 5 of 5 | 100 | not measured | 94 (79..131) | human 5 |
-| calloff | Normal | group | 5 of 5 | 24 (14..40) | not measured | 4 (0..7) | AI 4, human 1 |
+| calloff | Normal | group | 5 of 5 | 20 (10..44) | not measured | 2 (0..3) | AI 3, human 2 |
 | away | Hard | single | 5 of 5 | 100 | 10 (5..28) | 4 (1..99) | human 5 |
 | away | Hard | group | 1 of 12 | 0 (0..49) | 0 (0..2) | 73 | human 12 |
 | blind_piecemeal | Hard | single | 5 of 5 | 53 (27..100) | 100 (66..100) | 87 (19..154) | AI 4, human 1 |
-| blind_piecemeal | Hard | group | 5 of 5 | 29 (10..73) | 100 (96..100) | 8 (0..10) | AI 4, human 1 |
+| blind_piecemeal | Hard | group | 5 of 5 | 28 (9..45) | 100 | 9 (5..12) | AI 4, human 1 |
 | blind_calloff | Hard | single | 5 of 5 | 100 (93..100) | not measured | 71 (50..170) | human 5 |
-| blind_calloff | Hard | group | 4 of 5 | 100 (0..100) | not measured | 24 (22..78) | AI 1, human 4 |
+| blind_calloff | Hard | group | 5 of 5 | 100 | not measured | 10 (9..21) | human 5 |
 | counterattack | Hard | single | 5 of 5 | 30 (4..32) | 100 | 5 (2..63) | AI 5 |
-| counterattack | Hard | group | 5 of 5 | 16 (2..21) | 100 | 1 (0..4) | AI 5 |
+| counterattack | Hard | group | 5 of 5 | 24 (5..69) | 100 | 4 (2..80) | AI 5 |
 | counterattack | Normal | single | 5 of 5 | 11 (1..71) | 100 | 3 (0..127) | AI 5 |
-| counterattack | Normal | group | 5 of 5 | 11 (6..39) | 100 (0..100) | 1 (1..162) | AI 5 |
+| counterattack | Normal | group | 5 of 5 | 11 (0..58) | 100 | 1 (0..76) | AI 4, human 1 |
 | counterattack | Hard, Default | single | 5 of 5 | 11 (3..44) | 100 | 2 (0..10) | AI 5 |
-| counterattack | Hard, Default | group | 4 of 4 | 8 (3..27) | 100 | 2 (0..19) | AI 4 |
+| counterattack | Hard, Default | group | 5 of 5 | 12 (2..46) | 100 | 0 (0..8) | AI 4, human 1 |
 | counterattack | Hard, Passive | single | 5 of 5 | 32 (1..100) | 100 (48..100) | 57 (0..129) | AI 4, human 1 |
-| counterattack | Hard, Passive | group | 5 of 5 | 8 (7..27) | 100 | 0 (0..2) | AI 5 |
+| counterattack | Hard, Passive | group | 5 of 5 | 7 (4..29) | 100 | 1 (0..2) | AI 5 |
 | retreat | Hard | single | 5 of 5 | 100 | not measured | 60 (46..161) | human 5 |
-| retreat | Hard | group | 5 of 5 | 100 | not measured | 75 (44..207) | human 5 |
+| retreat | Hard | group | 5 of 5 | 100 | not measured | 69 (42..138) | human 5 |
 | defend_weak | Hard | single | 4 of 4 | 34 (21..61) | 100 | 64 (5..172) | AI 3, nobody 1 |
-| defend_weak | Hard | group | 4 of 4 | 38 (18..58) | 100 | 66 (6..80) | AI 4 |
+| defend_weak | Hard | group | 5 of 5 | 46 (36..66) | 100 | 81 (61..95) | AI 4, nobody 1 |
 | defend_strong | Hard | single | 5 of 5 | 100 | 7 (6..8) | 61 (20..144) | human 5 |
-| defend_strong | Hard | group | 5 of 5 | 100 | 6 (4..10) | 90 (32..129) | human 5 |
+| defend_strong | Hard | group | 5 of 5 | 100 (24..100) | 6 (1..9) | 49 (0..87) | human 5 |
 | fortress | Hard | single | 0 of 5 | 0 | 0 | - | human 5 |
 | fortress | Hard | group | 0 of 5 | 0 | 0 | - | human 5 |
 | fortress | Normal | single | 0 of 5 | 0 | 0 | - | human 5 |
@@ -50,17 +50,17 @@ Peace offers with the option Default, 5 games per cell:
 
 | Scenario | single | group |
 |---|---|---|
-| peace_lost | refuses 4 of 5 | refuses 9 of 10 |
-| peace_weak | accepts 5 of 5 | accepts 10 of 10 |
-| peace_calm | accepts 5 of 5 | accepts 10 of 10 |
+| peace_lost | refuses 4 of 5 | refuses 5 of 5 |
+| peace_weak | accepts 5 of 5 | accepts 5 of 5 |
+| peace_calm | accepts 5 of 5 | accepts 5 of 5 |
 
 A save in the middle of the gathering continues in the loaded game: in 8 of 8 games the fleets that came entered within 5 to 12 seconds.
 
 Economy, games of 5 AI empires, 45 game minutes, 20 games per version: planets, income and points differ by at most 1 %. Fleet strength is 7 % lower in
 "group" (p = 0.27). In the second half of the games, all of them on the final version, it is 4 % higher (p = 0.66).
 
-In about 3 % of the fights of "group", AI fleets lost support ships in open space without an enemy nearby. The game abandons a support ship that is
-more than 2500 units from its flagship. At speed 10 on a busy computer a flagship can get that far ahead.
+Open problem: AI fleets sometimes lose up to half of their strength at once in open space, without an enemy nearby. It happened in 5 of 286 fights with
+group attacks and in 1 of 187 fights without them. The cause is unknown. A separate test with 119 jumps and 205 flights did not repeat it.
 
 ## Repaired war decisions
 
