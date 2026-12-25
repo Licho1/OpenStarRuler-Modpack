@@ -4,7 +4,7 @@
 # -Behavior sets the AI option of the game setup for the staged fights
 # -Difficulty sets the difficulty of the AI: 0 Easy, 1 Normal, 2 Hard
 # -AiLog adds the messages of the AI about war, relations, military and fleets
-# The scenario save also loads its save in a second run (scenario loaded), with the mod in -LoadModpackDir if it is set
+# The scenarios save and save_defend also load their save in a second run (scenarios loaded and loaded_defend), with the mod in -LoadModpackDir if it is set
 # Raw output: C:\temp\osr-combat\<run>. The [CB] and [SC] lines go to .cache\combat\<natural|scenario>\<run>.txt
 param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [int]$Max = 4, [int]$Timeout = 1200,
 	[string[]]$Scenario = @(), [switch]$Aggressive, [ValidateSet('Aggressive','Default','Passive')][string]$Behavior = 'Aggressive', [string]$ModpackDir = '', [switch]$AiLog,
@@ -14,7 +14,9 @@ if (-not $ModpackDir) { $ModpackDir = "$repo\OpenSR" }
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 # A copy of the test mod with the wanted game settings
-$tests = "C:\temp\osr-combat\src-$PID"
+# One process can call this script several times
+$id = "$PID-$(Get-Date -Format HHmmssfff)"
+$tests = "C:\temp\osr-combat\src-$id"
 Copy-Item -Recurse "$PSScriptRoot\tests" $tests
 $file = "$tests\scripts\shared\settings\game_settings.as"
 $text = Get-Content -Raw $file
@@ -25,7 +27,7 @@ if ($Aggressive) { $text = $text.Replace('AI_FLAGS = 0', 'AI_FLAGS = AIF_Aggress
 [IO.File]::WriteAllText($file, $text)
 # A copy of the mod whose AI prints its war decisions
 function Add-AiLog([string]$dir, [string]$name) {
-	$mod = "C:\temp\osr-combat\$name-$PID"
+	$mod = "C:\temp\osr-combat\$name-$id"
 	Copy-Item -Recurse $dir $mod
 	$file = "$mod\scripts\server\empire_ai\weasel\WeaselAI.as"
 	$text = [IO.File]::ReadAllText($file)
@@ -50,7 +52,7 @@ $jobs | ForEach-Object -ThrottleLimit $Max -Parallel {
 	$p = "C:\temp\osr-combat\$($_.Kind)-$($_.Run)"
 	New-Item -ItemType Directory -Force $p | Out-Null
 	$steps = @(@{ Kind = $_.Kind; Filter = $_.Filter; Mod = $using:ModpackDir; Save = '' })
-	if ($_.Kind -eq 'save') { $steps += @{ Kind = 'loaded'; Filter = 'staged.loaded'; Mod = $using:LoadModpackDir; Save = 'staged' } }
+	if ($_.Kind -like 'save*') { $steps += @{ Kind = $_.Kind.Replace('save', 'loaded'); Filter = 'staged.loaded'; Mod = $using:LoadModpackDir; Save = 'staged' } }
 	foreach ($step in $steps) {
 		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save `
 			-Filter $step.Filter -ProfileDir $p -KeepProfile -TestTimeout ($using:Timeout - 20) -Timeout $using:Timeout *> "$p\runner.txt"

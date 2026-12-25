@@ -1,0 +1,58 @@
+// Combat rules
+// ------------
+// All numbers of the decisions in BattleJudge.as. Every AI has its own copy. No engine objects here, so that
+// Bench/harness can run the decisions without a game.
+//
+
+final class CombatRules {
+	//How long it takes until we react to an attack or to a fight that goes wrong (in seconds), and its random part
+	double reactionDelay = 12.0;
+	double reactionSpread = 0.25;
+
+	//Exponent of the fleet losses: a group keeps (1 - (weak/strong)^e)^(1/e) of itself. 2 would be Lanchester's square law.
+	double lossExponent = 1.5;
+	//Speed of the losses, so that 4 fleets need 48 seconds to destroy 2
+	double lossSpeed = 0.0105;
+	//How sure the stronger side wins
+	double winSharpness = 5.0;
+	//Part of a group that we expect to lose when it leaves a fight
+	double withdrawLoss = 0.25;
+
+	//How much the loss of enemy ships is worth to us, compared to our own ships
+	double enemyLossWeight = 0.6;
+	//An attack is worth at least this part of the cost of its fleets. Attacks start only when we are clearly stronger,
+	//so expensive fleets must not turn back only because they are expensive.
+	double attackValuePart = 0.25;
+	//Every planet is worth this much, because a new one costs money and time, and a single small ship must not get planets for free
+	double minPlanetValue = 100.0;
+	//How much of the value of a planet is left when we have to take it back
+	double retakeValueFactor = 0.5;
+	//How long a planet holds when we do not see yet how fast the enemy captures it (in seconds)
+	double fallTimeGuess = 60.0;
+	//Part of the cost of a fleet that a fight has to be worth before we use the fleet
+	double fleetUseCost = 0.03;
+	//Part of the cost of our fleets that a new decision has to be better than the current one
+	double changeMargin = 0.1;
+
+	//Fleets that arrive further apart than this gather before they fight (in seconds)
+	double gatherSpread = 8.0;
+	//How long it takes from the gathering until the fleets stop a capture (in seconds)
+	double gatherApproach = 35.0;
+	//How long a gathering waits when all fleets are there but too weak (in seconds)
+	double gatherExtraTime = 20.0;
+
+	//How often we weigh a battle again, and how long we leave a system alone after we gave it up (in seconds)
+	double weighInterval = 3.0;
+	double giveUpPause = 15.0;
+
+	void setDifficulty(int diff) {
+		if(diff <= 0)
+			reactionDelay = 60.0;
+		else if(diff == 1)
+			reactionDelay = 30.0;
+		else if(diff == 2)
+			reactionDelay = 12.0;
+		else
+			reactionDelay = 4.0;
+	}
+};

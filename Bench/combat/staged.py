@@ -3,7 +3,7 @@ Strength is sqrt(HP*DPS) summed over the fleets of the scenario. "lost" is the l
 because fleets repair themselves after the fight. Values: median (smallest..largest)."""
 import re, sys, glob, os, statistics as st
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.cache', 'combat')
-order = ['counterattack', 'piecemeal', 'together', 'fortress', 'away', 'calloff', 'blind_piecemeal', 'blind_calloff', 'retreat', 'defend_weak', 'defend_strong', 'loaded']
+order = ['counterattack', 'piecemeal', 'together', 'fortress', 'away', 'calloff', 'blind_piecemeal', 'blind_calloff', 'retreat', 'defend_weak', 'defend_strong', 'defend_second', 'defend_food', 'defend_chain', 'loaded']
 def f(a): return '-' if not a else f"{st.median(a):.0f} ({min(a):.0f}..{max(a):.0f})"
 print("scenario | arm | runs | AI lost % | human lost % | AI fleets lost | contact s | runs with contact | entry spread s | planet")
 for sc in order:

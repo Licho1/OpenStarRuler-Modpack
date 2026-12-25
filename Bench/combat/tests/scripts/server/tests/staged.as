@@ -36,6 +36,62 @@ Stage s;
 
 string t() { return "[SC] t="+int(gameTime); }
 
+// Support ships of the AI that disappear without a fight. Prints one SUPPORT line for each.
+class TrackedSupport {
+	Ship@ ship;
+	Ship@ lead;
+	Region@ region;
+	double hp = 1, dist = 0, ftl = -1000, combat = -1000, joined = 0, moved = 0;
+	bool moving = false, jumping = false;
+};
+array<TrackedSupport@> supports;
+
+void trackSupports() {
+	for(uint i = 0, cnt = s.aiFleets.length; i < cnt; ++i) {
+		Ship@ lead = s.aiFleets[i];
+		if(lead is null || !lead.valid)
+			continue;
+		for(uint n = 0, ncnt = lead.supportCount; n < ncnt; ++n) {
+			Ship@ sup = cast<Ship>(lead.supportShip[n]);
+			bool known = sup is null;
+			for(uint k = 0, kcnt = supports.length; k < kcnt && !known; ++k)
+				known = supports[k].ship is sup;
+			if(known)
+				continue;
+			TrackedSupport add;
+			@add.ship = sup;
+			@add.lead = lead;
+			add.joined = gameTime;
+			supports.insertLast(add);
+		}
+	}
+	for(int i = int(supports.length) - 1; i >= 0; --i) {
+		auto@ track = supports[i];
+		Ship@ sup = track.ship, lead = track.lead;
+		if(lead.inCombat || sup.inCombat)
+			track.combat = gameTime;
+		if(lead.inFTL || lead.isFTLing || sup.inFTL)
+			track.ftl = gameTime;
+		if(sup.valid && sup.Leader is lead) {
+			track.hp = sup.blueprint.currentHP / sup.blueprint.design.totalHP;
+			track.dist = sup.position.distanceTo(lead.position);
+			@track.region = sup.region;
+			track.moving = sup.isMoving;
+			track.jumping = sup.inFTL;
+			if(sup.velocity.length > 1.0)
+				track.moved = gameTime;
+			continue;
+		}
+		if(gameTime > track.combat + 20.0 && lead.valid)
+			testLog(t()+" SUPPORT "+(!sup.valid ? "destroyed" : (sup.Leader is null ? "abandoned" : "transferred"))+" lead="+lead.id
+				+" hp="+int(track.hp * 100.0)+" dist="+int(track.dist)+" now="+int(sup.position.distanceTo(lead.position))
+				+" sinceFTL="+int(gameTime - track.ftl)+" region="+(lead.region is null ? "space" : lead.region.name)+"/"+(track.region is null ? "space" : track.region.name)
+				+" inFleet="+int(gameTime - track.joined)+" still="+int(gameTime - track.moved)+" moving="+track.moving+" jumping="+track.jumping
+				+" speed="+int(lead.velocity.length)+"/"+int(sup.velocity.length)+" orders="+lead.orderCount);
+		supports.removeAt(i);
+	}
+}
+
 double strength(array<Ship@>& fleets) {
 	double str = 0;
 	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
@@ -206,6 +262,20 @@ void drain() {
 	}
 }
 
+// Loyalty that the AI still has to break, and the supplies of its fleets that are there
+string siege() {
+	if(s.planet is null || !s.planet.valid || s.planet.owner is s.ai)
+		return "";
+	string text = " loyalty="+int(s.planet.getLoyaltyFacing(s.ai))+"/"+int(s.planet.baseLoyalty)
+		+" protected="+(s.planet.isProtected(s.ai) ? 1 : 0)+" supplies=";
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		Ship@ ship = s.aiFleets[i];
+		if(ship.valid && ship.region is s.target)
+			text += int(ship.Supply)+"/"+int(ship.MaxSupply)+(ship.inOrbit ? "o " : " ");
+	}
+	return text;
+}
+
 // Common frame of all scenarios. Returns true when the fight is over.
 bool watch(double maxTime, double quiet = 60.0) {
 	if(!started())
@@ -235,6 +305,7 @@ bool watch(double maxTime, double quiet = 60.0) {
 	}
 	drain();
 	sample();
+	trackSupports();
 	bool fight = false;
 	for(uint i = 0; i < s.aiFleets.length; ++i) {
 		if(s.aiFleets[i].valid && s.aiFleets[i].inCombat)
@@ -250,7 +321,7 @@ bool watch(double maxTime, double quiet = 60.0) {
 	if(gameTime >= s.nextLog) {
 		s.nextLog = gameTime + 10.0;
 		testLog(t()+" STATE ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets)+" aiThere="+present(s.aiFleets, s.target)
-			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength()));
+			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength())+siege());
 	}
 	bool over = gameTime > s.begin + maxTime || (s.contact >= 0 && gameTime > s.lastFight + quiet) || alive(s.aiFleets) == 0;
 	return over;
@@ -397,7 +468,25 @@ bool test_save(double elapsed) {
 	return false;
 }
 
-// Continues the save of test_save. The fleets are found again in the loaded game.
+// Like defend_weak, but the game is saved while the AI gathers its fleets to relieve the planet
+bool test_save_defend(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed))
+			siege(2);
+		return s.phase < 0;
+	}
+	orderSiege();
+	watch(600.0, 150.0);
+	if(s.phase == 2 && gameTime > s.begin + 110.0) {
+		s.phase = 3;
+		s.trigger = gameTime + 20.0;
+		testLog(t()+" SAVE inside="+present(s.aiFleets, s.target));
+		testFocusCamera(s.target);
+	}
+	return s.phase == 3 && gameTime > s.trigger;
+}
+
+// Continues the save of test_save or test_save_defend. The fleets are found again in the loaded game.
 bool test_loaded(double elapsed) {
 	if(s.phase == 0) {
 		ai_full_speed.value = 1.0;
@@ -526,16 +615,19 @@ bool fortress(double elapsed, bool away, const string& name) {
 	return watch(400.0) && finish(name);
 }
 
-void siege(uint fleets) {
+// near, far1 and far2: number of AI fleets at home and in two other systems
+void siege(uint fleets, uint near = 2, uint far1 = 1, uint far2 = 1) {
 	@s.target = s.bases[0];
 	for(uint i = 0, cnt = s.target.planetCount; i < cnt; ++i) {
 		if(s.target.planets[i].owner is s.ai)
 			@s.planet = s.target.planets[i];
 	}
-	s.aiFleets.insertLast(spawn(s.ai, s.home, 0.0));
-	s.aiFleets.insertLast(spawn(s.ai, s.home, 0.5));
-	s.aiFleets.insertLast(spawn(s.ai, s.bases[1], 0.0));
-	s.aiFleets.insertLast(spawn(s.ai, s.bases[2], 0.0));
+	for(uint i = 0; i < near; ++i)
+		s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
+	for(uint i = 0; i < far1; ++i)
+		s.aiFleets.insertLast(spawn(s.ai, s.bases[1], i * 0.5));
+	for(uint i = 0; i < far2; ++i)
+		s.aiFleets.insertLast(spawn(s.ai, s.bases[2], i * 0.5));
 	for(uint i = 0; i < fleets; ++i) {
 		Ship@ ship = spawn(s.human, s.target, i * 0.4, 0.6);
 		s.humanFleets.insertLast(ship);
@@ -575,6 +667,65 @@ bool test_defend_strong(double elapsed) {
 	orderSiege();
 	return watch(500.0) && finish("defend_strong");
 }
+
+// Three human fleets attack. The two AI fleets nearby lose alone, together with the three fleets from far away they win.
+bool test_defend_second(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed))
+			siege(3, 2, 0, 3);
+		return s.phase < 0;
+	}
+	orderSiege();
+	return watch(500.0) && finish("defend_second");
+}
+
+void setResource(Planet@ pl, const string& ident) {
+	int id = getResourceID(ident);
+	testCheck(id >= 0, "resource "+ident);
+	pl.terraformTo(id);
+}
+
+// The besieged planet: a level 0 food planet, or a planet of level 3 that has everything it needs
+void makeFood(Planet@ pl) { setResource(pl, "Grain"); }
+void makeValuable(Planet@ pl) {
+	setResource(pl, "Supercarbons");
+	array<string> needs = {"Grain", "Grain", "Grain", "Water", "Electronics", "Textiles"};
+	for(uint i = 0; i < needs.length; ++i) {
+		int id = pl.addResource(getResourceID(needs[i]));
+		// The AI must not send them to other planets
+		pl.setResourceLocked(id, true);
+	}
+	pl.addPopulation(12.0);
+}
+
+// Equal strength on both sides, so the AI has to pay for the planet with its fleets.
+bool defendPlanet(double elapsed, bool valuable, const string& name) {
+	if(s.phase < 2) {
+		bool start = ready(elapsed);
+		// The planet needs time to reach its level
+		if(s.phase == 1 && s.planet is null) {
+			for(uint i = 0, cnt = s.bases[0].planetCount; i < cnt; ++i) {
+				if(s.bases[0].planets[i].owner is s.ai)
+					@s.planet = s.bases[0].planets[i];
+			}
+			if(s.planet !is null) {
+				if(valuable)
+					makeValuable(s.planet);
+				else
+					makeFood(s.planet);
+			}
+		}
+		if(start) {
+			siege(4);
+			testLog(t()+" PLANET level="+s.planet.level+" income="+s.planet.income+" pop="+int(s.planet.population));
+		}
+		return s.phase < 0;
+	}
+	orderSiege();
+	return watch(500.0) && finish(name);
+}
+bool test_defend_food(double elapsed) { return defendPlanet(elapsed, false, "defend_food"); }
+bool test_defend_chain(double elapsed) { return defendPlanet(elapsed, true, "defend_chain"); }
 
 // Three AI fleets attack one fleet. 10 seconds after the first contact eight human fleets arrive.
 bool test_retreat(double elapsed) {

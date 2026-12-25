@@ -1,4 +1,5 @@
 import settings.game_settings;
+import empire_ai.weasel.CombatRules;
 from empire_ai.EmpireAI import AIController;
 
 import AIComponent@ createEvents() from "empire_ai.weasel.Events";
@@ -251,9 +252,8 @@ final class AIBehavior {
 	//How far outside the enemy system the fleets of an attack gather, and how far from each other they wait
 	double gatherDistance = 1200.0;
 	double gatherSpacing = 250.0;
-	//How long we wait for the fleets of an attack at most, and how long we wait when all are there but too weak
+	//How long we wait for the fleets of an attack at most
 	double gatherMaxTime = 240.0;
-	double gatherExtraTime = 20.0;
 	//How long we do not start a new attack after we called one off
 	double attackAbortPause = 60.0;
 	//Whether battles use only the enemy strength that we see or have seen
@@ -262,6 +262,13 @@ final class AIBehavior {
 	double unseenStrengthFactor = 1.25;
 	//How long we expect that enemy fleets come back to a system in which we saw them (in seconds)
 	double enemyMemoryTime = 180.0;
+	//Numbers of the decisions about battles
+	CombatRules combat;
+	//For how many budget cycles we count the income of a planet when we decide whether it is worth a fight
+	double planetValueCycles = 5.0;
+	double mainFactoryValue = 500.0;
+	//What a victory in an attack is worth to us
+	double attackValue = 1000.0;
 	//How many battles we can be performing at once
 	uint maxBattles = UINT_MAX;
 	//How much we try to overkill while fighting
@@ -313,6 +320,8 @@ final class AIBehavior {
 			maxConcurrentColonizations = 2;
 			weightOutwardExpand = 1.0;
 		}
+
+		combat.setDifficulty(diff);
 
 		//Hard AI becomes aggressive when it gets boxed in
 		aggressiveWhenBoxedIn = diff >= 2;

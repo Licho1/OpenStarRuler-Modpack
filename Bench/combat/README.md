@@ -24,9 +24,12 @@ python Bench\combat\staged.py base
 | retreat | 3 AI fleets attack 1 fleet, 8 human fleets arrive 10 seconds after the first shot | gets most of its fleets out |
 | defend_weak | 2 human fleets besiege an AI planet, 4 AI fleets are in other systems | wins with small losses |
 | defend_strong | The same with 8 human fleets | keeps its fleets, gives the planet up |
+| defend_second | 3 human fleets besiege an AI planet, 2 AI fleets are near and 3 are far away | the near fleets wait for the far ones, together they win |
+| defend_food | 4 human fleets besiege a food planet of level 0, 4 AI fleets are in other systems | gives the planet up and keeps its fleets |
+| defend_chain | the same against a planet of level 3 | gathers and fights for the planet |
 
-`save` is piecemeal with a save when the first AI fleet is at the target. `run.ps1` then loads the save in a second run (`loaded`) and checks that the fleets
-still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
+`save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
+`run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
 `-Difficulty 0..3` sets the difficulty of the AI (default 2, Hard).
 
 The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
@@ -41,6 +44,10 @@ Run at most 6 games at once. With 10 games the computer is fully loaded, the AI 
 To compare a change, run the same scenarios with `-ModpackDir <other OpenSR folder> -Arm <name>` and then `staged.py base <name>`.
 `-Behavior Default` or `Passive` changes the AI option of the game setup, which is Aggressive otherwise.
 `-AiLog` adds the messages of the AI about its war decisions.
+
+SUPPORT lines report support ships of the AI that disappear outside of a fight. There should be none.
+
+Test a changed decision with [Bench/harness](../harness/README.md) first. It needs seconds and no game.
 
 ## Natural games (about 7 minutes)
 
