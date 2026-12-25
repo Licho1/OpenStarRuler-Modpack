@@ -1,0 +1,386 @@
+// Staged fights between one AI empire and a human stand-in (an empire without AI). Every test is one scenario
+// and needs its own game. Prints [SC] lines: strength (sum of sqrt of the fleet strength) of both sides over time and a result.
+import object_creation;
+import ship_groups;
+import systems;
+from empire import ai_full_speed, Creeps;
+import void sample() from "tests.combat";
+
+const double SPEED = 10.0;
+
+class Stage {
+	Empire@ ai;
+	Empire@ human;
+	Region@ home;
+	Region@ target;
+	Planet@ planet;
+	array<Region@> bases;
+	array<Ship@> aiFleets, humanFleets;
+	array<Ship@> tired; // AI fleets that are kept at half supply, so they are not ready for an attack
+	Ship@ intruder;
+	double aiStart = 0, humanStart = 0;
+	double begin = -1, contact = -1, lastFight = -1, nextLog = 0, trigger = -1;
+	int phase = 0;
+};
+Stage s;
+
+string t() { return "[SC] t="+int(gameTime); }
+
+double strength(array<Ship@>& fleets) {
+	double str = 0;
+	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+		if(fleets[i] !is null && fleets[i].valid)
+			str += sqrt(max(fleets[i].getFleetStrength(), 0.0));
+	}
+	return str;
+}
+
+double guardStrength() {
+	double str = 0;
+	if(s.planet !is null && s.planet.owner is s.human)
+		str += sqrt(max(s.planet.getFleetStrength(), 0.0));
+	return str;
+}
+
+uint alive(array<Ship@>& fleets) {
+	uint num = 0;
+	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+		if(fleets[i] !is null && fleets[i].valid)
+			num += 1;
+	}
+	return num;
+}
+
+uint present(array<Ship@>& fleets, Region@ reg) {
+	uint num = 0;
+	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+		if(fleets[i].valid && fleets[i].region is reg)
+			num += 1;
+	}
+	return num;
+}
+
+Ship@ spawn(Empire@ emp, Region@ reg, double angle, double dist = 0.5) {
+	vec3d pos = reg.position + quaterniond_fromAxisAngle(vec3d_up(), angle) * vec3d_front(reg.radius * dist);
+	Ship@ ship = createShip(pos, emp.getDesign("Dreadnaught"), emp, free=true);
+	// Full support capacity, so the AI does not wait for more support ships. No refill, so all fleets stay equal.
+	ship.autoFillSupports = false;
+	const Design@ sup = emp.getDesign("Heavy Gunship");
+	for(uint i = 0, cnt = uint(ship.blueprint.design.total(SV_SupportCapacity) / sup.size); i < cnt; ++i)
+		createShip(pos, sup, emp, ship, free=true);
+	return ship;
+}
+
+// Removes everything that would disturb the scenario: remnants, pickups and the first fleets
+void clean() {
+	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+		Region@ reg = getSystem(i).object;
+		array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius), ~0);
+		for(uint n = 0, ncnt = objs.length; n < ncnt; ++n) {
+			Object@ obj = objs[n];
+			if(!obj.valid)
+				continue;
+			if(obj.isPickup || (obj.isShip && obj.owner is Creeps))
+				obj.destroy();
+			else if(obj.isShip && obj.hasLeaderAI && obj.owner.major && obj.getFleetMaxStrength() >= 1000.0)
+				obj.destroy();
+		}
+	}
+}
+
+Planet@ settle(Region@ reg, Empire@ emp) {
+	for(uint i = 0, cnt = reg.planetCount; i < cnt; ++i) {
+		Planet@ pl = reg.planets[i];
+		if(pl is null || (pl.owner !is null && pl.owner.major))
+			continue;
+		pl.takeoverPlanet(emp, 0.0);
+		pl.addPopulation(3.0);
+		return pl;
+	}
+	return null;
+}
+
+// The target is next to the AI home. The bases are other systems near the home, nearest first.
+bool prepare() {
+	@s.human = playerEmpire;
+	for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+		Empire@ emp = getEmpire(i);
+		if(emp.major && emp !is playerEmpire)
+			@s.ai = emp;
+	}
+	if(s.ai is null || s.ai.Homeworld is null)
+		return false;
+	@s.home = s.ai.Homeworld.region;
+	clean();
+	array<uint> queue = {getSystem(s.home).index};
+	array<uint> seen = queue;
+	while(queue.length > 0 && (s.target is null || s.bases.length < 3)) {
+		const SystemDesc@ desc = getSystem(queue[0]);
+		queue.removeAt(0);
+		for(uint i = 0, cnt = desc.adjacent.length; i < cnt; ++i) {
+			uint next = desc.adjacent[i];
+			if(seen.find(next) >= 0)
+				continue;
+			seen.insertLast(next);
+			queue.insertLast(next);
+			Region@ reg = getSystem(next).object;
+			if(reg.planetCount == 0 || reg.PlanetsMask != 0)
+				continue;
+			if(s.target is null)
+				@s.target = reg;
+			else if(s.bases.length < 3)
+				s.bases.insertLast(reg);
+		}
+	}
+	if(s.target is null || s.bases.length < 3)
+		return false;
+	for(uint i = 0, cnt = systemCount; i < cnt; ++i)
+		getSystem(i).object.ExploredMask |= s.ai.mask;
+	for(uint i = 0; i < 3; ++i)
+		settle(s.bases[i], s.ai);
+	return true;
+}
+
+void war() {
+	s.ai.ContactMask |= s.human.mask;
+	s.human.ContactMask |= s.ai.mask;
+	s.ai.setHostile(s.human, true);
+	s.human.setHostile(s.ai, true);
+}
+
+// The AI attacks only in a war that it calls aggressive, and that needs hate. A human ship that shows up in
+// the AI home system for a few seconds gives it a reason.
+void provoke() {
+	vec3d pos = s.home.position + vec3d_front(s.home.radius * -0.95);
+	@s.intruder = createShip(pos, s.human.getDesign("Dreadnaught"), s.human, free=true);
+	s.intruder.setAutoMode(AM_HoldFire);
+}
+
+void go() {
+	s.begin = gameTime;
+	s.lastFight = gameTime;
+	string where = "";
+	for(uint i = 0; i < s.bases.length; ++i)
+		where += " base"+i+"="+int(s.bases[i].position.distanceTo(s.target.position));
+	testLog(t()+" START home="+int(s.home.position.distanceTo(s.target.position))+where);
+}
+
+void drain() {
+	for(uint i = 0, cnt = s.tired.length; i < cnt; ++i) {
+		if(s.tired[i].valid && s.tired[i].Supply > s.tired[i].MaxSupply * 0.24)
+			s.tired[i].consumeSupplyPct(0.1);
+	}
+}
+
+// Common frame of all scenarios. Returns true when the fight is over.
+bool watch(double maxTime, double quiet = 60.0) {
+	// New support ships join their fleet late
+	if(gameTime < s.begin + 15.0) {
+		s.aiStart = max(s.aiStart, strength(s.aiFleets));
+		s.humanStart = max(s.humanStart, strength(s.humanFleets) + guardStrength());
+	}
+	if(s.intruder !is null && gameTime > s.begin + 8.0) {
+		if(s.intruder.valid)
+			s.intruder.destroy();
+		@s.intruder = null;
+	}
+	drain();
+	sample();
+	bool fight = false;
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		if(s.aiFleets[i].valid && s.aiFleets[i].inCombat)
+			fight = true;
+	}
+	if(fight) {
+		s.lastFight = gameTime;
+		if(s.contact < 0) {
+			s.contact = gameTime;
+			testLog(t()+" CONTACT after="+int(gameTime - s.begin));
+		}
+	}
+	if(gameTime >= s.nextLog) {
+		s.nextLog = gameTime + 10.0;
+		testLog(t()+" STATE ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets)+" aiThere="+present(s.aiFleets, s.target)
+			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength()));
+	}
+	bool over = gameTime > s.begin + maxTime || (s.contact >= 0 && gameTime > s.lastFight + quiet) || alive(s.aiFleets) == 0;
+	return over;
+}
+
+bool finish(const string& name) {
+	double ai = strength(s.aiFleets), human = strength(s.humanFleets) + guardStrength();
+	string owner = s.planet is null ? "-" : (s.planet.owner is s.ai ? "ai" : (s.planet.owner is s.human ? "human" : "none"));
+	testLog(t()+" RESULT scenario="+name+" aiStart="+int(s.aiStart)+" aiLeft="+int(ai)+" aiAlive="+alive(s.aiFleets)+"/"+s.aiFleets.length
+		+" humanStart="+int(s.humanStart)+" humanLeft="+int(human)+" humanAlive="+alive(s.humanFleets)+"/"+s.humanFleets.length
+		+" contact="+(s.contact < 0 ? -1 : int(s.contact - s.begin))+" planet="+owner+" length="+int(gameTime - s.begin));
+	gameSpeed = 1.0;
+	return true;
+}
+
+// Phase 0: build the map. Phase 1: wait until the new owners are known. Returns true when the fleets can be created.
+bool ready(double elapsed) {
+	if(s.phase == 0) {
+		if(gameTime < 3.0)
+			return false;
+		ai_full_speed.value = 1.0;
+		gameSpeed = SPEED;
+		if(!prepare()) {
+			testFail("no suitable systems on this map");
+			s.phase = -1;
+			return false;
+		}
+		s.phase = 1;
+		// In the first 3 minutes the AI also uses combat fleets as scouts
+		s.trigger = 190.0;
+		return false;
+	}
+	if(s.phase == 1 && gameTime >= s.trigger) {
+		s.phase = 2;
+		return true;
+	}
+	return false;
+}
+
+// The human declared war and holds a system next to the AI home with one fleet. The AI has three fleets there.
+bool test_counterattack(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed)) {
+			@s.planet = settle(s.target, s.human);
+			s.target.grantVision(s.ai);
+			for(uint i = 0; i < 3; ++i)
+				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
+			s.humanFleets.insertLast(spawn(s.human, s.target, 0.0));
+			war();
+			go();
+		}
+		return s.phase < 0;
+	}
+	return watch(600.0, 150.0) && finish("counterattack");
+}
+
+// Four equal AI fleets, the target is held by two such fleets. apart: the fleets start in four systems,
+// otherwise all start at home next to the target.
+bool fourAgainstTwo(double elapsed, bool apart, const string& name) {
+	if(s.phase < 2) {
+		if(ready(elapsed)) {
+			@s.planet = settle(s.target, s.human);
+			s.target.grantVision(s.ai);
+			s.aiFleets.insertLast(spawn(s.ai, s.home, 0.0));
+			for(uint i = 0; i < 3; ++i)
+				s.aiFleets.insertLast(apart ? spawn(s.ai, s.bases[i], 0.0) : spawn(s.ai, s.home, (i + 1) * 0.3));
+			for(uint i = 0; i < 2; ++i)
+				s.humanFleets.insertLast(spawn(s.human, s.target, i * 0.5));
+			war();
+			provoke();
+			go();
+		}
+		return s.phase < 0;
+	}
+	return watch(600.0, 150.0) && finish(name);
+}
+
+bool test_piecemeal(double elapsed) { return fourAgainstTwo(elapsed, true, "piecemeal"); }
+bool test_together(double elapsed) { return fourAgainstTwo(elapsed, false, "together"); }
+
+// Two AI fleets at home, the target is held by five such fleets. Six more AI fleets in the bases are out of supply:
+// the empire as a whole is stronger than the enemy, the fleets that are ready are not.
+bool test_fortress(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed)) {
+			@s.planet = settle(s.target, s.human);
+			s.target.grantVision(s.ai);
+			for(uint i = 0; i < 6; ++i)
+				s.tired.insertLast(spawn(s.ai, s.bases[i % 3], i * 0.5));
+			s.trigger = gameTime + 10.0;
+		}
+		return s.phase < 0;
+	}
+	if(s.phase == 2) {
+		drain();
+		if(gameTime < s.trigger)
+			return false;
+		s.phase = 3;
+		for(uint i = 0; i < 2; ++i)
+			s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
+		for(uint i = 0; i < 5; ++i)
+			s.humanFleets.insertLast(spawn(s.human, s.target, i * 0.3));
+		war();
+		provoke();
+		go();
+	}
+	return watch(400.0) && finish("fortress");
+}
+
+void siege(uint fleets) {
+	@s.target = s.bases[0];
+	for(uint i = 0, cnt = s.target.planetCount; i < cnt; ++i) {
+		if(s.target.planets[i].owner is s.ai)
+			@s.planet = s.target.planets[i];
+	}
+	s.aiFleets.insertLast(spawn(s.ai, s.home, 0.0));
+	s.aiFleets.insertLast(spawn(s.ai, s.home, 0.5));
+	s.aiFleets.insertLast(spawn(s.ai, s.bases[1], 0.0));
+	s.aiFleets.insertLast(spawn(s.ai, s.bases[2], 0.0));
+	for(uint i = 0; i < fleets; ++i) {
+		Ship@ ship = spawn(s.human, s.target, i * 0.4, 0.6);
+		s.humanFleets.insertLast(ship);
+	}
+	war();
+	go();
+}
+
+void orderSiege() {
+	if(s.trigger > 0 && gameTime > s.begin + 3.0) {
+		s.trigger = -1;
+		for(uint i = 0; i < s.humanFleets.length; ++i)
+			s.humanFleets[i].addCaptureOrder(s.planet);
+	}
+}
+
+// The human attacks an AI planet without a fleet nearby, with half of the AI strength.
+bool test_defend_weak(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed))
+			siege(2);
+		return s.phase < 0;
+	}
+	orderSiege();
+	return watch(500.0) && finish("defend_weak");
+}
+
+// The same attack with two times the AI strength.
+bool test_defend_strong(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed))
+			siege(8);
+		return s.phase < 0;
+	}
+	orderSiege();
+	return watch(500.0) && finish("defend_strong");
+}
+
+// Three AI fleets attack one fleet. 10 seconds after the first contact eight human fleets arrive.
+bool test_retreat(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed)) {
+			@s.planet = settle(s.target, s.human);
+			s.target.grantVision(s.ai);
+			for(uint i = 0; i < 3; ++i)
+				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.5));
+			s.humanFleets.insertLast(spawn(s.human, s.target, 0.0));
+			war();
+			provoke();
+			go();
+		}
+		return s.phase < 0;
+	}
+	if(s.contact >= 0 && s.trigger > 0 && gameTime > s.contact + 10.0) {
+		s.trigger = -1;
+		for(uint i = 0; i < 8; ++i)
+			s.humanFleets.insertLast(spawn(s.human, s.target, pi + i * 0.3, 0.8));
+		testLog(t()+" REINFORCED");
+	}
+	if(s.trigger < 0 && gameTime < s.contact + 25.0)
+		s.humanStart = max(s.humanStart, strength(s.humanFleets));
+	return watch(600.0) && finish("retreat");
+}

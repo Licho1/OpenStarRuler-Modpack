@@ -1,0 +1,35 @@
+# Combat benchmark of the AI
+
+Games run without a window, on the test engine. Paths and the engine are the same as for `tools/run-tests.ps1`.
+Results go to `.cache/combat` (not in git), raw logs to `C:\temp\osr-combat`.
+
+## Staged fights (about one minute)
+
+One Hard AI against an empire without AI that stands in for a human player. All fleets are equal: one Dreadnaught (size 64) with full support ships.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm base -Count 5 -Scenario piecemeal,fortress
+python Bench\combat\staged.py base
+```
+
+| Scenario | Situation | A good AI |
+|---|---|---|
+| counterattack | The human declares war and holds a system next to the AI home with 1 fleet, the AI has 3 | attacks and wins |
+| piecemeal | 4 AI fleets start in 4 systems, the target is held by 2 fleets | gathers first, loses about 15 % of its strength |
+| together | The same, but all 4 AI fleets start at home. A control for piecemeal | the same |
+| fortress | 2 AI fleets are ready, the target is held by 5. 6 more AI fleets have no supplies | does not attack |
+| retreat | 3 AI fleets attack 1 fleet, 8 human fleets arrive 10 seconds after the first shot | gets most of its fleets out |
+| defend_weak | 2 human fleets besiege an AI planet, 4 AI fleets are in other systems | wins with small losses |
+| defend_strong | The same with 8 human fleets | keeps its fleets, gives the planet up |
+
+To compare a change, run the same scenarios with `-ModpackDir <other OpenSR folder> -Arm <name>` and then `staged.py base <name>`.
+`-AiLog` adds the messages of the AI about its war decisions.
+
+## Natural games (about 7 minutes)
+
+Five Hard AIs, 75 systems, 45 game minutes. `-Aggressive` sets the option Aggressive of the game setup for all of them.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm base -Count 3
+python Bench\combat\analyze.py .cache\combat\natural
+```
