@@ -18,6 +18,7 @@ class Stage {
 	array<Region@> bases;
 	array<Ship@> aiFleets, humanFleets;
 	array<Ship@> tired; // AI fleets that are kept at half supply, so they are not ready for an attack
+	array<Ship@> guests; // human fleets that come and leave during the fight
 	Ship@ intruder;
 	double aiStart = 0, humanStart = 0;
 	double begin = -1, contact = -1, lastFight = -1, nextLog = 0, trigger = -1;
@@ -278,6 +279,109 @@ bool fourAgainstTwo(double elapsed, bool apart, const string& name) {
 		return s.phase < 0;
 	}
 	return watch(600.0, 150.0) && finish(name);
+}
+
+// The first AI fleet that attacks is at the target: it waits outside or is already in the system
+bool attackBegins() {
+	for(uint i = 0, cnt = s.aiFleets.length; i < cnt; ++i) {
+		Ship@ ship = s.aiFleets[i];
+		if(!ship.valid)
+			continue;
+		if(ship.region is s.target)
+			return true;
+		if(ship.velocity.length < 1.0 && ship.position.distanceTo(s.target.position) < s.target.radius + 2000.0
+				&& ship.region !is s.home && gameTime > s.begin + 30.0)
+			return true;
+	}
+	return false;
+}
+
+// Like piecemeal, but six more human fleets arrive when the first AI fleet is at the target. They leave after 200 seconds.
+bool test_calloff(double elapsed) {
+	if(s.phase < 2)
+		return fourAgainstTwo(elapsed, true, "calloff");
+	if(s.phase == 2 && attackBegins()) {
+		s.phase = 3;
+		s.trigger = gameTime + 200.0;
+		for(uint i = 0; i < 6; ++i)
+			s.guests.insertLast(spawn(s.human, s.target, pi + i * 0.3));
+		testLog(t()+" REINFORCED");
+	}
+	if(s.phase == 3 && gameTime > s.trigger) {
+		s.phase = 4;
+		for(uint i = 0; i < s.guests.length; ++i) {
+			if(s.guests[i].valid)
+				s.guests[i].destroy();
+		}
+		testLog(t()+" GUESTS LEFT ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets));
+	}
+	return watch(900.0, 250.0) && finish("calloff");
+}
+
+// Like piecemeal, but the game is saved when the first AI fleet is at the target. run.ps1 then loads it and runs "loaded".
+bool test_save(double elapsed) {
+	if(s.phase < 2)
+		return fourAgainstTwo(elapsed, true, "save");
+	watch(600.0, 150.0);
+	if(s.phase == 2 && attackBegins()) {
+		s.phase = 3;
+		s.trigger = gameTime + 20.0;
+		testLog(t()+" SAVE inside="+present(s.aiFleets, s.target));
+		testFocusCamera(s.target);
+	}
+	if(s.phase == 3)
+		return gameTime > s.trigger;
+	if(gameTime > s.begin + 600.0) {
+		testFail("the AI did not attack");
+		return true;
+	}
+	return false;
+}
+
+// Continues the save of test_save. The fleets are found again in the loaded game.
+bool test_loaded(double elapsed) {
+	// The strength of the fleets is known after the first ticks
+	if(s.phase == 0 && elapsed < 2.0)
+		return false;
+	if(s.phase == 0) {
+		s.phase = 1;
+		ai_full_speed.value = 1.0;
+		gameSpeed = SPEED;
+		@s.human = playerEmpire;
+		for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+			Empire@ emp = getEmpire(i);
+			if(emp.major && emp !is playerEmpire)
+				@s.ai = emp;
+		}
+		for(uint n = 0; n < 2; ++n) {
+			Empire@ emp = n == 0 ? s.ai : s.human;
+			for(uint i = 0, cnt = emp.fleetCount; i < cnt; ++i) {
+				Ship@ ship = cast<Ship>(emp.fleets[i]);
+				if(ship is null || ship.isStation || ship.getFleetMaxStrength() < 100000.0)
+					continue;
+				if(n == 0)
+					s.aiFleets.insertLast(ship);
+				else {
+					s.humanFleets.insertLast(ship);
+					@s.target = ship.region;
+				}
+			}
+		}
+		if(s.target is null) {
+			testFail("no human fleet in the save");
+			return true;
+		}
+		for(uint i = 0, cnt = s.target.planetCount; i < cnt; ++i) {
+			if(s.target.planets[i].owner is s.human)
+				@s.planet = s.target.planets[i];
+		}
+		testCheck(s.aiFleets.length == 4, "AI fleets in the save: "+s.aiFleets.length);
+		testCheck(s.humanFleets.length == 2, "human fleets in the save: "+s.humanFleets.length);
+		s.begin = gameTime;
+		s.lastFight = gameTime;
+		testLog(t()+" LOADED inside="+present(s.aiFleets, s.target));
+	}
+	return watch(600.0, 150.0) && finish("loaded");
 }
 
 bool test_piecemeal(double elapsed) { return fourAgainstTwo(elapsed, true, "piecemeal"); }

@@ -3,7 +3,7 @@ Strength is sqrt(HP*DPS) summed over the fleets of the scenario. "lost" is the l
 because fleets repair themselves after the fight. Values: median (smallest..largest)."""
 import re, sys, glob, os, statistics as st
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.cache', 'combat')
-order = ['counterattack', 'piecemeal', 'together', 'fortress', 'retreat', 'defend_weak', 'defend_strong']
+order = ['counterattack', 'piecemeal', 'together', 'fortress', 'calloff', 'retreat', 'defend_weak', 'defend_strong', 'loaded']
 def f(a): return '-' if not a else f"{st.median(a):.0f} ({min(a):.0f}..{max(a):.0f})"
 print("scenario | arm | runs | AI lost % | human lost % | AI fleets lost | contact s | runs with contact | planet")
 for sc in order:
@@ -24,7 +24,7 @@ for sc in order:
             if int(r['contact']) < 0: low_ai, low_hu = int(r['aiStart']), int(r['humanStart'])
             ai.append(100 * (1 - min(1, low_ai / int(r['aiStart']))))
             # In retreat the human strength is the one after the reinforcement
-            if sc != 'retreat': hu.append(100 * (1 - min(1, low_hu / max(1, int(r['humanStart'])))))
+            if sc not in ('retreat', 'calloff'): hu.append(100 * (1 - min(1, low_hu / max(1, int(r['humanStart'])))))
             a, b = map(int, r['aiAlive'].split('/')); fl.append(b - a)
             con.append(int(r['contact'])); own.append(r['planet'])
         if n:

@@ -180,7 +180,7 @@ class Battle {
 		Object@ obj = miss.fleet.obj;
 		vec3d position = gather.waitPosition(ai, miss.slot);
 		@miss.move = war.movement.move(obj, position, MP_Critical);
-		if(obj.firstOrderType != OT_Hyperdrive && gather.isBlocked(system.obj, obj.position, position)) {
+		if(obj.firstOrderType == OT_Move && gather.isBlocked(system.obj, obj.position, position)) {
 			//Fly around the enemy system
 			vec3d around = position - system.obj.position;
 			around = quaterniond_fromAxisAngle(vec3d_up(), pi * 0.5) * around;
@@ -704,6 +704,7 @@ class War : AIComponent {
 			battles[i].save(this, file);
 
 		fleets.saveMission(file, currentScout);
+		file << nextAttack;
 	}
 
 	void load(SaveFile& file) {
@@ -716,6 +717,8 @@ class War : AIComponent {
 		}
 
 		@currentScout = cast<ScoutingMission>(fleets.loadMission(file));
+		if(file >= SV_0165)
+			file >> nextAttack;
 		ai.behavior.remnantAllowArbitraryClear = false;
 	}
 

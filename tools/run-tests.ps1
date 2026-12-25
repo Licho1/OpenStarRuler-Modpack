@@ -53,6 +53,8 @@ param(
 	# Profile folder. Default: a new folder in %TEMP%, deleted after a passing run.
 	[string]$ProfileDir = "",
 	[switch]$KeepProfile,
+	# Load this save (a name in <ProfileDir>\saves) instead of starting a new game.
+	[string]$LoadSave = "",
 	# Real seconds before the engine stops itself.
 	[int]$Timeout = 1200,
 	# Real seconds one test may run.
@@ -134,6 +136,8 @@ if ($CompileOnly) {
 } else {
 	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout", "--test-screenshots", "`"$ScreenshotDir`"")
 }
+
+if ($LoadSave) { $argList += @("--load", "`"$LoadSave`"") }
 
 $stdout = Join-Path $ProfileDir "stdout.txt"
 $stderr = Join-Path $ProfileDir "stderr.txt"
