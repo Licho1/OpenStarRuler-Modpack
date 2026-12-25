@@ -2,13 +2,14 @@
 
 ## Weighed defence and withdrawal
 
-"group" is commit 5e1cfbd: attacks gather, defenders fly in one by one, and no group withdraws. "weighed" is the version that weighs every fight
+"single" is commit 4c7ef3f, "group" is commit 5e1cfbd: attacks gather, defenders fly in one by one, and no group withdraws. "weighed" is the version that weighs every fight
 (BattleJudge.as). At most 2 games ran at the same time. Games where the engine crashed at the start (2 of "weighed", 1 of "group") and games where
 the AI had no planet to defend are left out. Median (smallest..largest). "Entry" is the time between the first and the last AI fleet that enters
 the target system. Lines with * were measured before the last change (a fleet from the next system waits for the others too).
 
 | Scenario | Difficulty | Version | Fights | AI strength lost % | Human strength lost % | AI fleets lost | Entry, seconds | Planet at the end |
 |---|---|---|---|---|---|---|---|---|
+| defend_weak | Hard | single | 5 of 5 | 43 (32..96) | 100 (63..100) | 1 (0..3) of 4 | 109 (59..125) | AI 4, human 1 |
 | defend_weak | Hard | group | 5 of 5 | 35 (22..100) | 100 (62..100) | 1 (0..4) of 4 | 96 (28..120) | AI 5 |
 | defend_weak | Hard | weighed | 3 of 3 | 14 (12..28) | 100 | 0 (0..1) of 4 | 8 (8..9) | AI 3 |
 | defend_weak | Hard | weighed * | 4 of 4 | 10 (8..12) | 100 | 0 of 4 | 7 (3..9) | AI 4 |
@@ -44,17 +45,21 @@ the target system. Lines with * were measured before the last change (a fleet fr
 | counterattack | Hard, Default | weighed | 2 of 2 | 21 (16..26) | 100 | 0 (0..1) of 3 | 0 | AI 2 |
 | counterattack | Hard, Passive | weighed | 2 of 2 | 6 (5..8) | 100 | 0 of 3 | 0 | AI 2 |
 
-The next section has "group" on Hard for defend_strong, retreat, blind_calloff and the other attacks.
+The next section has "group" on Hard for defend_strong, retreat, blind_calloff and the other attacks. Those games ran with up to 6 at the same time,
+so small differences to this table mean nothing. Not measured: blind_calloff on Normal, and any fight on Easy or above Hard.
 
 - The AI keeps its fleets where "group" lost them all. The price: in an even fight for a valuable planet (defend_chain) it turns back when
-  the attacker is stronger than the gathered fleets, so it keeps the planet less often on Hard (1 of 5, "group" 2 of 5; too few games to be sure).
+  the attacker is stronger than the gathered fleets, so it keeps the planet less often on Hard (1 of 5, "group" 2 of 5; too few games to be sure). The planet falls after 60 to 87 seconds and the gathering takes about 125, so the AI has to
+  take the planet back. In the games where it turned back, the enemy strength that it saw had risen from 20.7k to 25.8k (HP * DPS) by then.
 - A planet that is worth less than the fleets (defend_food, defend_strong) is given up.
 - Peace offers with the option Default, 2 games per scenario: peace_lost is refused, peace_weak and peace_calm are accepted.
 - Saves of both older versions and of this version load and continue, one game each during an attack and during a defence. Fleets that an
   older version sent out one by one before the save still arrive one by one.
-- Gap: AI fleets that win the fight sometimes do not take the planet. A capture costs 4000 supplies per point of loyalty, and the AI starts it only
+- Gap: AI fleets that win the fight sometimes do not take the planet. One cause is found, in the 2 games where the test logged loyalty and supplies.
+  A capture costs 4000 supplies per point of loyalty, and the AI starts it only
   when one fleet has 1.5 times that. The fleets in the test carry 33500: enough for loyalty 5 only when they are almost full, never for loyalty 6.
   It does not count the other fleets in orbit, although they share the cost. The older versions have the same rule.
+  In one earlier game a fleet started the capture, ran out of supplies and failed. The reason is not known.
 
 Economy, games of 5 AI empires, 45 game minutes, 10 games of "weighed" and 10 of "group" at the same time: planets, income, fleet strength and
 points differ by at most 3 % (p = 0.53 or more).
