@@ -1103,8 +1103,17 @@ final class Infrastructure : AIComponent {
 		return null;
 	}
 
+	//An outpost or a moon base costs most of a young empire's budget and blocks its factory for minutes.
+	//They wait until the empire is rich, except when we need outposts to gain more territory.
+	bool canAffordExtras() const {
+		return ai.empire.EstNextBudget >= budget.veryHighThreshold;
+	}
+
 	bool shouldHaveOutpost(SystemCheck& sys, SystemArea area, SystemBuildLocation&out loc) const {
 		loc = BL_InSystem;
+
+		if (_focus != FT_Outpost && !canAffordExtras())
+			return false;
 
 		uint presentMask = sys.ai.seenPresent;
 		//Make sure we did not previously built an outpost here
@@ -1152,7 +1161,7 @@ final class Infrastructure : AIComponent {
 	}
 
 	bool shouldHaveMoonBase(PlanetCheck& pl) const {
-		if (pl.ai.obj.moonCount == 0)
+		if (pl.ai.obj.moonCount == 0 || !canAffordExtras())
 			return false;
 		//If the planet is at least level 2 and short on empty developed tiles, it should have a moon base
 		else if (pl.ai.obj.resourceLevel > 1 && pl.ai.obj.emptyDevelopedTiles < 9)

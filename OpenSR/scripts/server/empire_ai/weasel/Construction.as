@@ -1342,8 +1342,9 @@ class Construction : AIComponent {
 					continue;
 
 				double w = f.laborIncome;
+				//Keep the primary factory free for flagships
 				if(f is primaryFactory)
-					w *= 1.5;
+					w *= alloc.moneyType == BT_Infrastructure ? 0.1 : 1.5;
 				if(f.exportingTo !is null)
 					w /= 0.75;
 
