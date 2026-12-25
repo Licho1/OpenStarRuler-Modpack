@@ -1,3 +1,7 @@
+# Unreleased
+- The AI empires fight back when you declare war on them. They attack your systems when they are strong enough, instead of only defending. They also no longer accept peace right after you took their planets or destroyed their fleets, unless you are stronger.
+- The AI empires compare their fleets with the defenders before they attack. Before, they sent single fleets against much stronger enemies. The error is also in the original game.
+
 # 1.3
 - The AI empires are stronger than in the OpenSR Modpack, close to the original game. They build a second factory early again, spend on fleets, colonize without long breaks, give up at most one planet at a time when they are in debt, and build outposts, moon bases and tractor ships only when they can afford them.
 - On Hard and higher difficulties, the AI empires build most of the flagships that they order. In the original game more than half of these orders fail, because the new design is too expensive or the money goes to planets first.

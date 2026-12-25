@@ -242,6 +242,8 @@ final class AIBehavior {
 	double hatredWarOverkill = 0.5;
 	//How much stronger we need to be than someone to try to take them out in an aggressive war
 	double aggressiveWarOverkill = 1.5;
+	//How strong we need to be, compared to an empire that declared war on us, to attack it and not only defend
+	double counterattackOverkill = 1.0;
 	//How much stronger we want to be before we attack a system
 	double attackStrengthOverkill = 1.5;
 	//How many battles we can be performing at once

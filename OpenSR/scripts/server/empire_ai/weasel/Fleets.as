@@ -166,8 +166,11 @@ final class FleetAI {
 	}
 
 	bool get_readyForAction() {
-		if(mission !is null)
-			return false;
+		return mission is null && isFitForBattle;
+	}
+
+	//Whether the supplies, support ships and health are good enough for a battle, also during another mission
+	bool get_isFitForBattle() {
 		if(isHome && obj.hasOrderedSupports && stationedFactory)
 			return false;
 		if(supplies < 0.75)
@@ -543,6 +546,8 @@ class Fleets : AIComponent {
 				flAI.fleetClass = FC_Defense;
 			else if(obj.isShip && isSalvageDesign(cast<Ship>(obj).blueprint.design))
 				flAI.fleetClass = FC_Salvage;
+			else if(obj.isShip && cast<Ship>(obj).isStation)
+				flAI.fleetClass = FC_Defense; //Gates and other stations cannot go to a battle
 			else
 				flAI.fleetClass = FC_Combat;
 
