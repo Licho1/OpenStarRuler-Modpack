@@ -588,7 +588,7 @@ class Military : AIComponent {
 					if(count != 0)
 						avgSize /= double(count);
 
-					if(count < ai.behavior.maxActiveFleets && targetSize >= avgSize * ai.behavior.flagshipBuildMinAvgSize) {
+					if(count < ai.behavior.maxActiveFleets && targetSize > 0 && targetSize >= avgSize * ai.behavior.flagshipBuildMinAvgSize) {
 						//Build the flagship
 						DesignTarget@ design = designs.design(DP_Combat, targetSize,
 								availMoney, budget.maintainable(BT_Military),
@@ -606,6 +606,11 @@ class Military : AIComponent {
 				}
 			}
 		}
+
+		//The design of a new flagship takes 10 to 20 seconds. Do not spend its money on support ships before
+		//we have paid for it. Development also waits, because we did not set checkedMilitarySpending yet.
+		if(mainWait !is null && !mainWait.started && budget.Progress < 0.33)
+			return;
 
 		//See if any of our fleets need refilling
 		//TODO: Aim for labor on the factory so that the supports are built in reasonable time
