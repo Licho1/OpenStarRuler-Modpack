@@ -204,6 +204,8 @@ enum SaveVersion {
 	SV_0163,
 	//Licho's Edition: hand-bought supports per group (LeaderAI).
 	SV_0164,
+	//Licho's Edition: attack fleets of the AI gather before the enemy system (War, Gathering).
+	SV_0165,
 
 	SV_NEXT,
 	SV_CURRENT = SV_NEXT - 1,
