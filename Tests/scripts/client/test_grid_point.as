@@ -7,7 +7,7 @@ from input import activeCamera, mouseToGrid;
 from navigation.elevation import getElevation;
 from obj_selection import selectObject;
 from overlays.StationBuildMenu import StationBuildOption;
-from right_click_target import rightClick;
+from right_click_target import rightClick, findDirectObject;
 from targeting.MoveTarget import targetMovement;
 from targeting.TowTarget import targetTow;
 import targeting.targeting;
@@ -121,6 +121,20 @@ bool isFreeDrop(const vec3d& point) {
 	return true;
 }
 
+//Whether a right-click at the pixel opens the build menu for exactly this point: in the system of the
+//selected planet, not on a planet, an asteroid or a station (they have their own menu), and not at
+//the star, where the station goes beside it.
+bool isFreeBuild(const vec2i& pos, const vec3d& point) {
+	Region@ reg = getRegion(point);
+	if(reg is null || reg !is viewed.region || findDirectObject(pos) !is null)
+		return false;
+	for(uint i = 0, cnt = reg.starCount; i < cnt; ++i) {
+		if(flat(reg.stars[i].position - point).length < reg.stars[i].radius + 100.0)
+			return false;
+	}
+	return true;
+}
+
 vec3d flat(const vec3d& v) {
 	return vec3d(v.x, 0, v.z);
 }
@@ -140,9 +154,9 @@ bool runClicks() {
 			left = mouseToGrid(pos - vec2i(1, 0));
 			right = mouseToGrid(pos + vec2i(1, 0));
 			expected = (left + right) * 0.5;
-			free = view != VIEW_TOW || isFreeDrop(expected);
+			free = view == VIEW_TOW ? isFreeDrop(expected) : view == VIEW_BUILD ? isFreeBuild(pos, expected) : true;
 		}
-		testCheck(free, "a drop point away from all planet orbits is on the screen (" + where + ")");
+		testCheck(free, "a free point for the click is in the middle column (" + where + ")");
 		allowed = left.distanceTo(right);
 		if(view == VIEW_BUILD) {
 			selectObject(viewed);
@@ -152,7 +166,7 @@ bool runClicks() {
 			StationBuildOption@ opt;
 			for(uint i = 0, cnt = menu is null ? 0 : menu.list.itemCount; i < cnt && opt is null; ++i)
 				@opt = cast<StationBuildOption>(menu.list.getItemElement(i));
-			testCheck(opt !is null, "the build menu opens (" + where + ")");
+			testCheck(opt !is null, "the build menu opens at pixel " + pos.x + "," + pos.y + " (" + where + ")");
 			if(opt !is null)
 				checkTarget(opt.position, "the station", where);
 			if(menu !is null)
