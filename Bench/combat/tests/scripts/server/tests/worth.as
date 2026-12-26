@@ -5,6 +5,8 @@ import resources;
 import ship_groups;
 import systems;
 import orbitals;
+import buildings;
+import statuses;
 import bool ready(double elapsed) from "tests.staged";
 import Ship@ spawn(Empire@ emp, Region@ reg, double angle, double dist) from "tests.staged";
 import Planet@ settle(Region@ reg, Empire@ emp) from "tests.staged";
@@ -383,3 +385,188 @@ bool test_worth_build(double elapsed) {
 	}
 	return gameTime > orderAt + 185.0;
 }
+
+// How long does a planet hold out in a siege, and what helps it? Every planet is in its own system and has the loyalty of level 2.
+// A plan is a list of words: loyal (loyalty of level 3), sup (support ships in all slots), slots (100 more slots than usual), stream=N (N labor per minute for free
+// support ships, like a planet that the empire defends), deploy=T (a reserve of 15 labor, one barracks, sent T seconds after the
+// fleets come), and grid, cannon, outpost, platform, support (the station of the artifact) =T: ordered T seconds after they come.
+class Siege {
+	Site@ site;
+	array<string> words;
+	array<double> times;
+	array<bool> given;
+	double sieged = -1, taken = -1, peak = 0;
+	uint sups = 0;
+	vec2i pos;
+};
+array<Siege@> sieges;
+
+void addSiege(const string& plan, uint fleets) {
+	Siege g;
+	@g.site = add(plan, fleets);
+	if(g.site.planet is null)
+		return;
+	array<string>@ parts = plan.split(" ");
+	for(uint i = 0; i < parts.length; ++i) {
+		int at = parts[i].findFirst("=");
+		g.words.insertLast(at < 0 ? parts[i] : parts[i].substr(0, at));
+		g.times.insertLast(at < 0 ? -INFINITY : toDouble(parts[i].substr(at + 1)));
+		g.given.insertLast(false);
+	}
+	sieges.insertLast(g);
+}
+
+//Tries one place after the other. Returns true when the building is there.
+bool ground(Siege@ g, const string& name) {
+	Planet@ pl = g.site.planet;
+	uint type = getBuildingType(name).id;
+	for(uint n = 0; n < 40; ++n) {
+		if(pl.getBuildingCount(type) > 0)
+			return true;
+		pl.buildBuilding(type, g.pos);
+		g.pos.x += 1;
+		if(g.pos.x > 24) {
+			g.pos.x = 0;
+			g.pos.y = (g.pos.y + 1) % 16;
+		}
+	}
+	return pl.getBuildingCount(type) > 0;
+}
+
+bool give(Siege@ g, const string& word, double value, double time) {
+	Planet@ pl = g.site.planet;
+	if(word == "stream") {
+		pl.modResource(TR_Defense, value / 2.0);
+		return true;
+	}
+	if(word == "sup") {
+		addSupports(g.site, pl, INFINITY);
+		return true;
+	}
+	if(word == "slots") {
+		pl.modSupplyCapacity(+100);
+		return true;
+	}
+	if(word == "loyal") {
+		pl.modBaseLoyalty(+4);
+		return true;
+	}
+	if(time < value)
+		return false;
+	vec3d pos = beside(pl);
+	if(word == "deploy")
+		pl.spawnDefenseShips(15.0);
+	else if(word == "grid")
+		return ground(g, "DefenseGrid");
+	else if(word == "cannon")
+		return ground(g, "PlanetaryCannon");
+	else if(word == "outpost")
+		pl.buildOrbital(getOrbitalModule("TradeOutpost").id, pos);
+	else if(word == "platform")
+		pl.buildStation(us.getDesign("Defense Platform"), pos);
+	else if(word == "support") {
+		Orbital@ orb = createOrbital(pos + vec3d(0, 0, 60), getOrbitalModule("SupportStation"), us);
+		orb.addStatus(getStatusID("ConstructOrbital"));
+	}
+	return true;
+}
+
+bool siegeTest(double elapsed, uint part) {
+	if(step == 0) {
+		if(!ready(elapsed))
+			return false;
+		for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+			if(getEmpire(i).major && getEmpire(i) !is playerEmpire)
+				@us = getEmpire(i);
+		}
+		us.setHostile(playerEmpire, true);
+		playerEmpire.setHostile(us, true);
+		for(uint f = 1; f <= 2; ++f) {
+			if(part == 0) {
+				addSiege("nothing", f);
+				addSiege("sup", f);
+				addSiege("deploy=40", f);
+				addSiege("deploy=40 stream=20", f);
+				addSiege("sup stream=20", f);
+				addSiege("sup slots stream=60", f);
+				addSiege("grid=-100", f);
+				addSiege("grid=-100 sup", f);
+				addSiege("grid=-100 sup stream=20", f);
+				addSiege("grid=0 deploy=70 stream=20", f);
+			}
+			else {
+				addSiege("outpost=0", f);
+				addSiege("loyal outpost=0", f);
+				addSiege("outpost=0 sup", f);
+				addSiege("outpost=0 sup stream=20", f);
+				addSiege("outpost=0 deploy=60 stream=20", f);
+				addSiege("platform=0", f);
+				addSiege("platform=0 sup stream=20", f);
+				addSiege("platform=0 support=0 sup", f);
+				addSiege("cannon=-100 sup stream=20", f);
+				addSiege("grid=-100 outpost=0 sup stream=20", f);
+			}
+		}
+		for(uint i = 0; i < sieges.length; ++i) {
+			sieges[i].site.planet.modBaseLoyalty(8 - sieges[i].site.planet.baseLoyalty);
+			sieges[i].site.planet.canBuildShips = true;
+			sieges[i].site.planet.canBuildOrbitals = true;
+			sieges[i].site.planet.modLaborIncome(100.0 / 60.0);
+		}
+		us.addBonusBudget(60000);
+		step = 1;
+		orderAt = gameTime + 110.0;
+		return false;
+	}
+	double passed = gameTime - orderAt;
+	if(step == 1 && passed >= 0) {
+		for(uint i = 0; i < sieges.length; ++i) {
+			auto@ site = sieges[i].site;
+			for(uint n = 0; n < site.fleets; ++n) {
+				Ship@ ship = spawn(playerEmpire, site.region, n * 0.3, 0.5);
+				ship.addCaptureOrder(site.planet);
+				site.attackers.insertLast(ship);
+			}
+		}
+		step = 2;
+	}
+	for(uint i = 0; i < sieges.length; ++i) {
+		auto@ g = sieges[i];
+		Planet@ pl = g.site.planet;
+		if(g.taken < 0 && pl.owner !is us)
+			g.taken = passed;
+		if(g.taken >= 0)
+			continue;
+		for(uint n = 0; n < g.words.length; ++n) {
+			if(!g.given[n])
+				g.given[n] = give(g, g.words[n], g.times[n], passed);
+		}
+		if(g.sieged < 0 && pl.isUnderSiege)
+			g.sieged = passed;
+		g.sups = pl.supportCount;
+		//Somebody who does not fight, but captures, has to come back
+		for(uint n = 0; n < g.site.attackers.length; ++n) {
+			if(g.site.attackers[n].valid && !g.site.attackers[n].hasOrders)
+				g.site.attackers[n].addCaptureOrder(pl);
+		}
+	}
+	if(step == 2 && passed >= nextLog) {
+		nextLog = passed + 60.0;
+		for(uint i = 0; i < sieges.length; ++i) {
+			auto@ g = sieges[i];
+			double left = 0;
+			uint alive = 0;
+			for(uint n = 0; n < g.site.attackers.length; ++n) {
+				left += str(g.site.attackers[n]);
+				alive += g.site.attackers[n].valid ? 1 : 0;
+			}
+			testLog(time()+" SIEGE after="+int(passed)+" fleets="+g.site.fleets+" ["+g.site.name+"] sieged="+int(g.sieged)+" taken="+int(g.taken)
+				+" loyalty="+(g.site.planet.owner is us ? g.site.planet.getLoyaltyFacing(playerEmpire) : 0)+"/"+g.site.planet.baseLoyalty+" sups="+g.sups+" slots="+int(g.site.planet.SupplyCapacity)
+				+" attack="+int(left)+" alive="+alive+" protected="+g.site.planet.isProtected(playerEmpire));
+		}
+	}
+	return passed > 365.0;
+}
+
+bool test_worth_siege(double elapsed) { return siegeTest(elapsed, 0); }
+bool test_worth_siege_orbitals(double elapsed) { return siegeTest(elapsed, 1); }
