@@ -6,6 +6,9 @@ from tabs.tabbar import ActiveTab;
 import overlays.PlanetOverlay;
 import overlays.Construction;
 import overlays.ShipSizeDialog;
+import dialogs.InputDialog;
+import elements.GuiContextMenu;
+from overlays.ContextMenu import FinanceDryDock;
 import elements.GuiListbox;
 import elements.GuiAccordion;
 import elements.GuiSkinElement;
@@ -63,6 +66,31 @@ ShipSizeDialog@ findDialog() {
 	return null;
 }
 
+//The input dialog that has the keyboard focus
+InputDialog@ findInputDialog() {
+	IGuiElement@ elem = getGuiFocus();
+	while(elem !is null) {
+		BaseGuiElement@ base = cast<BaseGuiElement>(elem);
+		if(base !is null && cast<InputDialog>(base.callback) !is null)
+			return cast<InputDialog>(base.callback);
+		@elem = elem.parent;
+	}
+	return null;
+}
+
+FlagshipDrydock@ findDrydockOption(GuiContextMenu@ menu, const string& name, int& index) {
+	for(uint i = 0, cnt = menu.list.itemCount; i < cnt; ++i) {
+		FlagshipDrydock@ opt = cast<FlagshipDrydock>(menu.list.getItemElement(i));
+		if(opt !is null && opt.dsg.name == name) {
+			index = i;
+			return opt;
+		}
+	}
+	return null;
+}
+
+GuiContextMenu@ drydockMenu;
+
 BuildElement@ findShip(const string& name, GuiListbox@& list, int& index) {
 	for(uint i = 0, cnt = overlay.construction.shipsList.items.length; i < cnt; ++i) {
 		GuiListbox@ box = cast<GuiListbox>(overlay.construction.shipsList.items[i]);
@@ -85,7 +113,7 @@ recti rowOf(GuiListbox@ list, int index) {
 
 void tick(double time) {
 	tickShowcase();
-	if(!isTestRun || step == 0 || step > 5)
+	if(!isTestRun || step == 0 || step > 8)
 		return;
 	Planet@ home = overlay.obj;
 	if(gameTime < startAt + 2.0 * step)
@@ -148,8 +176,62 @@ void tick(double time) {
 			testCheck(!dialog.accept.disabled, "size 120 can be ordered");
 			dialog.close(true);
 			testCheck(dialog.closed, "dialog closes after the order");
-			overlay.close();
 		break;
+		case 6: {
+			//Dry dock menu: every flagship has the size icon at the right end
+			@drydockMenu = overlay.construction.openDrydockMenu();
+			int optIndex = -1;
+			FlagshipDrydock@ opt = findDrydockOption(drydockMenu, "Battleship", optIndex);
+			if(opt is null) {
+				testFail("dry dock menu has no Battleship");
+				step = 99;
+				return;
+			}
+			//The build list was moved under the mouse earlier, so show the menu at a fixed place
+			GuiListbox@ menuList = drydockMenu.list;
+			menuList.position = vec2i(780, 160);
+			menuList.updateAbsolutePosition();
+			menuList.updateHover();
+			testCheck(!opt.isOverSizeIcon(menuList), "mouse is not over the icon in the dry dock menu");
+			//Same look as the tooltip of the icon
+			recti icon = opt.getSizeIconRect(rowOf(menuList, optIndex));
+			@tip = GuiSkinElement(null, recti_area(vec2i(icon.botRight.x - 300, menuList.absolutePosition.botRight.y + 8), vec2i(300, 100)), SS_Tooltip);
+			GuiMarkupText txt(tip, recti_area(vec2i(10, 10), vec2i(280, 20)), locale::TT_ORDER_SIZE);
+			tip.size = vec2i(300, txt.size.height + 20);
+		} break;
+		case 7: {
+			tip.remove();
+			int optIndex = -1;
+			FlagshipDrydock@ opt = findDrydockOption(drydockMenu, "Battleship", optIndex);
+			GuiListbox@ menuList = drydockMenu.list;
+			vec2i offset = mousePos - opt.getSizeIconRect(rowOf(menuList, optIndex)).center;
+			menuList.position = menuList.position + offset;
+			menuList.updateAbsolutePosition();
+			menuList.updateHover();
+			testCheck(opt.isOverSizeIcon(menuList), "mouse is over the icon in the dry dock menu");
+			drydockMenu.list.selected = optIndex;
+			drydockMenu.list.emitChange();
+			@dialog = findDialog();
+			if(dialog is null) {
+				testFail("click on the icon in the dry dock menu does not open the size dialog");
+				step = 99;
+				return;
+			}
+			testCheck(dialog.forceDrydock && dialog.accept.text == locale::DRY_DOCK, "size dialog from the dry dock menu orders a dry dock");
+			dialog.chosenSize = 240;
+		} break;
+		case 8: {
+			dialog.close(true);
+			InputDialog@ finance = findInputDialog();
+			if(finance is null || cast<FinanceDryDock>(finance.callback) is null) {
+				testFail("dry dock financing dialog did not open after the size dialog");
+			}
+			else {
+				testCheck(!finance.accept.disabled, "dry dock can be financed");
+				finance.close(true);
+			}
+			overlay.close();
+		} break;
 	}
 	step += 1;
 }

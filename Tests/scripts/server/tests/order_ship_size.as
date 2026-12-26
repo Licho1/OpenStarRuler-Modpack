@@ -286,7 +286,8 @@ bool test_builds_ship_and_dry_dock(double elapsed) {
 
 uint guiStep = 0;
 double guiStepAt = 0.0;
-const array<string> GUI_SHOTS = {"order_size_list", "order_size_tooltip", "order_size_dialog", "order_size_too_small"};
+const array<string> GUI_SHOTS = {"order_size_list", "order_size_tooltip", "order_size_dialog", "order_size_too_small",
+	"order_size_after_order", "order_size_drydock_menu", "order_size_drydock_dialog"};
 
 //Build list and dialog. The client opens them at fixed times after the camera focus.
 bool test_gui(double elapsed) {
@@ -311,11 +312,15 @@ bool test_gui(double elapsed) {
 		}
 		return false;
 	}
-	if(elapsed - guiStepAt < 13.0)
+	if(elapsed - guiStepAt < 19.0)
 		return false;
 	const Design@ design = yard.constructionDesign;
-	testCheck(yard.constructionCount == 1, "dialog put one order in the queue, not " + yard.constructionCount);
+	testCheck(yard.constructionCount == 2, "dialogs put two orders in the queue, not " + yard.constructionCount);
 	testCheck(design !is null && design.size == 120, "dialog ordered size " + (design is null ? 0.0 : design.size));
+	const Design@ docked = playerEmpire.getDesign("Battleship (240)");
+	testCheck(docked !is null && docked.obsolete, "dry dock menu ordered a hidden variant of size 240");
+	testCheck(yard.constructionCount == 2 && yard.constructionName[1] == format(locale::BUILD_DRY_DOCK, "-"),
+		"second order is the dry dock, not " + (yard.constructionCount > 1 ? yard.constructionName[1] : "missing"));
 	clearQueue(yard);
 	retireTestDesigns();
 	playerEmpire.modTotalBudget(-5000, MoT_Misc);

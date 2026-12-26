@@ -11,7 +11,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **Tractor beams with Auto-collect** that tow asteroids and artifacts home for you.
 
 # Quality of life: controls and information
-- **Order a flagship in any size.** Click the arrow icon next to a ship in the build list, or Shift+click the ship. The dialog shows the cost and the build time. Your design stays as it is. Works for dry docks too.
+- **Order a flagship in any size.** Click the arrow icon next to a ship in the build list, or Shift+click the ship. The dialog shows the cost and the build time. Your design stays as it is. Works for dry docks too, also from the dry dock menu.
 - **Build stations from the right-click menu:** select a planet, right-click empty space in a system, and choose what to build there. It lists only what you can build and pay for right now.
 - **Solar Engines** show how much energy they give, also before you build one.
 - **Diplomacy popups:** war declarations, peace offers and surrender offers show a popup with the other empire's portrait, flag and name, where you can accept or decline.

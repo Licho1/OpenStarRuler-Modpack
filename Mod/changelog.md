@@ -1,4 +1,5 @@
 # Unreleased
+- The dry dock menu (the button below the build queue) also has the arrow icon that orders a flagship in another size. After you choose the size, the dialog to finance the dry dock reacts to the keyboard at once.
 - The right-click build menus list only what you can build and pay for right now. An orbital that is limited to one per system or planet is no longer offered while the first one is still under construction. The same goes for a second mining base on one asteroid.
 - A Solar Engine shows how much energy it gives, in its popup and in its info panel. The build menus show the expected energy before you build one.
 - The AI empires look for your weak points. When your main force is far away, they raid a valuable planet that is weakly defended, also behind your border, and leave when your fleets come back. At most about two thirds of their fleets take part, and they wait between two raids. How long they wait depends on the difficulty.
