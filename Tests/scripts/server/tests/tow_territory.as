@@ -217,23 +217,40 @@ bool test_shared_outposts(double elapsed) {
 	return sc.end();
 }
 
-//An asteroid with a mining base of another empire is refused in peace, also in our home system.
-TerritoryScenario base;
-bool test_foreign_mining_base(double elapsed) {
-	TerritoryScenario@ sc = base;
+//An asteroid with a mining base of another empire is refused in peace, in a system without an owner or in our
+//home system. The game removes a mining base from a system with planets when its owner has no planet there and
+//no planet or outpost in that system or next to it. So in our home system the empire needs an outpost next door.
+bool runMiningBase(TerritoryScenario& sc, double elapsed, bool atHome) {
 	if(sc.phase == 0) {
 		@sc.emp = getPeacefulAI();
 		if(sc.emp is null) {
 			testLog("no peaceful empire, test skipped");
 			return true;
 		}
+		Region@ home = getHome().region;
+		array<Region@> free = getFreeRegions(atHome ? 1 : 3);
+		bool adjacent = hasTradeAdjacent(sc.emp, home);
+		testLog("home " + home.name + " of " + systemCount + " systems, " + sc.emp.name + " is "
+			+ (adjacent ? "" : "not ") + "next to it, free systems: " + free.length);
+		if(free.length == 0 && !(atHome && adjacent)) {
+			testLog("no free system on this map, test skipped");
+			return true;
+		}
 		removeTractors();
-		@sc.reg = getHome().region;
-		vec3d pos = getHome().position + (getHome().position - sc.reg.position).normalized() * 500.0;
-		Asteroid@ roid = resourceAsteroid(pos, sc.reg);
-		@sc.target = roid;
+		vec3d pos;
+		if(atHome) {
+			if(free.length != 0)
+				@sc.other = addOutpost(free[0], sc.emp, -0.5);
+			@sc.reg = home;
+			pos = getHome().position + (getHome().position - home.position).normalized() * 500.0;
+		}
+		else {
+			@sc.reg = free[0];
+			sc.reg.ExploredMask |= playerEmpire.mask;
+			pos = getSide(sc.reg, 0.7);
+		}
+		@sc.target = resourceAsteroid(pos, sc.reg);
 		@sc.ship = spawnTractor(pos + vec3d(0, 0, 80.0));
-		roid.setup(sc.emp.planetList[0], sc.emp, roid.getAvailable(0));
 		sc.next(elapsed);
 		return false;
 	}
@@ -242,13 +259,28 @@ bool test_foreign_mining_base(double elapsed) {
 		return true;
 	}
 	if(sc.phase == 1) {
+		if(atHome && !hasTradeAdjacent(sc.emp, sc.reg))
+			return elapsed > SETUP_TIME ? sc.stop("setup: no outpost next to the home system") : false;
+		Asteroid@ roid = cast<Asteroid>(sc.target);
+		roid.setup(sc.emp.planetList[0], sc.emp, roid.getAvailable(0));
+		sc.next(elapsed);
+		return false;
+	}
+	if(sc.phase == 2) {
 		if(sc.target.owner is sc.emp)
 			sc.next(elapsed);
 		return elapsed > SETUP_TIME ? sc.stop("setup: no mining base") : false;
 	}
-	if(sc.phase < 5)
-		return checkRefused(sc, elapsed, 2);
-	if(sc.phase == 5) {
+	if(sc.phase < 7) {
+		//Only the mining base makes the asteroid foreign, and it stays during all refusals
+		if(sc.target.owner !is sc.emp)
+			return sc.stop("setup: the mining base of " + sc.emp.name + " is gone");
+		if(getTerritoryOwner(playerEmpire, sc.reg, true) !is null)
+			return sc.stop("setup: the system belongs to another empire");
+	}
+	if(sc.phase < 6)
+		return checkRefused(sc, elapsed, 3);
+	if(sc.phase == 6) {
 		sc.setWar(true);
 		sc.ship.addTowOrder(sc.target, sc.away);
 		sc.next(elapsed);
@@ -258,6 +290,16 @@ bool test_foreign_mining_base(double elapsed) {
 		return false;
 	testLog("t=" + int(elapsed) + " the manual tow took the asteroid in the war");
 	return sc.end();
+}
+
+TerritoryScenario freeBase;
+bool test_foreign_mining_base(double elapsed) {
+	return runMiningBase(freeBase, elapsed, false);
+}
+
+TerritoryScenario homeBase;
+bool test_foreign_mining_base_at_home(double elapsed) {
+	return runMiningBase(homeBase, elapsed, true);
 }
 
 //The same rule holds for an AI empire in our home system.
