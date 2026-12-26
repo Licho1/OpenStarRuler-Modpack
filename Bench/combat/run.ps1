@@ -46,7 +46,7 @@ if ($AiLog) {
 }
 if (-not $LoadModpackDir) { $LoadModpackDir = $ModpackDir }
 $jobs = foreach ($n in $First..($First + $Count - 1)) {
-	if ($Scenario.Count) { foreach ($sc in $Scenario) { [pscustomobject]@{ Kind = $sc; Run = "$Arm-$n"; Filter = "staged.$sc" } } }
+	if ($Scenario.Count) { foreach ($sc in $Scenario) { [pscustomobject]@{ Kind = $sc; Run = "$Arm-$n"; Filter = "$(if ($sc -like 'worth*') { 'worth' } else { 'staged' }).$sc" } } }
 	else { [pscustomobject]@{ Kind = 'natural'; Run = "$Arm-$n"; Filter = 'combat.*' } }
 }
 $jobs | ForEach-Object -ThrottleLimit $Max -Parallel {
