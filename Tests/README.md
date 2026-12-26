@@ -84,6 +84,8 @@ Notes:
 - The game is a quick-start game with default settings (one galaxy, AI empires).
 - Tests run one after another in the same game, in file and function order. A test can
   change the game state for later tests; keep tests independent where you can.
+- A test that needs a known budget, energy or labor calls `takeEmpireState()` and
+  `restoreEmpireState()` from `Tests/scripts/server/empire_state.as`.
 - Game time follows real time multiplied by `gameSpeed`. To wait for something, raise
   `gameSpeed` and check a condition with a game-time limit, not a fixed number of frames.
   Set `gameSpeed` back to 1 at the end.
