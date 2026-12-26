@@ -140,14 +140,12 @@ void checkBuildMenu(const vec2i& pos, const string& where) {
 	testCheck(opt !is null, "the build menu opens " + where + ": " + describe());
 	if(opt is null)
 		return;
-	vec3d point = mouseToGrid(pos);
-	if(getRegion(point) is null) {
-		//mouseToGrid() misses the grid in the middle column of the screen
-		testLog("mouseToGrid misses at " + pos.x + "," + pos.y);
-		testCheck(abs(pos.x - screenSize.width / 2) <= 1, "mouseToGrid only misses in the middle column");
-		point = mouseToGrid(pos + vec2i(1, 0));
-	}
-	testCheck(opt.position.distanceTo(point) < 0.01, "it builds exactly at the clicked point " + where);
+	double gap = opt.position.distanceTo(mouseToGrid(pos));
+	testCheck(gap < 0.01, "it builds exactly at the clicked point " + where + ", wrong by " + gap);
+	//The points of the next pixels are independent of a wrong point at this pixel
+	vec3d left = mouseToGrid(pos - vec2i(1, 0)), right = mouseToGrid(pos + vec2i(1, 0));
+	gap = opt.position.distanceTo((left + right) * 0.5);
+	testCheck(gap < left.distanceTo(right), "the point is between the points of the next pixels " + where + ", wrong by " + gap);
 }
 
 void checkObjectMenu(Object& obj, const string& what) {
@@ -193,9 +191,8 @@ bool runView() {
 			testCheck(findDirectObject(pos) is null, "beside the planet is not on the planet");
 			click(pos);
 			checkBuildMenu(pos, "just beside the planet");
-			//The middle column of the screen, where mouseToGrid() misses
+			//The middle column of the screen, where the view rays are parallel to the grid of the engine
 			pos = vec2i(screenSize.width / 2, screenSize.height / 3);
-			testCheck(getRegion(mouseToGrid(pos)) is null, "mouseToGrid misses in the middle column");
 			click(pos);
 			checkBuildMenu(pos, "in the middle column");
 			//For the screenshot: the ship furthest to the right, so the menu does not cover the others
@@ -209,7 +206,7 @@ bool runView() {
 		}
 		case VIEW_STAR: {
 			Object@ hover = findHoverObject(center, false);
-			//The star does not move, so this is the exact middle of the screen, where mouseToGrid() misses
+			//The star does not move, so this is the exact middle of the screen
 			testCheck(hover is viewed, "the normal rule catches the star: " + nameOf(hover));
 			click(center);
 			auto@ opt = getBuildOption();
@@ -217,7 +214,7 @@ bool runView() {
 			if(opt !is null) {
 				double dist = opt.position.distanceTo(viewed.position);
 				testLog("star radius " + viewed.radius + ", build point at distance " + dist);
-				testCheck(dist > viewed.radius + 15.0 && dist < viewed.radius + 110.0, "the point is just next to the star");
+				testCheck(dist > viewed.radius + 15.0 && dist < viewed.radius + 110.0, "the point is just next to the star, distance " + dist);
 			}
 			return true;
 		}

@@ -28,6 +28,7 @@ import tabs.Tab;
 from test_build_menu import startBuildMenuTest, isBuildMenuView;
 import tow_territory;
 from test_right_click import startRightClickTest;
+from test_grid_point import startGridPointTest;
 from test_order_size import startOrderSizeTest, startOrderSizeShowcase;
 from tabs.PlanetsTab import PlanetsTab, createPlanetsTab, PlanetModes;
 
@@ -222,6 +223,12 @@ void tick(double time) {
 	// Targets of right-clicks (tests/right_click.as)
 	if(testFilter.findFirst("right_click") >= 0) {
 		startRightClickTest(obj, distance);
+		return;
+	}
+
+	// Point under the cursor (tests/grid_point.as)
+	if(testFilter.findFirst("grid_point") >= 0) {
+		startGridPointTest(obj, distance);
 		return;
 	}
 

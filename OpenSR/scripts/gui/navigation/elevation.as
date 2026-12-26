@@ -6,6 +6,8 @@ double epower = 4.0;
 double egrid = 1000.0;
 double vgrid = 1000.0;
 bool drawGrid = false;
+//Smallest part of a line direction along z for the lookup of a point on the plane.
+const double MIN_LINE_Z = 0.0001;
 
 void init() {
 	recalculateElevation();
@@ -43,6 +45,14 @@ double getAverageElevation() {
 }
 
 bool getElevationIntersect(const line3dd& line, vec3d&out point) {
+	//The lookup of the engine needs a line that moves along z. Without that it finds nothing or a
+	//wrong point. This is the middle column of the screen while the camera is not rotated, or
+	//turned by half a circle. Turn such a line by less than a tenth of a pixel.
+	vec3d dir = line.direction;
+	if(abs(dir.z) < MIN_LINE_Z) {
+		dir.z = dir.z < 0 ? -MIN_LINE_Z : MIN_LINE_Z;
+		return emap.getClosestPoint(line3dd(line.start, line.start + dir * line.length), point);
+	}
 	return emap.getClosestPoint(line, point);
 }
 
