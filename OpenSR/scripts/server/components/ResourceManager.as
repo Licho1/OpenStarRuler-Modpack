@@ -506,7 +506,8 @@ tidy class ResourceManager : Component_ResourceManager, Savable {
 			return true;
 		if(amount <= Budget_Remaining)
 			return true;
-		return canBorrow(amount - Budget_Remaining);
+		//A debt does not count here: canBorrow() already takes it from the next budget, like consumeBudget()
+		return canBorrow(amount - max(Budget_Remaining, 0));
 	}
 
 	void refundBudget(int amount, int cycleId) {

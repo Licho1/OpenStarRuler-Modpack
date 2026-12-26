@@ -173,8 +173,9 @@ tidy class ResourceManager : Component_ResourceManager {
 		return budget;
 	}
 
+	//Same calculation as on the server. The bonus does not count: the server does not lend against it.
 	int getEstBudgetConsuming(int amount) const {
-		int budget = Budget_Total - Maintenance + Budget_Forward + max(Budget_Bonus - amount, 0);
+		int budget = Budget_Total - Maintenance + Budget_Forward;
 		budget += min(Budget_Remaining - amount - min(PrevBudget - PrevMaintenance, 0), 0);
 		return budget;
 	}
@@ -188,14 +189,19 @@ tidy class ResourceManager : Component_ResourceManager {
 	}
 
 	bool canBorrow(int amount) const {
+		if(amount == 0)
+			return true;
 		amount = ceil(double(amount) * Borrow_Rate);
-		return EstNextBudget >= amount;
+		return getEstBudgetConsuming(amount) >= amount;
 	}
 
 	bool canPay(int amount) const {
+		if(amount == 0)
+			return true;
 		if(amount <= Budget_Remaining)
 			return true;
-		return canBorrow(amount - Budget_Remaining);
+		//A debt does not count here: canBorrow() already takes it from the next budget, like consumeBudget()
+		return canBorrow(amount - max(Budget_Remaining, 0));
 	}
 
 	//Networking

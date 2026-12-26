@@ -20,10 +20,11 @@ const double VIEW_NO_MENU = 203.0;
 const double VIEW_ENERGY = 204.0;
 const double VIEW_BASE_OFFERED = 205.0;
 const double VIEW_BASE_HIDDEN = 206.0;
+const double VIEW_IN_DEBT = 207.0;
 
 //Another test in the same run can also move the camera
 bool isBuildMenuView(double distance) {
-	return distance >= VIEW_ENGINE_OFFERED && distance <= VIEW_BASE_HIDDEN && distance == floor(distance);
+	return distance >= VIEW_ENGINE_OFFERED && distance <= VIEW_IN_DEBT && distance == floor(distance);
 }
 
 Object@ viewed;
@@ -96,6 +97,12 @@ void checkStationMenu() {
 	placeMenu();
 	if(menu is null)
 		return;
+
+	if(view == VIEW_IN_DEBT) {
+		testCheck(playerEmpire.RemainingBudget == -1000, "the empire is in debt: " + playerEmpire.RemainingBudget);
+		testCheck(findItem(getOrbitalModule("Shipyard").name) != -1, "the menu offers a shipyard to an empire in debt");
+		return;
+	}
 
 	auto@ engine = getOrbitalModule("SolarOrbital");
 	int index = findItem(engine.name);
