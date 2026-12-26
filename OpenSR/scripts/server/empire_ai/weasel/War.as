@@ -1133,6 +1133,18 @@ class War : AIComponent {
 	}
 
 	//What we fight for in a defense, and how many seconds are left until the enemy takes it
+	//Seconds until the first of our planets falls when its siege has not started. A planet with support ships has no siege.
+	double holdTime(SystemAI@ sys) {
+		auto@ rules = ai.behavior.combat;
+		double left = INFINITY;
+		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
+			Planet@ pl = sys.planets[i];
+			if(pl.valid && pl.owner is ai.empire)
+				left = min(left, captureSeconds(pl) + (pl.supportCount > rules.reserveSupports ? rules.supplyHoldTime : 0.0));
+		}
+		return left == INFINITY ? rules.fallTimeGuess : max(left, rules.fallTimeGuess);
+	}
+
 	void stakes(SystemAI@ sys, double& value, double& deadline, bool& mustFight) {
 		auto@ def = defenses.get(sys.obj);
 		def.lastAttacked = gameTime;
@@ -1149,7 +1161,7 @@ class War : AIComponent {
 		value = owned + (def.value - owned) * ai.behavior.combat.retakeValueFactor;
 		deadline = def.capture.timeLeft;
 		if(deadline == INFINITY && sys.obj.PlanetsMask & ai.mask != 0)
-			deadline = ai.behavior.combat.fallTimeGuess;
+			deadline = holdTime(sys);
 	}
 
 	//Brings the fleets of a defense together outside the system. Fleets that are inside leave it.
