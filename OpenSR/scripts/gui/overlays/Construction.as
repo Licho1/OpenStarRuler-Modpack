@@ -30,7 +30,7 @@ from overlays.ShipSizeDialog import openShipSizeDialog;
 from util.design_resize import canOrderInSize, getDesignTitle;
 
 export ConstructionParent, ConstructionDisplay;
-export BuildElement;
+export BuildElement, FlagshipDrydock;
 
 const double ANIM1_TIME = 0.15;
 const double ANIM2_TIME = 0.001;
@@ -968,11 +968,17 @@ class ConstructionDisplay : DisplayBox {
 		}
 	}
 
-	void openDrydockMenu(Empire@ forEmp = playerEmpire) {
+	GuiContextMenu@ openDrydockMenu(Empire@ forEmp = playerEmpire) {
 		GuiContextMenu menu(mousePos);
 		menu.itemHeight = 36;
 		menu.flexWidth = false;
 		menu.width = 400;
+
+		//Tooltip of the size icon
+		MarkupTooltip tt(300, 0.f, true, true);
+		tt.Lazy = true;
+		tt.LazyUpdate = true;
+		@menu.list.tooltipObject = tt;
 
 		ReadLock lock(playerEmpire.designMutex);
 		uint clsCount = playerEmpire.designClassCount;
@@ -996,6 +1002,7 @@ class ConstructionDisplay : DisplayBox {
 
 		menu.list.sortDesc();
 		menu.updateAbsolutePosition();
+		return menu;
 	}
 
 	bool onGuiEvent(const GuiEvent& evt) override {
@@ -2057,7 +2064,7 @@ class FlagshipDrydock : GuiMarkupContextOption {
 		@this.dsg = dsg;
 		@this.forEmpire = emp;
 		@this.fromObj = obj;
-		super(format("[offset=10][color=$5][b]$2[/b][/color] [offset=260]([loc=SIZE/] $3)[/offset][/offset]",
+		super(format("[offset=10][color=$5][b]$2[/b][/color] [offset=220]([loc=SIZE/] $3)[/offset][/offset]",
 				toString(dsg.color),
 				dsg.name,
 				standardize(dsg.size, true),
@@ -2068,8 +2075,38 @@ class FlagshipDrydock : GuiMarkupContextOption {
 		icon.color = dsg.color;
 	}
 
+	bool sizeIconHovered = false;
+
+	string get_tooltipText() {
+		if(sizeIconHovered)
+			return locale::TT_ORDER_SIZE;
+		return "";
+	}
+
+	//Icon at the right end of the row that opens the size dialog
+	recti getSizeIconRect(const recti& row) const {
+		return recti_area(vec2i(row.botRight.x - 34, row.topLeft.y + (row.height - 22) / 2), vec2i(22, 22));
+	}
+
+	bool isOverSizeIcon(GuiListbox@ list) {
+		if(!canOrderInSize(dsg) || list.hoveredItem !is this)
+			return false;
+		recti row = recti_area(list.absolutePosition.topLeft + list.getItemOffset(list.hovered),
+			vec2i(list.size.width, list.lineHeight));
+		return getSizeIconRect(row).isWithin(mousePos);
+	}
+
+	void draw(GuiListbox@ ele, uint flags, const recti& absPos) override {
+		GuiMarkupContextOption::draw(ele, flags, absPos);
+		if(canOrderInSize(dsg)) {
+			recti sizePos = getSizeIconRect(absPos);
+			sizeIconHovered = ele.hoveredItem is this && sizePos.isWithin(mousePos);
+			Sprite(material::OrderSizeIcon).draw(sizePos, sizeIconHovered ? colors::White : Color(0xffffff80));
+		}
+	}
+
 	void call(GuiContextMenu@ menu) {
-		if(shiftKey && canOrderInSize(dsg))
+		if(canOrderInSize(dsg) && (shiftKey || isOverSizeIcon(menu.list)))
 			openShipSizeDialog(dsg, fromObj, drydock=true);
 		else
 			FinanceDryDock(dsg, fromObj);

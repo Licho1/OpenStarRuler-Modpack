@@ -19,6 +19,7 @@ class ShipSizeDialog : InputDialog, IInputDialogCallback {
 	bool canDrydock = false;
 	bool useDrydock = false;
 	bool forceDrydock = false;
+	bool openFinance = false;
 
 	ShipSizeDialog(const Design@ dsg, Object@ at, Object@ from = null, bool drydock = false) {
 		@design = dsg;
@@ -125,6 +126,11 @@ class ShipSizeDialog : InputDialog, IInputDialogCallback {
 				return;
 		}
 		InputDialog::close(accepted);
+		//Only now: closing this dialog gives the keyboard focus back to what had it before
+		if(openFinance) {
+			openFinance = false;
+			FinanceDryDock(design, buildAt, chosenSize, preview);
+		}
 	}
 
 	void changeCallback(InputDialog@ dialog) {
@@ -135,7 +141,7 @@ class ShipSizeDialog : InputDialog, IInputDialogCallback {
 		if(!accepted)
 			return;
 		if(useDrydock || (ctrlKey && canDrydock))
-			FinanceDryDock(design, buildAt, chosenSize, preview);
+			openFinance = true;
 		else
 			buildAt.buildFlagshipSized(design, chosenSize, constructFrom=constructFrom);
 	}
