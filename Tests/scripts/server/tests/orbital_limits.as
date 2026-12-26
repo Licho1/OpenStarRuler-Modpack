@@ -2,13 +2,12 @@
 // construction (shared/orbital_limits.as). The server refuses a second order.
 // Run it with: .\tools\run-tests.ps1 -Filter "orbital_limits.*"
 import orbital_limits;
+import empire_state;
 import orbitals;
 import systems;
 import object_creation;
 import regions.regions;
 import int getUnlockTag(const string& ident, bool create = true) from "unlock_tags";
-
-const int RICH = 1000000;
 
 uint step = 0;
 double stepAt = 0.0;
@@ -26,6 +25,7 @@ bool finish() {
 	step = 0;
 	stepAt = 0.0;
 	gameSpeed = 1.0;
+	restoreEmpireState();
 	return true;
 }
 
@@ -48,10 +48,11 @@ void prepare() {
 		playerEmpire.setTagUnlocked(getUnlockTag(tags[i]), true);
 	for(uint i = 0, cnt = playerEmpire.fleetCount; i < cnt; ++i)
 		playerEmpire.fleets[i].autoFillSupports = false;
-	playerEmpire.modRemainingBudget(RICH - playerEmpire.RemainingBudget);
+	takeEmpireState();
 	playerEmpire.modEnergyStored(100000.0 - playerEmpire.EnergyStored);
-	while(home.constructionCount != 0)
-		home.cancelConstruction(home.constructionID[0]);
+	destroyOwnOrbitals("SolarOrbital");
+	destroyOwnOrbitals("DefenseSatellite");
+	destroyOwnOrbitals("SenatorialPalace");
 }
 
 Orbital@ findOrbital(const OrbitalModule@ def, Region@ region, bool finished = false) {
@@ -104,7 +105,7 @@ bool test_one_per_system(double elapsed) {
 			const SystemDesc@ sys = getSystem(home.region);
 			for(uint i = 0, cnt = sys.adjacent.length; i < cnt; ++i)
 				getSystem(sys.adjacent[i]).object.grantVision(playerEmpire);
-			if(elapsed < 3.0)
+			if(elapsed < 3.0 || !hasBudgetTime(40.0))
 				return false;
 			prepare();
 			for(uint i = 0, cnt = sys.adjacent.length; i < cnt && otherSystem is null; ++i) {

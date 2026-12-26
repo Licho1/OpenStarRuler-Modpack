@@ -21,6 +21,11 @@ const double VIEW_ENERGY = 204.0;
 const double VIEW_BASE_OFFERED = 205.0;
 const double VIEW_BASE_HIDDEN = 206.0;
 
+//Another test in the same run can also move the camera
+bool isBuildMenuView(double distance) {
+	return distance >= VIEW_ENGINE_OFFERED && distance <= VIEW_BASE_HIDDEN && distance == floor(distance);
+}
+
 Object@ viewed;
 double view = 0;
 double viewAt = 0;

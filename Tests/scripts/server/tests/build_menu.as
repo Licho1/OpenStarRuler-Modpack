@@ -5,6 +5,7 @@
 // The GUI part (open the menus and panels, read their text) is in
 // Tests/scripts/client/test_build_menu.as and only runs when the filter names "build_menu".
 import build_options;
+import empire_state;
 import orbital_energy;
 import orbitals;
 import resources;
@@ -42,6 +43,7 @@ bool finish() {
 	step = 0;
 	stepAt = 0.0;
 	gameSpeed = 1.0;
+	restoreEmpireState();
 	return true;
 }
 
@@ -99,7 +101,8 @@ void prepare() {
 	home.canBuildAsteroids = true;
 	unlock("SolarOrbitalUnlock");
 	stopAutoBuy();
-	setMoney(RICH);
+	takeEmpireState();
+	destroyOwnOrbitals(ENGINE);
 }
 
 void clearQueue(Object& yard) {
@@ -305,7 +308,7 @@ bool test_second_generator(double elapsed) {
 	double inStep = elapsed - stepAt;
 	switch(step) {
 		case 0:
-			if(elapsed < 2.0)
+			if(elapsed < 2.0 || !hasBudgetTime(40.0))
 				return false;
 			prepare();
 			clearQueue(home);
@@ -411,7 +414,6 @@ bool test_second_generator(double elapsed) {
 		case 10:
 			if(inStep < 3.0)
 				return false;
-			setMoney(RICH);
 			return finish();
 	}
 	return false;
@@ -524,7 +526,7 @@ bool test_offer_matches_server(double elapsed) {
 		testLog(orders.length + " orders: " + offeredCount + " offered, " + refusedCount + " not offered, " + builtCount + " built to the end");
 		testCheck(offeredCount >= 30 && refusedCount >= 30 && builtCount >= 8, "enough orders of each kind");
 		playerEmpire.modFTLCapacity(-10000.0);
-		setState(0);
+		setOre(0.0);
 		return finish();
 	}
 
@@ -624,6 +626,7 @@ bool test_offer_matches_server(double elapsed) {
 
 // {{{ Prices of terraforming and retrofits
 Planet@ target;
+Empire@ targetOwner;
 const ResourceType@ cheapest;
 int limitPrice = 0;
 
@@ -661,7 +664,7 @@ bool test_prices_match_server(double elapsed) {
 	double inStep = elapsed - stepAt;
 	switch(step) {
 		case 0: {
-			if(elapsed < 2.0)
+			if(elapsed < 2.0 || !hasBudgetTime(40.0))
 				return false;
 			prepare();
 			clearQueue(home);
@@ -675,6 +678,7 @@ bool test_prices_match_server(double elapsed) {
 			testCheck(target !is null, "a second planet in the home system");
 			if(target is null)
 				return finish();
+			@targetOwner = target.owner;
 			@target.owner = playerEmpire;
 			next(elapsed);
 		} break;
@@ -755,7 +759,9 @@ bool test_prices_match_server(double elapsed) {
 				return false;
 			testCheck(home.constructionCount == 1, "the server accepts a retrofit with the exact price");
 			clearQueue(home);
-			setMoney(RICH);
+			home.multConstructionCostMod(1.0 / 0.7);
+			home.modTerraformCostMod(-0.3);
+			@target.owner = targetOwner;
 			return finish();
 	}
 	return false;
@@ -772,7 +778,7 @@ bool test_second_mining_base(double elapsed) {
 	double inStep = elapsed - stepAt;
 	switch(step) {
 		case 0: {
-			if(elapsed < 2.0)
+			if(elapsed < 2.0 || !hasBudgetTime(40.0))
 				return false;
 			prepare();
 			clearQueue(home);

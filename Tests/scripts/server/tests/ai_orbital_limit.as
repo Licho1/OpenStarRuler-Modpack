@@ -3,6 +3,7 @@
 import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.Construction;
 import empire_ai.weasel.Budget;
+import empire_state;
 import settings.game_settings;
 import orbitals;
 import object_creation;
@@ -38,16 +39,6 @@ uint countOrbitals(const OrbitalModule@ def) {
 			++count;
 	}
 	return count;
-}
-
-void destroyOrbitals(const OrbitalModule@ def) {
-	DataList@ objs = playerEmpire.getOrbitals();
-	Object@ obj;
-	while(receive(objs, obj)) {
-		Orbital@ orb = cast<Orbital>(obj);
-		if(orb !is null && orb.valid && orb.coreModule == def.id)
-			orb.destroy();
-	}
 }
 
 bool isWaiting(AllocateConstruction@ alloc) {
@@ -91,9 +82,9 @@ bool test_refused_order_is_dropped(double elapsed) {
 			if(elapsed < 5.0)
 				return false;
 			home.canBuildOrbitals = true;
-			while(home.constructionCount != 0)
-				home.cancelConstruction(home.constructionID[0]);
-			playerEmpire.modRemainingBudget(100000);
+			takeEmpireState(2000);
+			destroyOwnOrbitals("TradeOutpost");
+			destroyOwnOrbitals("Shipyard");
 			home.modLaborIncome(+20.0);
 			@ai = AI();
 			EmpireSettings settings;
@@ -183,9 +174,10 @@ bool test_refused_order_is_dropped(double elapsed) {
 			}
 			testCheck(request.started && countOrbitals(outpost) == 1, "the first outpost is built");
 			testCheck(budget.spendable(BT_Infrastructure) < freeBefore, "its money stays spent");
-			destroyOrbitals(outpost);
-			destroyOrbitals(yard);
+			destroyOwnOrbitals("TradeOutpost");
+			destroyOwnOrbitals("Shipyard");
 			home.modLaborIncome(-20.0);
+			restoreEmpireState();
 			return true;
 	}
 	return false;

@@ -25,7 +25,7 @@ from obj_selection import clearSelection;
 from overlays.ContextMenu import openContextMenu;
 from tabs.tabbar import newTab, switchToTab, findTab;
 import tabs.Tab;
-from test_build_menu import startBuildMenuTest;
+from test_build_menu import startBuildMenuTest, isBuildMenuView;
 import tow_territory;
 from test_right_click import startRightClickTest;
 from test_order_size import startOrderSizeTest, startOrderSizeShowcase;
@@ -197,6 +197,12 @@ void tick(double time) {
 	if(distance > 0 && tab.cam.distance > 0)
 		tab.cam.camera.zoom(distance / tab.cam.distance);
 
+	// Build menus and energy display (tests/build_menu.as)
+	if(testFilter.findFirst("build_menu") >= 0 && isBuildMenuView(distance)) {
+		startBuildMenuTest(obj, distance);
+		return;
+	}
+
 	// Workshop picture of the size dialog (tests/showcase_order_size.as)
 	if(testFilter.findFirst("showcase_order_size") >= 0) {
 		startOrderSizeShowcase(obj);
@@ -206,12 +212,6 @@ void tick(double time) {
 	// Build list and size dialog (tests/order_ship_size.as)
 	if(testFilter.findFirst("order_ship_size") >= 0) {
 		startOrderSizeTest(obj);
-		return;
-	}
-
-	// Build menus and energy display (tests/build_menu.as)
-	if(testFilter.findFirst("build_menu") >= 0) {
-		startBuildMenuTest(obj, distance);
 		return;
 	}
 

@@ -1,5 +1,6 @@
 // The legacy AI ends an order for an orbital that the server refuses (shared/orbital_limits.as).
 import empire_ai.BasicAI;
+import empire_state;
 import orbitals;
 import object_creation;
 import systems;
@@ -23,9 +24,8 @@ bool test_refused_order_ends(double elapsed) {
 			if(elapsed < 5.0)
 				return false;
 			home.canBuildOrbitals = true;
-			while(home.constructionCount != 0)
-				home.cancelConstruction(home.constructionID[0]);
-			playerEmpire.modRemainingBudget(100000);
+			takeEmpireState();
+			destroyOwnOrbitals("TradeOutpost");
 			home.modLaborIncome(+1.0);
 			@ai = BasicAI();
 			@ai.empire = playerEmpire;
@@ -62,6 +62,8 @@ bool test_refused_order_ends(double elapsed) {
 			while(home.constructionCount != 0)
 				home.cancelConstruction(home.constructionID[0]);
 			home.modLaborIncome(-1.0);
+			destroyOwnOrbitals("TradeOutpost");
+			restoreEmpireState();
 			return true;
 	}
 	return false;
