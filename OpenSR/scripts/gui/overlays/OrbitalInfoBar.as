@@ -14,6 +14,7 @@ import elements.GuiIconGrid;
 import elements.MarkupTooltip;
 import ship_groups;
 import orbitals;
+import orbital_energy;
 import util.formatting;
 import icons;
 from overlays.ContextMenu import openContextMenu, FinanceDryDock;
@@ -149,6 +150,19 @@ class OrbitalInfoBar : InfoBar {
 		return false;
 	}
 
+	//Energy is only shown for own orbitals: the penalty would tell how much another empire has stored
+	double get_shownEnergy() {
+		return obj.owner is playerEmpire ? getOrbitalEnergy(obj) : 0.0;
+	}
+
+	string getModuleText(const OrbitalModule@ core) {
+		string text = core.blurb;
+		double energy = shownEnergy;
+		if(energy > 0)
+			text += "\n"+format(locale::ORB_ENERGY_INCOME, formatRate(energy * getEnergyFactor(playerEmpire)));
+		return text;
+	}
+
 	double updateTimer = 1.0;
 	void update(double time) override {
 		if(overlay !is null) {
@@ -183,9 +197,14 @@ class OrbitalInfoBar : InfoBar {
 			//Update description
 			auto@ core = getOrbitalModule(obj.coreModule);
 			if(core !is null) {
-				moduleText.text = core.blurb;
+				string tip = format("[font=Medium]$1[/font]\n$2", core.name, core.description);
+				double energy = shownEnergy;
+				if(energy > 0)
+					tip += "\n\n"+format(locale::TT_ORB_ENERGY_INCOME, formatRate(energy),
+							formatRate(energy * getEnergyFactor(owner)));
+				moduleText.text = getModuleText(core);
 				moduleIcon.desc = core.icon;
-				setMarkupTooltip(moduleBox, format("[font=Medium]$1[/font]\n$2", core.name, core.description), width=350);
+				setMarkupTooltip(moduleBox, tip, width=350);
 				setMarkupTooltip(nameBox, format("[font=Medium]$1[/font]\n$2", core.name, core.description), width=350);
 			}
 

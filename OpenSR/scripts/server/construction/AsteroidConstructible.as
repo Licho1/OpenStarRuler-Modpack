@@ -47,6 +47,7 @@ tidy class AsteroidConstructible : Constructible {
 	void write(Message& msg) {
 		Constructible::write(msg);
 		msg << resource.id;
+		msg << asteroid;
 	}
 
 	bool repeat(Object& obj) {

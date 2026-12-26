@@ -170,6 +170,7 @@ tidy class Constructible : Serializable {
 				uint id = 0;
 				msg >> id;
 				@resource = getResource(id);
+				msg >> obj;
 				groups.length = 0;
 			} break;
 			case CT_Building: {
@@ -236,6 +237,7 @@ tidy class Constructible : Serializable {
 				break;
 			case CT_Asteroid:
 				msg << resource.id;
+				msg << obj;
 			break;
 			case CT_Building:
 				msg << building.id;

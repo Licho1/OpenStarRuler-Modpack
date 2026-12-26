@@ -7,6 +7,8 @@ import elements.GuiProgressbar;
 import elements.GuiCargoDisplay;
 from elements.Gui3DObject import Gui3DObject, ObjectAction;
 import orbitals;
+import orbital_energy;
+import util.formatting;
 from obj_selection import isSelected;
 import constructible;
 import statuses;
@@ -26,6 +28,9 @@ class OrbitalPopup : Popup {
 	GuiProgressbar@ strength;
 
 	GuiCargoDisplay@ cargo;
+
+	GuiSprite@ energyIcon;
+	GuiText@ energy;
 
 	GuiSprite@ defIcon;
 
@@ -53,6 +58,13 @@ class OrbitalPopup : Popup {
 		@objView = Gui3DObject(this, recti(34, 24, 156, 98));
 
 		@cargo = GuiCargoDisplay(objView, Alignment(Left, Top, Right, Top+25));
+
+		@energyIcon = GuiSprite(this, recti_area(vec2i(60, 76), vec2i(22, 22)), icons::Energy);
+		energyIcon.visible = false;
+		@energy = GuiText(this, recti_area(vec2i(84, 76), vec2i(90, 22)));
+		energy.font = FT_Bold;
+		energy.color = colors::Energy;
+		energy.visible = false;
 
 		@defIcon = GuiSprite(this, Alignment(Right-44, Top+25, Width=40, Height=40));
 		defIcon.desc = icons::Defense;
@@ -219,6 +231,13 @@ class OrbitalPopup : Popup {
 		defIcon.visible = playerEmpire.isDefending(obj);
 
 		updateStrengthBar();
+
+		//Update energy income
+		double income = owned ? getOrbitalEnergy(obj) : 0.0;
+		energyIcon.visible = income > 0;
+		energy.visible = income > 0;
+		if(income > 0)
+			energy.text = "+"+formatRate(income * getEnergyFactor(playerEmpire));
 
 		//Find master obj
 		Object@ fromMaster = obj;

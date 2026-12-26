@@ -1,0 +1,668 @@
+// The right-click build menus offer only what can be built and paid now
+// (shared/build_options.as), and orbitals show the energy that they really give
+// (shared/orbital_energy.as).
+// Run it with: .\tools\run-tests.ps1 -Filter "build_menu.*"
+// The GUI part (open the menus and panels, read their text) is in
+// Tests/scripts/client/test_build_menu.as and only runs when the filter names "build_menu".
+import build_options;
+import orbital_energy;
+import orbitals;
+import resources;
+import cargo;
+import attributes;
+import systems;
+import object_creation;
+import regions.regions;
+import int getUnlockTag(const string& ident, bool create = true) from "unlock_tags";
+import Asteroid@ createAsteroid(const vec3d&, Region@ region = null, bool delay = false) from "objects.Asteroid";
+
+const string ENGINE = "SolarOrbital";
+const int RICH = 1000000;
+
+//Views of the client part, see test_build_menu.as
+const double VIEW_ENGINE_OFFERED = 201.0;
+const double VIEW_ENGINE_HIDDEN = 202.0;
+const double VIEW_NO_MENU = 203.0;
+const double VIEW_ENERGY = 204.0;
+const double VIEW_BASE_OFFERED = 205.0;
+const double VIEW_BASE_HIDDEN = 206.0;
+
+uint step = 0;
+double stepAt = 0.0;
+
+void next(double elapsed) {
+	step += 1;
+	stepAt = elapsed;
+}
+
+bool finish() {
+	step = 0;
+	stepAt = 0.0;
+	gameSpeed = 1.0;
+	return true;
+}
+
+Planet@ getHome() {
+	if(playerEmpire.planetCount == 0)
+		return null;
+	return playerEmpire.planetList[0];
+}
+
+vec3d besideHome() {
+	Planet@ home = getHome();
+	return home.position + vec3d(home.radius * 4.0, 0, 0);
+}
+
+void setMoney(int amount) {
+	playerEmpire.modRemainingBudget(amount - playerEmpire.RemainingBudget);
+}
+
+void setEnergy(double amount) {
+	playerEmpire.modEnergyStored(amount - playerEmpire.EnergyStored);
+}
+
+void setFTL(double amount) {
+	playerEmpire.modFTLStored(amount - playerEmpire.FTLStored);
+}
+
+void setInfluence(int amount) {
+	playerEmpire.modInfluence(amount - playerEmpire.Influence);
+}
+
+void setOre(double amount) {
+	Planet@ home = getHome();
+	auto@ ore = getCargoType("Ore");
+	double have = home.getCargoStored(ore.id);
+	if(have > amount)
+		home.consumeCargo(ore.id, have - amount, partial=true);
+	else if(have < amount)
+		home.addCargo(ore.id, amount - have);
+}
+
+void unlock(const string& tag) {
+	playerEmpire.setTagUnlocked(getUnlockTag(tag), true);
+}
+
+//Orders that the fleets make themselves would change the budget during a test
+void stopAutoBuy() {
+	for(uint i = 0, cnt = playerEmpire.fleetCount; i < cnt; ++i)
+		playerEmpire.fleets[i].autoFillSupports = false;
+}
+
+void prepare() {
+	Planet@ home = getHome();
+	//A new homeworld can not build orbitals yet in the first seconds of the game
+	home.canBuildOrbitals = true;
+	home.canBuildAsteroids = true;
+	unlock("SolarOrbitalUnlock");
+	stopAutoBuy();
+	setMoney(RICH);
+}
+
+void clearQueue(Object& yard) {
+	while(yard.constructionCount != 0)
+		yard.cancelConstruction(yard.constructionID[0]);
+}
+
+Orbital@ findOrbital(const OrbitalModule@ def, bool finished) {
+	DataList@ objs = playerEmpire.getOrbitals();
+	Object@ obj;
+	Orbital@ found;
+	while(receive(objs, obj)) {
+		Orbital@ orb = cast<Orbital>(obj);
+		if(orb !is null && orb.valid && orb.coreModule == def.id && (!finished || !orb.isDisabled))
+			@found = orb;
+	}
+	return found;
+}
+
+uint countOrbitals(const OrbitalModule@ def) {
+	uint count = 0;
+	DataList@ objs = playerEmpire.getOrbitals();
+	Object@ obj;
+	while(receive(objs, obj)) {
+		Orbital@ orb = cast<Orbital>(obj);
+		if(orb !is null && orb.valid && orb.coreModule == def.id)
+			++count;
+	}
+	return count;
+}
+
+bool near(double a, double b, double tolerance) {
+	return abs(a - b) <= tolerance;
+}
+
+// {{{ Energy of the Solar Engine
+Orbital@ engine;
+double incomeBefore = 0.0;
+double storedAt = 0.0;
+double storedTime = 0.0;
+double rateWith = 0.0;
+double shownRate = 0.0;
+double shownRaw = 0.0;
+array<double> temperatures;
+array<double> amounts;
+uint starIndex = 0;
+
+//The income of the empire rises by exactly the shown amount, in systems with different stars
+bool test_energy_equals_income(double elapsed) {
+	if(getHome() is null)
+		return elapsed > 30.0;
+	const OrbitalModule@ def = getOrbitalModule(ENGINE);
+	double inStep = elapsed - stepAt;
+	switch(step) {
+		case 0:
+			//The homeworld gets its own energy in the first seconds
+			gameSpeed = 5.0;
+			if(elapsed < 15.0)
+				return false;
+			next(elapsed);
+		break;
+		case 1: {
+			Region@ region;
+			for(; starIndex < systemCount; ++starIndex) {
+				Region@ check = getSystem(starIndex).object;
+				bool known = check.starCount == 0;
+				for(uint i = 0; i < temperatures.length; ++i) {
+					if(near(temperatures[i], check.starTemperature, 1500.0))
+						known = true;
+				}
+				if(!known) {
+					@region = check;
+					break;
+				}
+			}
+			if(region is null || temperatures.length >= 5) {
+				testCheck(temperatures.length >= 3, "engines at " + temperatures.length + " different stars");
+				bool differs = false;
+				for(uint i = 1; i < amounts.length; ++i) {
+					for(uint j = 0; j < i; ++j) {
+						//A system without a star temperature gives the maximum, like the hottest star
+						double first = temperatures[j] > 0 ? temperatures[j] : INFINITY;
+						double second = temperatures[i] > 0 ? temperatures[i] : INFINITY;
+						testCheck(first > second ? amounts[j] >= amounts[i] : amounts[j] <= amounts[i], "a hotter star gives more energy");
+					}
+					if(!near(amounts[i], amounts[0], 0.02))
+						differs = true;
+				}
+				testCheck(differs, "the energy depends on the star");
+				return finish();
+			}
+			temperatures.insertLast(region.starTemperature);
+			incomeBefore = playerEmpire.EnergyIncome;
+			@engine = createOrbital(region.position + vec3d(region.radius * 0.7, 0, 0), def, playerEmpire, disabled=true);
+			testCheck(getOrbitalEnergy(engine) == 0.0, "an engine under construction shows no energy");
+			next(elapsed);
+		} break;
+		case 2:
+			if(inStep < 2.0)
+				return false;
+			testCheck(near(playerEmpire.EnergyIncome, incomeBefore, 0.0001), "an engine under construction adds no income");
+			incomeBefore = playerEmpire.EnergyIncome;
+			engine.setDisabled(false);
+			next(elapsed);
+		break;
+		case 3: {
+			if(inStep < 3.0)
+				return false;
+			double shown = getOrbitalEnergy(engine);
+			double added = (playerEmpire.EnergyIncome - incomeBefore) / playerEmpire.EnergyGenerationFactor;
+			testLog("star " + temperatures.last + " K: shown " + shown + ", added " + added);
+			testCheck(shown > 0.2 && near(shown, added, 0.0001), "shown energy " + shown + " is the added income " + added);
+			testCheck(near(shown, getOrbitalEnergy(def, engine.region), 0.0001), "the menu shows the same energy before building");
+			amounts.insertLast(shown);
+			engine.destroy();
+			next(elapsed);
+		} break;
+		case 4:
+			if(inStep < 2.0)
+				return false;
+			testCheck(near(playerEmpire.EnergyIncome, incomeBefore, 0.0001), "a destroyed engine adds nothing");
+			++starIndex;
+			step = 1;
+			stepAt = elapsed;
+		break;
+	}
+	return false;
+}
+
+//With a large storage and an income bonus, the stored energy grows by exactly the shown rate
+bool test_energy_equals_stored(double elapsed) {
+	if(getHome() is null)
+		return elapsed > 30.0;
+	double inStep = elapsed - stepAt;
+	switch(step) {
+		case 0:
+			if(elapsed < 5.0)
+				return false;
+			playerEmpire.modAttribute(EA_EnergyGenerationFactor, AC_Multiply, 1.5);
+			setEnergy(playerEmpire.FreeEnergyStorage + 400.0);
+			@engine = createOrbital(besideHome(), getOrbitalModule(ENGINE), playerEmpire);
+			gameSpeed = 10.0;
+			next(elapsed);
+		break;
+		case 1:
+			if(inStep < 5.0)
+				return false;
+			setEnergy(playerEmpire.FreeEnergyStorage + 400.0);
+			storedAt = playerEmpire.EnergyStored;
+			storedTime = gameTime;
+			shownRaw = getOrbitalEnergy(engine);
+			shownRate = shownRaw * getEnergyFactor(playerEmpire);
+			next(elapsed);
+		break;
+		case 2:
+			if(inStep < 40.0)
+				return false;
+			rateWith = (playerEmpire.EnergyStored - storedAt) / (gameTime - storedTime);
+			engine.destroy();
+			next(elapsed);
+		break;
+		case 3:
+			if(inStep < 5.0)
+				return false;
+			setEnergy(playerEmpire.FreeEnergyStorage + 400.0);
+			storedAt = playerEmpire.EnergyStored;
+			storedTime = gameTime;
+			next(elapsed);
+		break;
+		case 4: {
+			if(inStep < 40.0)
+				return false;
+			double rateWithout = (playerEmpire.EnergyStored - storedAt) / (gameTime - storedTime);
+			double measured = rateWith - rateWithout;
+			testLog("raw " + shownRaw + ", shown " + shownRate + ", measured " + measured);
+			testCheck(!near(shownRate, shownRaw * 1.5, 0.02), "the storage penalty changes the number");
+			testCheck(near(measured, shownRate, shownRate * 0.05), "stored energy grows by " + measured + ", shown " + shownRate);
+			playerEmpire.modAttribute(EA_EnergyGenerationFactor, AC_Multiply, 1.0 / 1.5);
+			setEnergy(0);
+			return finish();
+		}
+	}
+	return false;
+}
+// }}}
+
+// {{{ Second generator
+Region@ otherSystem;
+int moneyBefore = 0;
+
+bool offered(const string& ident, const vec3d& position) {
+	Planet@ home = getHome();
+	return canBuildOrbital(home, position, true) && canOfferOrbital(home, getOrbitalModule(ident), position);
+}
+
+bool test_second_generator(double elapsed) {
+	Planet@ home = getHome();
+	if(home is null)
+		return elapsed > 30.0;
+	const OrbitalModule@ def = getOrbitalModule(ENGINE);
+	double inStep = elapsed - stepAt;
+	switch(step) {
+		case 0:
+			if(elapsed < 2.0)
+				return false;
+			prepare();
+			clearQueue(home);
+			for(uint i = 0, cnt = getSystem(home.region).adjacent.length; i < cnt; ++i)
+				getSystem(getSystem(home.region).adjacent[i]).object.grantVision(playerEmpire);
+			testCheck(offered(ENGINE, besideHome()), "the first engine is offered");
+			testFocusCamera(home, VIEW_ENGINE_OFFERED);
+			next(elapsed);
+		break;
+		case 1:
+			if(inStep < 4.0)
+				return false;
+			testScreenshot("build_menu_station_menu");
+			next(elapsed);
+		break;
+		case 2:
+			if(inStep < 1.0)
+				return false;
+			moneyBefore = playerEmpire.RemainingBudget;
+			home.buildOrbital(def.id, besideHome());
+			next(elapsed);
+		break;
+		case 3: {
+			if(home.constructionCount == 0) {
+				if(inStep > 5.0) {
+					testFail("the first engine is not queued");
+					return finish();
+				}
+				return false;
+			}
+			testCheck(moneyBefore - playerEmpire.RemainingBudget == getOrbitalPrice(home, def), "the menu shows the price that is paid");
+			testCheck(def.canBuildAt(home, besideHome()), "the limit of the game does not see an engine under construction");
+			testCheck(!offered(ENGINE, besideHome()), "a queued engine hides the second one");
+
+			vec3d far;
+			const SystemDesc@ sys = getSystem(home.region);
+			for(uint i = 0, cnt = sys.adjacent.length; i < cnt && otherSystem is null; ++i) {
+				Region@ reg = getSystem(sys.adjacent[i]).object;
+				far = reg.position + vec3d(reg.radius * 0.7, 0, 0);
+				if(canBuildOrbital(home, far, true))
+					@otherSystem = reg;
+			}
+			testCheck(otherSystem !is null && offered(ENGINE, far), "an engine in another system is still offered");
+
+			//The order that the old menu allowed
+			home.buildOrbital(def.id, besideHome() + vec3d(20, 0, 20));
+			testFocusCamera(home, VIEW_ENGINE_HIDDEN);
+			next(elapsed);
+		} break;
+		case 4:
+			if(inStep < 4.0)
+				return false;
+			testCheck(home.constructionCount == 2 && countOrbitals(def) == 2, "the server accepts the second order: " + home.constructionCount);
+			home.modLaborIncome(+5.0);
+			gameSpeed = 5.0;
+			next(elapsed);
+		break;
+		case 5:
+			if(home.constructionCount != 0) {
+				if(inStep > 60.0) {
+					testFail("the queue is not finished");
+					return finish();
+				}
+				return false;
+			}
+			testCheck(countOrbitals(def) == 1 && findOrbital(def, true) !is null, "one engine is built, the second order disappears");
+			home.modLaborIncome(-5.0);
+			gameSpeed = 1.0;
+			next(elapsed);
+		break;
+		case 6:
+			if(inStep < 2.0)
+				return false;
+			testCheck(!offered(ENGINE, besideHome()), "a finished engine hides the second one");
+			@engine = findOrbital(def, true);
+			testFocusCamera(engine, VIEW_ENERGY);
+			next(elapsed);
+		break;
+		case 7:
+			if(inStep < 4.0)
+				return false;
+			testScreenshot("build_menu_engine_energy");
+			next(elapsed);
+		break;
+		case 8:
+			if(inStep < 1.0)
+				return false;
+			engine.destroy();
+			next(elapsed);
+		break;
+		case 9:
+			if(inStep < 2.0)
+				return false;
+			testCheck(offered(ENGINE, besideHome()), "a destroyed engine can be replaced");
+			setMoney(-RICH);
+			testCheck(!offered(ENGINE, besideHome()), "an engine that cannot be paid is not offered");
+			testFocusCamera(home, VIEW_NO_MENU);
+			next(elapsed);
+		break;
+		case 10:
+			if(inStep < 3.0)
+				return false;
+			setMoney(RICH);
+			return finish();
+	}
+	return false;
+}
+// }}}
+
+// {{{ The menu offers exactly what the server accepts
+class Order {
+	uint state;
+	bool nearStar;
+	const OrbitalModule@ module;
+	const Design@ design;
+};
+
+array<string> stateNames = {"rich", "no money", "no energy", "no influence", "no FTL", "no ore"};
+array<Order@> orders;
+uint orderIndex = 0;
+uint orderPhase = 0;
+double orderAt = 0.0;
+bool expected = false;
+int price = 0;
+int cycle = 0;
+uint planetsBefore = 0;
+uint offeredCount = 0;
+uint refusedCount = 0;
+uint builtCount = 0;
+
+//Every module and station design, in every state, beside the homeworld and close to the star
+void makeOrders() {
+	Planet@ home = getHome();
+	array<const Design@> designs;
+	{
+		ReadLock lock(playerEmpire.designMutex);
+		for(uint i = 0, cnt = playerEmpire.designCount; i < cnt; ++i) {
+			const Design@ dsg = playerEmpire.designs[i];
+			if(!dsg.obsolete && dsg.newer is null && dsg.hasTag(ST_Station) && !dsg.hasTag(ST_Satellite))
+				designs.insertLast(dsg);
+		}
+	}
+	testCheck(designs.length != 0, "the player has station designs");
+	for(uint s = 0; s < stateNames.length; ++s) {
+		for(uint n = 0; n < uint(s == 0 ? 2 : 1); ++n) {
+			for(uint i = 0, cnt = getOrbitalModuleCount(); i < cnt; ++i) {
+				auto@ def = getOrbitalModule(i);
+				if(def.ident == "DryDock")
+					continue;
+				//The other states only change what can be paid
+				if((s != 0 || n != 0) && !def.canBuildBy(home))
+					continue;
+				Order order;
+				order.state = s;
+				order.nearStar = n == 1;
+				@order.module = def;
+				orders.insertLast(order);
+			}
+			for(uint i = 0; n == 0 && i < designs.length; ++i) {
+				Order order;
+				order.state = s;
+				@order.design = designs[i];
+				orders.insertLast(order);
+			}
+		}
+	}
+}
+
+Object@ findStation(const Design@ design) {
+	for(uint i = 0, cnt = playerEmpire.fleetCount; i < cnt; ++i) {
+		Ship@ ship = cast<Ship>(playerEmpire.fleets[i]);
+		if(ship !is null && ship.valid && ship.blueprint.design.name == design.name)
+			return ship;
+	}
+	return null;
+}
+
+void setState(uint state) {
+	setMoney(state == 1 ? -RICH : RICH);
+	setEnergy(state == 2 ? 0.0 : 100000.0);
+	setInfluence(state == 3 ? 0 : 100);
+	setFTL(state == 4 ? 0.0 : 5000.0);
+	setOre(state == 5 ? 0.0 : 100000.0);
+}
+
+void nextOrder(double elapsed) {
+	orderIndex += 1;
+	orderPhase = 0;
+	orderAt = elapsed;
+}
+
+bool test_offer_matches_server(double elapsed) {
+	Planet@ home = getHome();
+	if(home is null)
+		return elapsed > 30.0;
+	if(step == 0) {
+		if(elapsed < 2.0)
+			return false;
+		prepare();
+		clearQueue(home);
+		array<string> tags = {"DefenseSatelliteUnlock", "HydroponicsSatelliteUnlock", "RingHabitatUnlock", "SolarSatelliteUnlock",
+			"ArtificialPlanetoidUnlock", "StarForgeUnlock", "VacuumTelescopeUnlock", "RingworldUnlock"};
+		for(uint i = 0; i < tags.length; ++i)
+			unlock(tags[i]);
+		playerEmpire.modFTLCapacity(+10000.0);
+		makeOrders();
+		gameSpeed = 10.0;
+		next(elapsed);
+		return false;
+	}
+
+	if(orderIndex >= orders.length) {
+		testLog(orders.length + " orders: " + offeredCount + " offered, " + refusedCount + " not offered, " + builtCount + " built to the end");
+		testCheck(offeredCount >= 30 && refusedCount >= 30 && builtCount >= 8, "enough orders of each kind");
+		playerEmpire.modFTLCapacity(-10000.0);
+		setState(0);
+		return finish();
+	}
+
+	Order@ order = orders[orderIndex];
+	string name = (order.module !is null ? order.module.name : order.design.name) + " (" + stateNames[order.state]
+		+ (order.nearStar ? ", near the star" : "") + ")";
+	Region@ region = home.region;
+	vec3d pos = besideHome();
+	if(order.nearStar)
+		pos = region.position + (home.position - region.position).normalized(region.starRadius + 60.0);
+
+	switch(orderPhase) {
+		case 0: {
+			setState(order.state);
+			expected = canBuildOrbital(home, pos, true);
+			if(order.module !is null) {
+				expected = expected && canOfferOrbital(home, order.module, pos);
+				price = getOrbitalPrice(home, order.module);
+			}
+			else {
+				expected = expected && canOfferStation(home, order.design);
+				price = getStationPrice(home, order.design);
+			}
+			cycle = playerEmpire.BudgetCycleId;
+			moneyBefore = playerEmpire.RemainingBudget;
+			planetsBefore = playerEmpire.planetCount;
+			if(order.module !is null)
+				home.buildOrbital(order.module.id, pos);
+			else
+				home.buildStation(order.design, pos);
+			orderPhase = 1;
+			orderAt = elapsed;
+		} break;
+		case 1: {
+			//A refused order leaves no trace, so give the server some time
+			int paid = moneyBefore - playerEmpire.RemainingBudget;
+			bool queued = home.constructionCount != 0;
+			if(!queued && elapsed - orderAt < (expected ? 5.0 : 0.7))
+				return false;
+			if(cycle != playerEmpire.BudgetCycleId) {
+				//A new budget came in between: do it again
+				clearQueue(home);
+				orderPhase = 0;
+				return false;
+			}
+			testCheck(queued == expected, name + (expected ? " is offered but the server refuses it" : " is not offered but the server accepts it"));
+			if(expected)
+				++offeredCount;
+			else
+				++refusedCount;
+			if(queued)
+				testCheck(paid == price, name + " costs " + paid + ", the menu shows " + price);
+			//These turn into a planet or change the star
+			bool special = order.module !is null && (order.module.ident == "Ringworld"
+				|| order.module.ident == "ArtificialPlanetoid" || order.module.ident == "StarForge");
+			if(!queued || order.state != 0 || special) {
+				clearQueue(home);
+				orderPhase = 3;
+				orderAt = elapsed;
+				return false;
+			}
+			home.modLaborIncome(+500.0);
+			orderPhase = 2;
+			orderAt = elapsed;
+		} break;
+		case 2: {
+			//What the menu offers is really built. A finished orbital starts to work a little later.
+			Object@ built;
+			if(home.constructionCount == 0) {
+				if(order.module !is null)
+					@built = findOrbital(order.module, true);
+				else
+					@built = findStation(order.design);
+			}
+			if(built is null && elapsed - orderAt < 20.0)
+				return false;
+			home.modLaborIncome(-500.0);
+			testCheck(built !is null, name + " is built to the end");
+			if(built !is null) {
+				++builtCount;
+				built.destroy();
+			}
+			clearQueue(home);
+			orderPhase = 3;
+			orderAt = elapsed;
+		} break;
+		case 3:
+			//Wait until the old orbital and its limits are gone
+			if(elapsed - orderAt < 0.7)
+				return false;
+			nextOrder(elapsed);
+		break;
+	}
+	return false;
+}
+// }}}
+
+// {{{ Mining base
+Asteroid@ roid;
+
+bool test_second_mining_base(double elapsed) {
+	Planet@ home = getHome();
+	if(home is null)
+		return elapsed > 30.0;
+	double inStep = elapsed - stepAt;
+	switch(step) {
+		case 0: {
+			if(elapsed < 2.0)
+				return false;
+			prepare();
+			clearQueue(home);
+			@roid = createAsteroid(besideHome() + vec3d(0, 0, 60), home.region);
+			roid.addAvailable(getResource("Titanium").id, 20.0);
+			roid.addAvailable(getResource("Water").id, 20.0);
+			next(elapsed);
+		} break;
+		case 1:
+			if(inStep < 2.0)
+				return false;
+			testCheck(!isMiningBaseQueued(playerEmpire, roid), "no mining base is queued");
+			testFocusCamera(roid, VIEW_BASE_OFFERED);
+			next(elapsed);
+		break;
+		case 2:
+			if(inStep < 3.0)
+				return false;
+			home.buildAsteroid(roid, roid.getAvailable(0));
+			next(elapsed);
+		break;
+		case 3:
+			if(inStep < 1.0)
+				return false;
+			testCheck(home.constructionCount == 1, "the mining base is queued");
+			testCheck(roid.canDevelop(playerEmpire), "the asteroid itself does not know about the queued base");
+			testCheck(isMiningBaseQueued(playerEmpire, roid), "the queued base is found");
+			testFocusCamera(roid, VIEW_BASE_HIDDEN);
+			next(elapsed);
+		break;
+		case 4:
+			if(inStep < 3.0)
+				return false;
+			clearQueue(home);
+			testCheck(!isMiningBaseQueued(playerEmpire, roid), "a cancelled base does not count");
+			roid.destroy();
+			return finish();
+	}
+	return false;
+}
+// }}}

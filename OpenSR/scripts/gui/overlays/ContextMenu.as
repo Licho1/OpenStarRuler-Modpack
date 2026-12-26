@@ -11,6 +11,7 @@ import util.icon_view;
 import systems;
 import constructions;
 import tractor_tow;
+import build_options;
 from targeting.TowTarget import targetTow, findTowShip;
 
 import dialogs.MessageDialog;
@@ -376,7 +377,7 @@ class TerraformOption : Option, IInputDialogCallback {
 			return;
 
 		laborFactor = 1.0 + config::TERRAFORM_COST_STEP * double(pathCheck.pathSize - 1);
-		costFactor = selected.terraformCostMod * laborFactor;
+		costFactor = selected.terraformCostMod * selected.constructionCostMod * laborFactor;
 
 		InputDialog@ dialog = InputDialog(this, null);
 		dialog.addTitle(locale::TERRAFORM+" "+clicked.name);
@@ -835,7 +836,6 @@ class ConstructionOption : Option {
 	const ConstructionType@ type;
 	Object@ from;
 	Targets targets;
-	Color bg(0x00000000);
 
 	ConstructionOption(const ConstructionType@ type, Object@ from, Targets@ targets) {
 		@this.type = type;
@@ -845,11 +845,6 @@ class ConstructionOption : Option {
 
 	void call() {
 		from.buildConstruction(type.id, objTarg=targets[0].obj);
-	}
-
-	void draw(GuiListbox@ ele, uint flags, const recti& absPos) override {
-		drawRectangle(absPos, bg);
-		Option::draw(ele, flags, absPos);
 	}
 };
 
@@ -1232,7 +1227,8 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 		if(clicked !is null && constructObj !is null && constructObj.hasConstruction
 			&& constructObj.canBuildAsteroids && clicked.isAsteroid &&
 			cast<Asteroid>(clicked).canDevelop(playerEmpire)
-			&& clicked.region !is null && constructObj.region !is null) {
+			&& clicked.region !is null && constructObj.region !is null
+			&& !isMiningBaseQueued(playerEmpire, cast<Asteroid>(clicked))) {
 	
 			Object@ pathFrom = constructObj;
 			if(constructSlave !is null && constructSlave.region !is null)
@@ -1250,7 +1246,7 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 					double cost = asteroid.getAvailableCost(i);
 					const ResourceType@ type = getResource(resId);
 	
-					if(type !is null && cost > 0.0)
+					if(type !is null && cost > 0.0 && hasLaborFor(constructObj, cost*costFactor))
 						addOption(menu, selected, clicked,
 								format(locale::BUILD_ASTEROID_OPTION,
 										type.name, standardize(cost*costFactor, true)),
@@ -1271,7 +1267,8 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 
 			@pathCheck.forEmpire = playerEmpire;
 			pathCheck.generate(getSystem(selected.region), getSystem(clicked.region));
-			if(pathCheck.isUsablePath)
+			if(pathCheck.isUsablePath
+					&& canOfferTerraform(selected, clicked, 1.0 + config::TERRAFORM_COST_STEP * double(pathCheck.pathSize - 1)))
 				addOption(menu, selected, clicked, locale::TERRAFORM_OPTION, TerraformOption());
 		}
 
@@ -1305,8 +1302,9 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 
 			if(constructAt.hasConstruction && constructAt.canBuildShips) {
 				int cost = selected.getRetrofitCost();
-				if(cost >= 0) {
-					double labor = selected.getRetrofitLabor();
+				double labor = selected.getRetrofitLabor();
+				if(cost >= 0 && canAfford(playerEmpire, double(cost) * constructAt.constructionCostMod)
+						&& hasLaborFor(constructAt, labor)) {
 					addOption(menu, selected, clicked, format(locale::RETROFIT_OPTION, formatMoney(cost), standardize(labor, true)), RetrofitOption(constructAt, constructFrom));
 				}
 			}
@@ -1376,7 +1374,8 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 	}
 	else if(selected !is null && clicked !is null && clicked !is selected && selected.owner is playerEmpire && clicked.owner is playerEmpire) {
 		Orbital@ orb = cast<Orbital>(clicked);
-		if(orb !is null && orb.getDesign(OV_DRY_Design) !is null && selected.hasConstruction && selected.canBuildShips)
+		if(orb !is null && orb.getDesign(OV_DRY_Design) !is null && selected.hasConstruction && selected.canBuildShips
+				&& hasLaborFor(selected, 1.0))
 			addOption(menu, selected, clicked, locale::WORK_DRY_DOCK, WorkDryDock());
 	}
 
@@ -1493,14 +1492,13 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 				@targs.add(TT_Object, true).obj = clicked;
 			}
 
-			if(!cons.canBuild(constructObj, targs, ignoreCost=true)) {
+			//Leaves out what is not possible for this target and what cannot be paid now
+			if(!cons.canBuild(constructObj, targs))
 				continue;
-			}
+			if(!hasLaborFor(constructObj, cons.getLaborCost(constructObj, targs)))
+				continue;
 
-			bool haveCost = cons.canBuild(constructObj, targs, ignoreCost=false);
 			ConstructionOption opt(cons, constructObj, targs);
-			if(!haveCost)
-				opt.bg = Color(0xff000030);
 
 			string costs = cons.formatCosts(constructObj, targs);
 			string optText;

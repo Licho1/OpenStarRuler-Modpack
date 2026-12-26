@@ -579,6 +579,19 @@ class AddEnergyIncomeStarTemperature : GenericEffect, TriggerableGeneric {
 	Argument max_amount(AT_Decimal, doc="Maximum amount of energy per second to add, for a high temperature star.");
 	Argument sqrt_scale(AT_Boolean, "True", doc="Whether to scale with the square root, biasing towards lower temperatures.");
 
+	//Energy per second in this system. The GUI shows it (orbital_energy.as)
+	double getAmount(Region@ reg) const {
+		if(reg is null)
+			return 0;
+		double temp = reg.starTemperature;
+		double fact = 1.0;
+		if(temp > 0)
+			fact = clamp((temp - 2000)/26000, 0.0, 1.0);
+		if(sqrt_scale.boolean)
+			fact = sqrt(fact);
+		return min_amount.decimal + (max_amount.decimal - min_amount.decimal) * fact;
+	}
+
 #section server
 	void enable(Object& obj, any@ data) const override {
 		double amount = 0;
@@ -596,18 +609,7 @@ class AddEnergyIncomeStarTemperature : GenericEffect, TriggerableGeneric {
 		double amount = 0;
 		data.retrieve(amount);
 
-		double newAmount = 0;
-		Region@ reg = obj.region;
-		if(reg !is null) {
-			double temp = reg.starTemperature;
-			double fact = 1.0;
-			if(temp > 0)
-				fact = clamp((temp - 2000)/26000, 0.0, 1.0);
-			if(sqrt_scale.boolean)
-				fact = sqrt(fact);
-			newAmount = min_amount.decimal + (max_amount.decimal - min_amount.decimal) * fact;
-		}
-
+		double newAmount = getAmount(obj.region);
 		if(newAmount != amount) {
 			obj.owner.modEnergyIncome(newAmount-amount);
 			data.store(newAmount);
