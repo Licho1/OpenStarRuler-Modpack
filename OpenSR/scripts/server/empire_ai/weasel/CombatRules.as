@@ -100,6 +100,22 @@ final class CombatRules {
 	//How much luck decides between attacks that are about as good (0 to 1)
 	double attackSpread = 0.3;
 
+	//How much labor per minute replaces the support ships that an attacker shoots, for each point of its sqrt(HP * DPS), and the least
+	double supplyPerStrength = 0.01;
+	double supplyMinNeed = 5.0;
+	//How long support ships keep a siege away, about (in seconds)
+	double supplyHoldTime = 60.0;
+	//With less than this part of it a planet falls anyway, when nobody helps
+	double supplyLeastPart = 0.4;
+	//What the home planet is worth more than its income
+	double supplyHomeValue = 5000.0;
+	//How often we look (in seconds)
+	double supplyInterval = 2.0;
+	//The reserve goes to a planet with at most this many support ships, this long before the enemy is there (in seconds), and not to cheap ones
+	uint reserveSupports = 5;
+	double reserveLead = 10.0;
+	double reserveMinValue = 300.0;
+
 	void setDifficulty(int diff) {
 		if(diff <= 0)
 			reactionDelay = 60.0;

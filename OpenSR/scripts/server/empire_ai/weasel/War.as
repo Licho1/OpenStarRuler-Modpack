@@ -22,6 +22,7 @@ import empire_ai.weasel.ThreatMap;
 import empire_ai.weasel.Interception;
 import empire_ai.weasel.AttackChoice;
 import empire_ai.weasel.AttackPlanner;
+import empire_ai.weasel.DefenceSupply;
 
 import regions.regions;
 import saving;
@@ -986,6 +987,7 @@ class War : AIComponent {
 	double nextPlanLog = 0;
 	//How long we already see a chance for a raid
 	Reaction raidChance;
+	DefenceSupply supply;
 
 	void create() {
 		@fleets = cast<Fleets>(ai.fleets);
@@ -996,6 +998,7 @@ class War : AIComponent {
 		@systems = cast<Systems>(ai.systems);
 		@military = cast<Military>(ai.military);
 		planetValue.create(ai);
+		supply.create(ai, planetValue);
 	}
 
 	void save(SaveFile& file) {
@@ -1130,6 +1133,18 @@ class War : AIComponent {
 	}
 
 	//What we fight for in a defense, and how many seconds are left until the enemy takes it
+	//Seconds until the first of our planets falls when its siege has not started. A planet with support ships has no siege.
+	double holdTime(SystemAI@ sys) {
+		auto@ rules = ai.behavior.combat;
+		double left = INFINITY;
+		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
+			Planet@ pl = sys.planets[i];
+			if(pl.valid && pl.owner is ai.empire)
+				left = min(left, captureSeconds(pl) + (pl.supportCount > rules.reserveSupports ? rules.supplyHoldTime : 0.0));
+		}
+		return left == INFINITY ? rules.fallTimeGuess : max(left, rules.fallTimeGuess);
+	}
+
 	void stakes(SystemAI@ sys, double& value, double& deadline, bool& mustFight) {
 		auto@ def = defenses.get(sys.obj);
 		def.lastAttacked = gameTime;
@@ -1146,7 +1161,7 @@ class War : AIComponent {
 		value = owned + (def.value - owned) * ai.behavior.combat.retakeValueFactor;
 		deadline = def.capture.timeLeft;
 		if(deadline == INFINITY && sys.obj.PlanetsMask & ai.mask != 0)
-			deadline = ai.behavior.combat.fallTimeGuess;
+			deadline = ai.behavior.defenceSupply ? holdTime(sys) : ai.behavior.combat.fallTimeGuess;
 	}
 
 	//Brings the fleets of a defense together outside the system. Fleets that are inside leave it.
@@ -1320,6 +1335,38 @@ class War : AIComponent {
 		}
 	}
 
+	//Sends free support ships to our planets. Goes on when our fleets gave a system up.
+	void supplyPlanets() {
+		array<AttackedPlace@> attacked;
+		for(uint i = 0, cnt = systems.owned.length; i < cnt; ++i) {
+			auto@ sys = systems.owned[i];
+			Threat@ threat = threats.get(sys.obj);
+			bool here = isUnderAttack(sys);
+			//Before that we did not have the time to react
+			if(here) {
+				auto@ def = defenses.get(sys.obj);
+				here = def.attack.due >= 0 && gameTime >= def.attack.due;
+			}
+			if(!here && threat is null)
+				continue;
+			AttackedPlace place;
+			@place.system = sys;
+			place.theirs = sqrt(max(expectedStrength(sys), 0.0));
+			if(threat !is null) {
+				place.theirs += threat.strength;
+				if(!here)
+					place.enemyIn = max(threat.arrival - gameTime, 0.0);
+			}
+			for(uint n = 0, ncnt = battles.length; n < ncnt; ++n) {
+				if(!battles[n].isAttack && battles[n].system is sys)
+					place.help = sqrt(max(battles[n].ourStrength, 0.0));
+			}
+			attacked.insertLast(place);
+		}
+		supply.log = log;
+		supply.tick(ai, attacked);
+	}
+
 	void tick(double time) override {
 		watchEnemySystems();
 		double strength = 0;
@@ -1342,6 +1389,8 @@ class War : AIComponent {
 				--i; --cnt;
 			}
 		}
+		if(ai.behavior.defenceSupply && gameTime >= supply.nextPlan)
+			supplyPlanets();
 	}
 
 	double ourStrength;

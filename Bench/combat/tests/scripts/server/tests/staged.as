@@ -723,7 +723,8 @@ void makeValuable(Planet@ pl) {
 }
 
 // Equal strength on both sides, so the AI has to pay for the planet with its fleets.
-bool defendPlanet(double elapsed, bool valuable, const string& name) {
+//supply: defense income in labor per minute, and a full reserve of one barracks. fleets, near, far: like in siege()
+bool defendPlanet(double elapsed, bool valuable, const string& name, double supply = 0, uint fleets = 4, uint near = 2, uint far = 1) {
 	if(s.phase < 2) {
 		bool start = ready(elapsed);
 		// The planet needs time to reach its level
@@ -740,7 +741,12 @@ bool defendPlanet(double elapsed, bool valuable, const string& name) {
 			}
 		}
 		if(start) {
-			siege(4);
+			siege(fleets, near, far, far);
+			if(supply > 0) {
+				s.ai.modDefenseStorage(15.0);
+				s.ai.generateDefense(s.ai.globalDefenseStorage);
+				s.ai.modDefenseRate(supply / 60.0);
+			}
 			testLog(t()+" PLANET level="+s.planet.level+" income="+s.planet.income+" pop="+int(s.planet.population));
 		}
 		return s.phase < 0;
@@ -750,6 +756,10 @@ bool defendPlanet(double elapsed, bool valuable, const string& name) {
 }
 bool test_defend_food(double elapsed) { return defendPlanet(elapsed, false, "defend_food"); }
 bool test_defend_chain(double elapsed) { return defendPlanet(elapsed, true, "defend_chain"); }
+// Two fleets besiege a valuable planet. No AI fleet is near, but the empire makes free support ships.
+bool test_supply_late(double elapsed) { return defendPlanet(elapsed, true, "supply_late", 25.0, 2, 0, 1); }
+// The same with twice the attackers, and not enough support ships.
+bool test_supply_strong(double elapsed) { return defendPlanet(elapsed, true, "supply_strong", 25.0, 4, 0, 1); }
 
 // Three AI fleets attack one fleet. 10 seconds after the first contact eight human fleets arrive.
 bool test_retreat(double elapsed) {

@@ -1,4 +1,5 @@
 # Unreleased
+- The AI empires supply their planets under attack. New free support ships go to the attacked planet all the time, and the reserve is sent when your fleets arrive, so a valuable planet can hold until its fleets come.
 - The dry dock menu (the button below the build queue) also has the arrow icon that orders a flagship in another size. After you choose the size, the dialog to finance the dry dock reacts to the keyboard at once.
 - No more stealing in peace: tractor beams cannot take asteroids and artifacts from a system where another empire has a planet or an outpost and you have no planet, or an asteroid with its mining base. The right-click menu tells you who it belongs to. At war you can tow them by hand; Auto-collect stays out of these systems. The AI empires follow the same rule.
 - Auto-collect reacts to changes while the tractor ship is on its way. It leaves an artifact where it is when you colonize a planet in that system, brings it to a nearer planet that you got in the meantime, and turns back when the system belongs to another empire now.
