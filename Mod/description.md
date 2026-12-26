@@ -1,18 +1,19 @@
 Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality of life improvements, better tools and controls, a smarter AI and a large number of fixes. It is built on the OpenSR Modpack and keeps all of its fixes.
 
-**Standalone:** this mod contains the whole OpenSR Modpack (v1.2.0) and everything below. Do not enable both at the same time. In multiplayer, all players need the same version.
+**Standalone:** this mod contains the whole OpenSR Modpack (v1.2.0) and everything below. Do not enable both mods. In multiplayer, all players need the same version.
 
 # Highlights
 - **Pick the size of a flagship** right in the build list, without making a new design.
-- **Build stations from the right-click menu:** right-click empty space in a system and pick an orbital or station.
+- **Build stations from the right-click menu:** right-click in a system and pick an orbital or station.
 - **Diplomacy popups** for war declarations, peace offers and surrender offers.
 - **Support ships and planet defense work properly:** balanced between your designs, refilled after battle, and no ship is lost.
 - **A smarter AI** that is close to the original game again and crashes less.
 - **Tractor beams with Auto-collect** that tow asteroids and artifacts home for you.
 
 # Quality of life: controls and information
-- **Order a flagship in any size.** Click the arrow icon next to a ship in the build list, or Shift+click the ship. The dialog shows the cost and the build time. Your design stays as it is. Works for dry docks too.
-- **Build stations from the right-click menu:** select a planet, right-click empty space in a system, and choose what to build there. It lists only what you can build and pay for right now.
+- **Order a flagship in any size.** Click the arrow icon next to a ship in the build list, or Shift+click the ship. The dialog shows cost and build time. Your design stays as it is. Works for dry docks too.
+- **Build stations from the right-click menu:** select a planet, right-click in a system, and choose what to build there. Ships and stars do not get in the way. On a planet, asteroid or station, use "Build here...". It lists only what you can pay for now.
+- **Fleet orders** skip your own support ships.
 - **Solar Engines** show how much energy they give, also before you build one.
 - **Diplomacy popups:** war declarations, peace offers and surrender offers show a popup with the other empire's portrait, flag and name, where you can accept or decline.
 - **Losing votes:** when a vote you take part in turns against you, its notification comes back, flashes and shows LOSING.
@@ -20,13 +21,13 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 
 # Fixes: support ships and auto-buy
 - **Balanced fleets.** Auto-buy spreads the money evenly between your support ship designs in each fleet, instead of buying mostly one design. New designs catch up with the others. Retired designs are no longer bought or rebuilt.
-- **Refill after battle.** Auto-buy replaces lost ships also when the fleet was full before the battle. Ships you bought by hand come back first, the rest is filled evenly between your designs.
-- **Late support ships catch up.** A support ship that is finished after its fleet has left follows the fleet and joins it, instead of being destroyed on the way.
-- **No idle shipyard.** Auto-buy starts the next support ship right after the previous one is done.
+- **Refill after battle.** Auto-buy replaces lost ships also when the fleet was full before the battle. Ships you bought by hand come back first, the rest is filled evenly.
+- **Late support ships catch up.** A support ship that is finished after its fleet has left follows and joins it, instead of being destroyed.
+- **No idle shipyard.** Auto-buy starts the next support ship right after the previous one.
 
 # Smarter AI
 - **Stronger AI empires:** in the OpenSR Modpack the AI is weaker than in the original game. Here it is close to the original game again, without extra resources.
-- **AI builds the flagships it orders:** on Hard and higher difficulties, the AI builds most of the flagships that it orders.
+- **AI builds the flagships it orders:** on Hard and higher difficulties, it builds most of them.
 - **AI fights back:** when you declare war on an AI empire, it attacks your systems if it is strong enough. In the original game it often only defends. It also refuses peace after you took its planets or destroyed its fleets, unless you are stronger.
 - **AI checks the odds:** the AI compares its fleets with the defenders before an attack.
 - **AI attacks as a group:** AI fleets gather outside your system and enter it together, instead of arriving one by one. If they see you bring in too many fleets while they gather, they turn back.

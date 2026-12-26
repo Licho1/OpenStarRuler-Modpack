@@ -1,9 +1,9 @@
-// Right-click menu on empty space that builds stations and orbitals at the clicked point.
+// Right-click menu that builds stations and orbitals at the clicked point.
 //
-// Select a planet (or another object that can build orbitals) and right-click on empty
-// space in a system. The menu lists the orbital modules and station designs the object
-// can build at that point and the empire can pay for now (see shared/build_options.as).
-// Choosing an option queues the construction at that point.
+// Select a planet (or another object that can build orbitals) and right-click in a system
+// (see right_click_target.as for the rules of the click). The menu lists the orbital modules
+// and station designs the object can build at that point and the empire can pay for now
+// (see shared/build_options.as). Choosing an option queues the construction at that point.
 
 import elements.GuiContextMenu;
 import elements.GuiListbox;
@@ -80,7 +80,8 @@ bool canOpenStationBuildMenu() {
 	return getStationBuilder() !is null;
 }
 
-bool openStationBuildMenu(const vec3d& position) {
+// Finds everything that the selection can build at the point. Returns false when there is nothing.
+bool findStationOptions(const vec3d& position, array<StationBuildOption@>& modules, array<StationBuildOption@>& stations) {
 	Object@ builder = getStationBuilder();
 	if(builder is null)
 		return false;
@@ -91,11 +92,8 @@ bool openStationBuildMenu(const vec3d& position) {
 		return false;
 
 	Empire@ emp = builder.owner;
-	GuiContextMenu menu(mousePos);
-	menu.addLabel(format("$1: $2", builder.name, locale::ORBITALS));
 
 	//Orbital modules
-	array<StationBuildOption@> modules;
 	auto@ drydock = getOrbitalModule("DryDock");
 	for(uint i = 0, cnt = getOrbitalModuleCount(); i < cnt; ++i) {
 		auto@ def = getOrbitalModule(i);
@@ -116,7 +114,6 @@ bool openStationBuildMenu(const vec3d& position) {
 	}
 
 	//Station designs
-	array<StationBuildOption@> stations;
 	{
 		ReadLock lock(emp.designMutex);
 		for(uint i = 0, cnt = emp.designClassCount; i < cnt; ++i) {
@@ -134,11 +131,21 @@ bool openStationBuildMenu(const vec3d& position) {
 		}
 	}
 
-	if(modules.length == 0 && stations.length == 0) {
-		menu.remove();
-		return false;
-	}
+	return modules.length != 0 || stations.length != 0;
+}
 
+bool hasStationBuildOptions(const vec3d& position) {
+	array<StationBuildOption@> modules, stations;
+	return findStationOptions(position, modules, stations);
+}
+
+bool openStationBuildMenu(const vec3d& position) {
+	array<StationBuildOption@> modules, stations;
+	if(!findStationOptions(position, modules, stations))
+		return false;
+
+	GuiContextMenu menu(mousePos);
+	menu.addLabel(format("$1: $2", getStationBuilder().name, locale::ORBITALS));
 	for(uint i = 0, cnt = modules.length; i < cnt; ++i)
 		menu.addOption(modules[i]);
 	if(modules.length != 0 && stations.length != 0)
