@@ -1,5 +1,30 @@
 # Results
 
+## Fleets that fly to an AI system
+
+The AI follows enemy fleets that it sees and gathers in the threatened system before they arrive (Interception.as, ThreatMap.as). "master" is the
+version without it, "interception" is this version. In "chain_travel" the enemy flies about 60 seconds to a valuable planet of the AI, 4 fleets
+against 4. In "defend_chain" the enemy starts at the planet, so nobody can see it earlier. Losses are means. At most 2 games ran at the same time,
+one of each version.
+
+| Scenario | Difficulty | Version | Keeps the planet | AI fleets there before the planet falls | First AI fleet arrives after, seconds | AI strength lost % | Human strength lost % |
+|---|---|---|---|---|---|---|---|
+| chain_travel | Hard | master | 2 of 8 | 6 of 8 | 24..225, in one game never | 49 | 60 |
+| chain_travel | Hard | interception | 4 of 8 | 8 of 8 | 101..204 | 62 | 62 |
+| chain_travel | Normal | master | 0 of 4 | 4 of 4 | 180..204 | 74 | 69 |
+| chain_travel | Normal | interception | 3 of 4 | 4 of 4 | 113..117 | 35 | 82 |
+| defend_chain | Hard | master | 0 of 8 | 3 of 8 | - | 23 | 6 |
+| defend_chain | Hard | interception | 1 of 8 | 3 of 8 | - | 28 | 27 |
+
+- The games on Hard ran before the support ships of pull request 50 were in both versions, and before fleets that fly together counted as one
+  group. Two more games of chain_travel on Hard with the final version: kept 1 of 2, fleets there before the fall in both.
+- An even fight of 4 fleets against 4 is close to a coin toss. What the change gives is that the fleets are there in time.
+- pass (the enemy flies past) and feint (the enemy turns around), 2 games each on Hard with the final version: no fight and no loss, all fleets survive.
+- defend_strong (8 fleets against 4), 2 games on Hard: the AI stays away and loses nothing, as before.
+- Economy, games of 5 AI empires on Hard, 45 game minutes, 16 pairs of games that ran at the same time: planets -0.9 % (p = 0.67), fleet strength -4.0 %
+  (p = 0.60), number of fleets -3.6 % (p = 0.59). None of the differences is significant. Wars take 5 to 6 % of the time in both versions.
+  One pair ran with the version before the correction for systems that are created during the game.
+
 ## Shared capture
 
 Several fleets take a planet together and share its supply cost (CaptureTeam.as). "weighed" is commit c786a24, "shared" is this version together with

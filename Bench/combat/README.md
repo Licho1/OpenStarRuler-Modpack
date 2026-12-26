@@ -28,6 +28,10 @@ python Bench\combat\staged.py base
 | defend_second | 3 human fleets besiege an AI planet, 2 AI fleets are near and 3 are far away | the near fleets wait for the far ones, together they win |
 | defend_food | 4 human fleets besiege a food planet of level 0, 4 AI fleets are in other systems | gives the planet up and keeps its fleets |
 | defend_chain | the same against a planet of level 3 | gathers and fights for the planet |
+| travel, chain_travel | The fleets of defend_second and defend_chain, but they fly to the planet from the next system and the AI sees them | gathers its fleets while the enemy is on the way |
+| hidden | Like travel, but the AI sees nothing outside its own systems | the same as in defend_second, it has no warning |
+| pass | 3 human fleets fly past the system | loses nothing, its fleets go back soon |
+| feint | 3 human fleets fly towards the planet and turn back after 45 seconds, three times | the same, and does not react to every feint |
 
 `save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
@@ -45,6 +49,8 @@ Run at most 6 games at once. With 10 games the computer is fully loaded, the AI 
 To compare a change, run the same scenarios with `-ModpackDir <other OpenSR folder> -Arm <name>` and then `staged.py base <name>`.
 `-Behavior Default` or `Passive` changes the AI option of the game setup, which is Aggressive otherwise.
 `-AiLog` adds the messages of the AI about its war decisions.
+
+The travel scenarios also print `FLOWN`, the distance that all AI fleets flew together.
 
 SUPPORT lines report support ships of the AI that disappear outside of a fight. There should be none.
 

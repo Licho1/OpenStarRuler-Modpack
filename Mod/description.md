@@ -29,6 +29,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **AI fights back:** when you declare war on an AI empire, it attacks your systems if it is strong enough. In the original game it often only defends. It also refuses peace after you took its planets or destroyed its fleets, unless you are stronger.
 - **AI checks the odds:** the AI compares its fleets with the defenders before an attack. In the original game it sends fleets against much stronger enemies.
 - **AI attacks as a group:** AI fleets gather outside your system and enter it together, instead of arriving one by one. If they see you bring in too many fleets while they gather, they turn back. Several fleets can share the supply cost of taking a loyal planet.
+- **AI sees you coming:** when a strong fleet of yours flies towards an AI system, the AI gathers its fleets there before you arrive. It judges only by the course and speed that it can see.
 - **AI knows when to fight and when to leave:** AI empires compare the value of a planet with the fleets that its defence would cost. They gather to save a valuable planet, give up a cheap one, and leave a lost fight together. Easier AIs react later.
 - **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment, or when they read the orders of a ship that just finished one.
 - The AI builds tractor ships and collects free artifacts and asteroids with them.

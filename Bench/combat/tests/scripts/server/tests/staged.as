@@ -800,3 +800,175 @@ bool peace(double elapsed, bool lost, uint aiFleets, uint humanFleets, const str
 bool test_peace_lost(double elapsed) { return peace(elapsed, true, 3, 1, "peace_lost"); }
 bool test_peace_weak(double elapsed) { return peace(elapsed, true, 1, 3, "peace_weak"); }
 bool test_peace_calm(double elapsed) { return peace(elapsed, false, 3, 1, "peace_calm"); }
+
+// Human fleets that fly to an AI planet from another system. The AI can see the system where they start and all fleets on the way,
+// except in the scenario hidden.
+enum Course { C_Attack, C_Pass, C_Feint };
+Region@ origin;
+array<vec3d> lastPlace;
+double flown = 0, nextFeint = -1;
+uint feintsLeft = 3;
+bool feintOut = false;
+
+void travel(uint fleets, uint near, uint far1, uint far2, bool seen) {
+	siege(0, near, far1, far2);
+	// The nearest system that is not one of ours
+	double best = INFINITY;
+	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+		Region@ reg = getSystem(i).object;
+		if(reg is s.home || reg is s.target || s.bases.find(reg) >= 0)
+			continue;
+		double dist = reg.position.distanceTo(s.target.position);
+		if(dist < best) {
+			best = dist;
+			@origin = reg;
+		}
+	}
+	for(uint i = 0; i < fleets; ++i)
+		s.humanFleets.insertLast(spawn(s.human, origin, i * 0.3));
+	if(seen)
+		origin.grantVision(s.ai);
+	testLog(t()+" ORIGIN distance="+int(best)+" home="+int(origin.position.distanceTo(s.home.position)));
+}
+
+vec3d besideTarget() {
+	vec3d line = (s.target.position - origin.position).normalized();
+	return s.target.position + line * 9000.0 + line.cross(vec3d_up()).normalized(s.target.radius * 1.3);
+}
+
+void orderTravel(uint course) {
+	if(s.starting)
+		return;
+	if(s.trigger > 0 && gameTime > s.begin + 3.0) {
+		s.trigger = -1;
+		testLog(t()+" LEAVE");
+		for(uint i = 0; i < s.humanFleets.length; ++i) {
+			if(course == C_Attack)
+				s.humanFleets[i].addCaptureOrder(s.planet);
+			else if(course == C_Pass)
+				s.humanFleets[i].addMoveOrder(besideTarget());
+		}
+		nextFeint = gameTime;
+	}
+	if(course == C_Feint && s.trigger < 0 && gameTime >= nextFeint && (feintsLeft > 0 || feintOut)) {
+		feintOut = !feintOut;
+		if(feintOut)
+			feintsLeft -= 1;
+		nextFeint = gameTime + (feintOut ? 45.0 : 75.0);
+		testLog(t()+(feintOut ? " FEINT" : " BACK"));
+		for(uint i = 0; i < s.humanFleets.length; ++i)
+			s.humanFleets[i].addMoveOrder(feintOut ? s.target.position + vec3d_front(s.target.radius * 0.5) : origin.position + vec3d_front(origin.radius * 0.5));
+	}
+	// How far the AI fleets fly in total
+	while(lastPlace.length < s.aiFleets.length)
+		lastPlace.insertLast(s.aiFleets[lastPlace.length].position);
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		if(!s.aiFleets[i].valid)
+			continue;
+		flown += s.aiFleets[i].position.distanceTo(lastPlace[i]);
+		lastPlace[i] = s.aiFleets[i].position;
+	}
+}
+
+bool travelTo(double elapsed, uint fleets, bool valuable, uint course, bool seen, const string& name) {
+	if(s.phase < 2) {
+		bool start = ready(elapsed);
+		if(valuable && s.phase == 1 && s.planet is null) {
+			for(uint i = 0, cnt = s.bases[0].planetCount; i < cnt; ++i) {
+				if(s.bases[0].planets[i].owner is s.ai)
+					@s.planet = s.bases[0].planets[i];
+			}
+			if(s.planet !is null)
+				makeValuable(s.planet);
+		}
+		if(start)
+			travel(fleets, 2, valuable ? 1 : 0, valuable ? 1 : 3, seen);
+		return s.phase < 0;
+	}
+	orderTravel(course);
+	if(!watch(course == C_Attack ? 600.0 : 420.0))
+		return false;
+	testLog(t()+" FLOWN ai="+int(flown));
+	return finish(name);
+}
+// The same fleets as in defend_second and in defend_chain, but they have to fly to the planet first
+bool test_travel(double elapsed) { return travelTo(elapsed, 3, false, C_Attack, true, "travel"); }
+bool test_chain_travel(double elapsed) { return travelTo(elapsed, 4, true, C_Attack, true, "chain_travel"); }
+// Without vision outside its own systems
+bool test_hidden(double elapsed) { return travelTo(elapsed, 3, false, C_Attack, false, "hidden"); }
+// Three fleets fly past the system
+bool test_pass(double elapsed) { return travelTo(elapsed, 3, false, C_Pass, true, "pass"); }
+// Three fleets fly towards the system for 45 seconds and back again, three times
+bool test_feint(double elapsed) { return travelTo(elapsed, 3, false, C_Feint, true, "feint"); }
+
+// No fight: one fleet for each kind of flight. Logs every second what an enemy sees of them. Bench/harness replays these flights.
+array<Ship@> flyers;
+array<vec3d> flightGoals;
+array<double> flightEnds;
+double flightLog = 0;
+bool turnedBack = false;
+
+string dec(double v, int digits) { return ""+(round(v * digits) / digits); }
+string exact(const vec3d& v, int digits) { return dec(v.x, digits)+" "+dec(v.y, digits)+" "+dec(v.z, digits); }
+string place(const vec3d& v) { return int(v.x)+" "+int(v.y)+" "+int(v.z); }
+
+void fly(Region@ from, Region@ to, double angle, uint kind) {
+	Ship@ ship = spawn(s.human, from, angle);
+	vec3d goal = to.position + quaterniond_fromAxisAngle(vec3d_up(), angle) * vec3d_front(to.radius * 0.4);
+	flyers.insertLast(ship);
+	flightGoals.insertLast(goal);
+	flightEnds.insertLast(0);
+	if(kind == 1)
+		ship.addHyperdriveOrder(goal);
+	else
+		ship.addMoveOrder(goal);
+	testLog(t()+" FLIGHT id="+(flyers.length-1)+" kind="+kind+" from="+from.name+" to="+to.name+" distance="+int(ship.position.distanceTo(goal)));
+}
+
+bool test_flights(double elapsed) {
+	if(s.phase < 2) {
+		if(ready(elapsed)) {
+			for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+				Region@ reg = getSystem(i).object;
+				testLog(t()+" SYSTEM name="+reg.name+" pos="+place(reg.position)+" radius="+int(reg.radius));
+			}
+			s.human.modFTLCapacity(100000);
+			s.human.modFTLStored(100000);
+			fly(s.home, s.target, 0.0, 0);
+			fly(s.bases[0], s.target, 1.0, 0);
+			fly(s.bases[1], s.target, 2.0, 0);
+			fly(s.bases[2], s.home, 3.0, 0);
+			fly(s.target, s.bases[2], 4.0, 0);
+			fly(s.bases[1], s.target, 5.0, 1);
+			fly(s.bases[2], s.target, 0.5, 1);
+			// Turns back after 40 seconds
+			fly(s.bases[1], s.target, 1.5, 2);
+			fly(s.target, s.target, 2.5, 0);
+			s.begin = gameTime;
+		}
+		return s.phase < 0;
+	}
+	if(!turnedBack && gameTime > s.begin + 40.0) {
+		turnedBack = true;
+		flightGoals[7] = s.bases[1].position + vec3d_front(s.bases[1].radius * 0.4);
+		flyers[7].addMoveOrder(flightGoals[7]);
+	}
+	if(gameTime < flightLog)
+		return false;
+	flightLog = gameTime + 1.0;
+	bool all = true;
+	for(uint i = 0, cnt = flyers.length; i < cnt; ++i) {
+		Ship@ ship = flyers[i];
+		if(!ship.valid || flightEnds[i] > 0)
+			continue;
+		testLog("[SC] F "+i+" "+dec(gameTime, 100)+" "+exact(ship.position, 10)+" "+exact(ship.velocity, 100)+" "+exact(ship.acceleration, 1000)
+			+" "+(ship.isFTLing ? 1 : 0)+" "+place(flightGoals[i]));
+		if(ship.position.distanceTo(flightGoals[i]) < 40.0 && ship.velocity.length < 1.0) {
+			flightEnds[i] = gameTime;
+			testLog(t()+" ARRIVED id="+i+" after="+int(gameTime - s.begin));
+		}
+		else
+			all = false;
+	}
+	return all || gameTime > s.begin + 700.0;
+}

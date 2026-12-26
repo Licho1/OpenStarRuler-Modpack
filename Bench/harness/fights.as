@@ -54,6 +54,10 @@ final class Outcome {
 };
 
 const CombatRules WORLD;
+//How long before the enemy arrives the AI knows about it
+double warning = 0;
+//Whether the fleets gather in the system when they are there before the enemy
+bool inside_ = true;
 //Fleets shoot after they came near, and take less fire while they leave
 double approachTime = 15, leaveTime = 20, leaveFire = 0.16;
 
@@ -166,7 +170,8 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 
 		//Fight
 		double inside = total(fleets, W_Inside), leaving = total(fleets, W_Leaving);
-		if(enemy > 0 && inside + leaving > 0) {
+		bool enemyHere = tick >= warning;
+		if(enemyHere && enemy > 0 && inside + leaving > 0) {
 			out_.fought = true;
 			double e = WORLD.lossExponent;
 			double both = inside + enemy;
@@ -184,7 +189,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 		inside = total(fleets, W_Inside);
 
 		//Capture, stops while a defender is there
-		if(enemy > 0 && inside <= 0)
+		if(enemyHere && enemy > 0 && inside <= 0)
 			captured = min(captured + 1.0 / c.fallTime, 1.0);
 		if(captured >= 1.0)
 			out_.planetLost = true;
@@ -205,7 +210,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 		watch.see(captured < 1.0 ? captured : 0.0);
 		double fallTime = out_.planetLost ? INFINITY : watch.timeLeft;
 		if(fallTime == INFINITY && !out_.planetLost)
-			fallTime = rules.fallTimeGuess;
+			fallTime = rules.fallTimeGuess + max(warning - tick, 0.0);
 
 		if(policy != P_Judge) {
 			if(policy == P_Rush || !gathering) {
@@ -304,8 +309,13 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 			o.here = f.where == W_Inside || (f.where == W_Flying && f.entering);
 			o.fighting = f.where == W_Inside && f.timer <= 0;
 			o.arrival = o.here ? 0.0 : f.eta;
-			o.entry = o.arrival;
+			o.entry = o.flight = o.arrival;
 			options.insertLast(o);
+		}
+		double comesIn = inside_ ? max(warning - tick, 0.0) : 0.0;
+		if(comesIn > 0) {
+			waitForEnemy(options, comesIn);
+			fallTime -= comesIn;
 		}
 		uint d = judge.decide(rules, options, enemy, out_.planetLost ? c.value * rules.retakeValueFactor : c.value, fallTime, false, false);
 		if(d == BD_Stay)
@@ -426,6 +436,22 @@ void main() {
 		for(uint p = 0; p < P_COUNT; ++p)
 			row("  even odds (0.7-1.4): " + policyNames[p], rules, p, r == 1, 0.7, 1.4);
 	}
+}
+
+//What it is worth to see the enemy before it arrives
+void warned() {
+	CombatRules rules;
+	for(uint n = 0; n < 2; ++n) {
+	inside_ = n == 1;
+	print(inside_ ? "--- gather in the system" : "--- gather outside");
+	for(warning = 0; warning <= 120; warning += 30) {
+		row("warning " + int(warning) + " s", rules, P_Judge, true);
+		row("   even odds (0.7-1.4)", rules, P_Judge, true, 0.7, 1.4);
+		row("   better odds (1.4-3)", rules, P_Judge, true, 1.4, 3);
+	}
+	}
+	warning = 0;
+	inside_ = true;
 }
 
 //Cases where another policy did much better than the judge
