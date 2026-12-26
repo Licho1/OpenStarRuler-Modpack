@@ -35,7 +35,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **AI knows when to fight and when to leave:** AI empires compare the value of a planet with the fleets that its defence would cost. They gather to save a valuable planet, give up a cheap one, and leave a lost fight together. Easier AIs react later.
 - **AI finds your weak points:** when your main force is far away, a part of the AI fleets raids a valuable planet behind your border. After a raid it waits for some minutes.
 - **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment, or when they read the orders of a ship that just finished one.
-- The AI builds tractor ships and collects free artifacts and asteroids with them.
+- The AI uses tractor ships with Auto-collect too.
 
 # Fixes: planet defense
 - **No more lost defense ships.** When a planet is full, a new defense ship goes to the places you defend, then to your capital, then to the closest planet with room. If all are full, it waits.
@@ -43,12 +43,12 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - Stored defense can only be deployed to your own planets, not to those of another empire.
 
 # Quality of life: tractor beams
-- **Auto-collect:** a new button for tractor ships. The ship brings home free asteroids and artifacts nearby, also from your own systems: parts of the Revenant first, then other artifacts, asteroids with resources, and asteroids with ore last.
-- **Collect:** right-click an asteroid or artifact with a tractor ship, and the ship brings it home. Asteroids go to your planet with the highest labor income, where you can build a mining base on them.
-- **Tow to...** in the right-click menu or the info panel of an asteroid or artifact: click where it should go, and the tractor ship that can bring it there first does it.
-- **Tow orders use busy tractors too.** A ship on Auto-collect first delivers what it carries, then tows your object, then goes back to Auto-collect.
-- **See every tow.** A line goes from the ship to the object and on to its destination, while you pick the destination and when the ship or the object is selected.
-- **Tidy drop spots.** Objects towed to a planet each get their own free spot along the planet's orbit, away from the planet and from each other. In open space they stay exactly where you put them.
+- **Auto-collect:** a button for tractor ships. The ship brings home free asteroids and artifacts, also from your own systems: parts of the Revenant first, then other artifacts, asteroids with resources, and ore asteroids last. It adapts when you colonize a planet on the way.
+- **Collect:** right-click an asteroid or artifact with a tractor ship to bring it home. Asteroids go to your planet with the highest labor income, ready for a mining base.
+- **Tow to...** in the right-click menu or the info panel of an asteroid or artifact: click where it should go, and the fastest tractor ship does it.
+- **Busy tractors help too.** A ship on Auto-collect delivers what it carries, tows your object, then goes on collecting.
+- **See every tow.** A line shows the way from the ship to the object and its destination.
+- **Tidy drop spots.** Objects towed to a planet each get a free spot along its orbit, away from the planet and each other. In open space they stay where you put them.
 
 # Fixes: fleets and combat
 - **Engage orders see the whole system.** "Engage Enemies in System" finds enemies anywhere in the system. This order and "Engage Nearby Enemies" also attack Remnants and pirates. New fleets use "Engage Enemies in System", so choose "Hold Position" for a fleet that should leave Remnants alone.
