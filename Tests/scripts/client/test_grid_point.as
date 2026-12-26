@@ -102,15 +102,47 @@ void clickTarget(const vec2i& pos) {
 	targetingClick();
 }
 
+//Whether a tow order drops its cargo exactly at the point. Near a planet or the orbit of one, the
+//order moves the drop point onto that orbit (server/orders/tow_spots.as).
+bool isFreeDrop(const vec3d& point) {
+	Region@ reg = getRegion(point);
+	if(reg is null)
+		return true;
+	double dist = flat(point - reg.position).length;
+	for(uint i = 0, cnt = reg.planetCount; i < cnt; ++i) {
+		Planet@ pl = reg.planets[i];
+		if(pl is null)
+			continue;
+		if(abs(flat(pl.position - reg.position).length - dist) < pl.radius + 80.0)
+			return false;
+		if(flat(pl.position - point).length < pl.OrbitSize + 80.0)
+			return false;
+	}
+	return true;
+}
+
+vec3d flat(const vec3d& v) {
+	return vec3d(v.x, 0, v.z);
+}
+
 //One click with every combination of the first three distances and the rotations. Returns true at the end.
 bool runClicks() {
 	string where = describeCamera(shot);
 	if(!clicked) {
 		setCamera(DISTANCES[shot / ANGLES.length], ANGLES[shot % ANGLES.length]);
 		where = describeCamera(shot);
-		vec2i pos(screenSize.width / 2, screenSize.height * 7 / 10);
-		vec3d left = mouseToGrid(pos - vec2i(1, 0)), right = mouseToGrid(pos + vec2i(1, 0));
-		expected = (left + right) * 0.5;
+		vec2i pos(screenSize.width / 2, 0);
+		vec3d left, right;
+		bool free = false;
+		for(uint row = 0; row < 24 && !free; ++row) {
+			//From 70% of the height down to 90%, then up from 70% to 40%
+			pos.y = screenSize.height * (row < 10 ? 70 + int(row) * 2 : 70 - int(row - 9) * 2) / 100;
+			left = mouseToGrid(pos - vec2i(1, 0));
+			right = mouseToGrid(pos + vec2i(1, 0));
+			expected = (left + right) * 0.5;
+			free = view != VIEW_TOW || isFreeDrop(expected);
+		}
+		testCheck(free, "a drop point away from all planet orbits is on the screen (" + where + ")");
 		allowed = left.distanceTo(right);
 		if(view == VIEW_BUILD) {
 			selectObject(viewed);
@@ -156,9 +188,11 @@ bool runClicks() {
 }
 
 void checkTarget(const vec3d& point, const string& what, const string& where) {
-	double gap = point.distanceTo(expected);
-	//A drop point close to a planet moves with the planet
-	testCheck(gap <= allowed + (view == VIEW_TOW ? 10.0 : 0.1), what + " goes to the clicked point (" + where + "), wrong by " + gap);
+	//A tow order moves the drop point up or down into the plane of the system
+	double gap = view == VIEW_TOW ? flat(point - expected).length : point.distanceTo(expected);
+	testCheck(gap <= allowed + 0.1, what + " goes to the clicked point (" + where + "), wrong by " + gap
+		+ ": " + toString(point.x, 1) + "," + toString(point.y, 1) + "," + toString(point.z, 1)
+		+ " instead of " + toString(expected.x, 1) + "," + toString(expected.y, 1) + "," + toString(expected.z, 1));
 }
 
 void tick(double time) {
