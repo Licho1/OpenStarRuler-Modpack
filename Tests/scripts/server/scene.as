@@ -33,20 +33,28 @@ bool isOccupied(const vec3d& point, double room, Object@ ignore = null, Object@ 
 	return false;
 }
 
-//A point in the plane of the system with nothing closer than 'room', about 'distance' from the
-//star. The search starts on the other side of the star than 'awayFrom'.
+//A point in the plane of the system with nothing closer than 'room', if possible 'distance' from the
+//star, otherwise further out or further in. The search starts on the other side of the star than
+//'awayFrom'.
 vec3d findFreePlace(Region@ reg, const vec3d& awayFrom, double distance, double room = 300.0) {
 	vec3d dir = reg.position - awayFrom;
 	dir.y = 0;
 	dir = dir.length < 1.0 ? vec3d(1, 0, 0) : dir.normalized();
-	for(; distance < reg.radius * 0.9; distance += 100.0) {
+	double limit = reg.radius * 0.9;
+	distance = min(distance, limit);
+	array<double> distances;
+	for(double d = distance; d <= limit; d += 100.0)
+		distances.insertLast(d);
+	for(double d = distance - 100.0; d > 300.0; d -= 100.0)
+		distances.insertLast(d);
+	for(uint n = 0; n < distances.length; ++n) {
 		for(uint i = 0; i < 36; ++i) {
 			double angle = double((i + 1) / 2) * (i % 2 == 0 ? twopi : -twopi) / 36.0;
-			vec3d point = reg.position + quaterniond_fromAxisAngle(vec3d_up(), angle) * dir * distance;
+			vec3d point = reg.position + quaterniond_fromAxisAngle(vec3d_up(), angle) * dir * distances[n];
 			if(!isOccupied(point, room))
 				return point;
 		}
 	}
-	testFail("no free place in " + reg.name);
+	testFail("no place in " + reg.name + " with " + int(room) + " free around it, system radius " + int(reg.radius));
 	return reg.position + dir * distance;
 }
