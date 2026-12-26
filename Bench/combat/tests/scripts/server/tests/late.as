@@ -1,5 +1,6 @@
 // Records what AI empires do with their money, FTL, research, influence, energy and ships after the expansion ends.
 // Prints [LATE] lines once per game minute, late.py reads them.
+import artifacts;
 import systems;
 import resources;
 import buildings;
@@ -28,6 +29,8 @@ void economy(Empire@ emp) {
 	for(uint m = 0; m < MoT_COUNT; ++m)
 		l += " $"+m+"="+emp.getMoneyFromType(m);
 	l += " ftl="+int(emp.FTLStored)+" ftlcap="+int(emp.FTLCapacity)+" ftlinc="+int(emp.FTLIncome*60.0)+" ftluse="+int(emp.FTLUse*60.0);
+	//Labor per minute that makes free support ships: of the empire, of single planets, and the reserve
+	l += " defrate="+int(emp.globalDefenseRate*60.0)+" defcap="+int(emp.globalDefenseStorage)+" defstored="+int(emp.globalDefenseStored);
 	l += " energy="+int(emp.EnergyStored)+" eninc="+int(emp.EnergyIncome*60.0)+" enuse="+int(emp.EnergyUse*60.0);
 	l += " inf="+emp.Influence+" infinc="+int(emp.InfluenceIncome*60.0*10.0)+" infcap="+int(emp.InfluenceCap)
 		+" cards="+emp.getInfluenceCardCount()+" votes="+getActiveInfluenceVotes_server().length;
@@ -67,7 +70,7 @@ void technology(Empire@ emp) {
 
 void planets(Empire@ emp) {
 	array<uint> lv(6, 0);
-	double labor = 0, pop = 0, stored = 0, store = 0, most = 0, best = 0;
+	double labor = 0, pop = 0, stored = 0, store = 0, sups = 0, guarded = 0, loyal = 0, big = 0, bigLoyal = 0, bigSlots = 0, bigUsed = 0, most = 0, best = 0;
 	uint unmet = 0, decaying = 0, idle = 0, factories = 0;
 	array<int> cnts(getBuildingTypeCount(), 0);
 	bool full = int(gameTime / 60.0 + 0.5) % 15 == 0;
@@ -85,6 +88,15 @@ void planets(Empire@ emp) {
 		stored += pl.currentLaborStored;
 		most = max(most, pl.currentLaborStored);
 		pop += pl.population;
+		sups += pl.supportCount;
+		guarded += pl.supportCount > 0 ? 1 : 0;
+		loyal += pl.currentLoyalty;
+		if(pl.level >= 2) {
+			big += 1;
+			bigLoyal += pl.currentLoyalty;
+			bigSlots += pl.SupplyCapacity;
+			bigUsed += pl.SupplyUsed;
+		}
 		if(li >= 3.0) {
 			factories += 1;
 			if(pl.constructionCount == 0)
@@ -99,7 +111,9 @@ void planets(Empire@ emp) {
 	for(uint i = 0; i < 6; ++i)
 		l += " l"+i+"="+lv[i];
 	testLog(l+" unmet="+unmet+" decaying="+decaying+" labor="+int(labor)+" pop="+int(pop)+" yards="+factories+" idleyards="+idle
-		+" best="+int(best)+" store="+int(store)+" stored="+int(stored)+" most="+int(most));
+		+" best="+int(best)+" store="+int(store)+" stored="+int(stored)+" most="+int(most)
+		+" sups="+int(sups)+" guarded="+int(guarded)+" loyal="+int(10.0 * loyal / max(double(emp.planetCount), 1.0))
+		+" bigloyal="+int(10.0 * bigLoyal / max(big, 1.0))+" bigslots="+int(bigSlots / max(big, 1.0))+" bigused="+int(bigUsed / max(big, 1.0)));
 	if(!full)
 		return;
 	l = t("BLD", emp);
@@ -165,8 +179,18 @@ void galaxy() {
 		uint here = 0;
 		DataList@ data = reg.getArtifacts();
 		Object@ obj;
-		while(receive(data, obj))
+		while(receive(data, obj)) {
 			here += 1;
+			Artifact@ art = cast<Artifact>(obj);
+			if(art is null || int(gameTime / 60.0 + 0.5) % 15 != 0)
+				continue;
+			string owners = "";
+			for(uint e = 0; e < artifacts.length; ++e) {
+				if(getEmpire(e).major && reg.PlanetsMask & getEmpire(e).mask != 0)
+					owners += getEmpire(e).index+",";
+			}
+			testLog("[LATE] t="+int(gameTime)+" ART "+getArtifactType(art.ArtifactType).ident+" at="+(owners.length == 0 ? "free" : owners));
+		}
 		if(here == 0)
 			continue;
 		bool owned = false;
