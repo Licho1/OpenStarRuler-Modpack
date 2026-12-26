@@ -36,6 +36,8 @@ python Bench\combat\staged.py base
 | raid_away | The human holds a cheap planet at the border and a valuable one behind it with 1 fleet. The other 7 fleets are far away. The AI has 6 fleets | raids the valuable planet with a part of its fleets |
 | raid_return | The same, but the 7 fleets fly back when the AI arrives | leaves in time, or takes the planet before they come |
 | raid_home | The same, but the 7 fleets are next to the valuable planet | does not raid |
+| recall_strike | The human has 3 fleets next to a valuable planet of the AI and attacks it when the fleets of the AI are at the target | comes back in time, or finishes the capture first |
+| recall_bluff | The same, but the 3 fleets turn back after 40 seconds, three times | goes on with its attack |
 
 `save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.

@@ -66,6 +66,9 @@ final class FightOption {
 	double entry = 0;
 	//The whole flight, also the part before the enemy arrives
 	double flight = 0;
+	//The time with an FTL jump and what the jump costs. FlightPlan.as decides who jumps
+	double jump = INFINITY;
+	double jumpCost = 0;
 	double strength = 0;
 	double cost = 0;
 	//Supplies on board, only for AttackChoice.as

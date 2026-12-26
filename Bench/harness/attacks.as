@@ -5,7 +5,15 @@
 const double FLEET_COST = 500;
 //Acceleration that gives the 88 seconds of a real flight over 6500
 const double FLIGHT_ACCEL = 3.36;
-const double SPACING = 6500;
+const double USUAL_SPACING = 6500;
+double SPACING = USUAL_SPACING;
+//A hyperdrive jump of a usual fleet: time to charge, speed, and what it costs at which distance
+const double JUMP_CHARGE = 15, JUMP_SPEED = 525;
+//FTL that we have for one attack, and whether the enemy fleets jump too when they come to help
+double ourFTL = 0;
+bool enemyJumps = false;
+//How long our flight may take
+double maxTime = 600;
 const uint WIDTH = 6, HEIGHT = 5;
 
 enum Policy {
@@ -62,6 +70,15 @@ const CombatRules WORLD;
 
 double flight(const vec3d& a, const vec3d& b) {
 	return 2.0 * sqrt(a.distanceTo(b) / FLIGHT_ACCEL);
+}
+
+double jumpFlight(const vec3d& a, const vec3d& b) {
+	double distance = a.distanceTo(b);
+	return distance < 3000.0 ? INFINITY : JUMP_CHARGE + distance / JUMP_SPEED;
+}
+
+double enemyFlight(const vec3d& a, const vec3d& b) {
+	return enemyJumps ? min(flight(a, b), jumpFlight(a, b)) : flight(a, b);
 }
 
 double randomNormal() {
@@ -133,8 +150,12 @@ array<FightOption@>@ optionsFor(Map@ m, EnemySystem@ sys) {
 		o.strength = m.strength[i];
 		o.cost = o.strength * FLEET_COST;
 		o.arrival = o.entry = o.flight = flight(m.ours[i], sys.position);
+		o.jump = jumpFlight(m.ours[i], sys.position);
+		o.jumpCost = 25.0 + 0.45 * sqrt(m.ours[i].distanceTo(sys.position));
 		l.insertLast(o);
 	}
+	shareFTL(l, ourFTL);
+	dropLate(l, maxTime);
 	l.sortAsc();
 	return l;
 }
@@ -244,7 +265,7 @@ Result@ simulate(Map@ m, EnemySystem@ sys, uint count, const CombatRules& rules)
 	//All enemy fleets come together, when they think that they can win
 	double help = 0, helpTime = 0;
 	for(uint i = 0; i < m.enemies.length; ++i) {
-		double t = max(arrival - m.warning, 0.0) + flight(m.enemies[i].position, sys.position);
+		double t = max(arrival - m.warning, 0.0) + enemyFlight(m.enemies[i].position, sys.position);
 		help += m.enemies[i].strength;
 		helpTime = max(helpTime, t);
 		startTheirs += m.enemies[i].strength;
@@ -332,9 +353,52 @@ void show(const string& name, Sum@ s, uint maps) {
 		+ ", kept " + int(s.kept * p) + ", left " + int(s.left * p) + ", beaten " + int(s.beaten * p) + ", own losses " + int(s.lost));
 }
 
+//Shares FTL between three fleets
+void jumps(const CombatRules& rules) {
+	array<FightOption@> l;
+	for(uint i = 0; i < 3; ++i) {
+		FightOption o;
+		o.index = i; o.strength = 1; o.cost = FLEET_COST;
+		o.arrival = o.entry = o.flight = 300 + i * 50;
+		o.jump = 130 - i * 10; o.jumpCost = 100;
+		l.insertLast(o);
+	}
+	l[1].jump = INFINITY;
+	check(shareFTL(l, 150) == 50 && l[2].arrival == 110 && l[0].arrival == 300, "the fleet that is there first jumps, the FTL is not enough for the next one");
+	check(l[1].arrival == 350, "a fleet without a drive flies");
+	l[2].arrival = 400; l[2].jump = 500;
+	check(shareFTL(l, 1000) == 900 && l[0].arrival == 130 && l[2].arrival == 400, "nobody pays for a jump that saves no time");
+	l[2].joined = true;
+	dropLate(l, 200);
+	check(l.length == 2 && l[0].index == 0 && l[1].index == 2, "late fleets are left out, but not the ones that are on the way");
+
+}
+
+//Maps with long distances: short flights only, long flights, and long flights with FTL. In the last lines the enemy jumps too, which our choice does not know
+void distances(const CombatRules& rules, uint maps) {
+	SPACING = USUAL_SPACING * 3.0;
+	array<double> scores;
+	for(uint enemy = 0; enemy < 2; ++enemy) {
+		enemyJumps = enemy == 1;
+		for(uint way = 0; way < 4; ++way) {
+			maxTime = way == 0 ? 240 : 600;
+			ourFTL = way == 2 ? 300 : (way == 3 ? 125 : 0);
+			auto@ s = run(P_Choice, rules, maps);
+			show("far map" + string(enemyJumps ? ", enemy jumps" : "") + (way == 0 ? ", up to 240 s" : (way == 1 ? ", up to 600 s" : ", up to 600 s, FTL " + int(ourFTL))), s, maps);
+			scores.insertLast(s.score);
+		}
+	}
+	SPACING = USUAL_SPACING; maxTime = 600; ourFTL = 0; enemyJumps = false;
+	check(scores[1] > scores[0], "long flights are worth it");
+	check(scores[2] > scores[1], "and more with FTL");
+	check(scores[5] > scores[4] && scores[6] > scores[5], "also when the enemy fleets jump");
+}
+
 void main() {
 	CombatRules rules;
 	singles(rules);
+	jumps(rules);
+	distances(rules, 3000);
 	const uint maps = 3000;
 	array<Sum@> sums;
 	for(uint p = 0; p < P_COUNT; ++p) {
