@@ -204,16 +204,6 @@ bool getPointBeside(Object& obj, const vec3d& towards, vec3d& point) {
 	return false;
 }
 
-//Point of the galaxy grid at a screen position.
-vec3d getGridPoint(const vec2i& pos) {
-	vec3d point = mouseToGrid(pos);
-	//The grid lookup of the engine misses when the view ray is exactly parallel to a grid line.
-	//That is the middle column of the screen while the camera is not rotated. The next pixel works.
-	if(getRegion(point) is null)
-		point = mouseToGrid(pos + vec2i(1, 0));
-	return point;
-}
-
 //The clicked point, or a point just next to the star when the click is inside a star.
 vec3d getBuildPoint(const vec3d& clicked) {
 	Region@ region = getRegion(clicked);
@@ -287,9 +277,9 @@ bool rightClick(const vec2i& pos, bool pressed) {
 		@target = findDirectObject(pos);
 		if(target !is null) {
 			@buildBeside = target;
-			buildTowards = getGridPoint(pos);
+			buildTowards = mouseToGrid(pos);
 		}
-		else if(wasBuildPressed && openStationBuildMenu(getBuildPoint(getGridPoint(pos)))) {
+		else if(wasBuildPressed && openStationBuildMenu(getBuildPoint(mouseToGrid(pos)))) {
 			clearHoveredObject();
 			return true;
 		}
