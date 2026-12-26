@@ -9,6 +9,7 @@ import util.formatting;
 from obj_selection import selectObject, clearSelection;
 from overlays.StationBuildMenu import openStationBuildMenu;
 from overlays.ContextMenu import openContextMenu;
+from overlays.Construction import OrbitalTarget;
 from overlays.OrbitalInfoBar import OrbitalInfoBar;
 from overlays.OrbitalPopup import OrbitalPopup;
 from gui import getGuiFocus, getRootGuiElement;
@@ -93,6 +94,13 @@ void checkStationMenu() {
 
 	auto@ engine = getOrbitalModule("SolarOrbital");
 	int index = findItem(engine.name);
+
+	//The construction tab places the orbital with this target
+	OrbitalTarget target(home, engine);
+	bool valid = target.valid(pos);
+	testCheck(valid == (view == VIEW_ENGINE_OFFERED), "the construction tab agrees with the menu");
+	if(!valid)
+		testCheck(target.desc(pos, false) == locale::OERR_LIMIT, "the construction tab gives the reason: " + target.desc(pos, false));
 	if(view == VIEW_ENGINE_OFFERED) {
 		testCheck(index != -1, "the menu offers " + engine.name);
 		if(index != -1) {

@@ -15,6 +15,7 @@ import resources;
 import systems;
 import buildings;
 import ancient_buffs;
+from orbital_limits import canOrderOrbital;
 from util.design_resize import getSizedDesign;
 import bool getCheatsEverOn() from "cheats";
 from regions.regions import getRegion;
@@ -811,9 +812,7 @@ tidy class Construction : Component_Construction, Savable {
 		auto@ def = getOrbitalModule(type);
 		if(def is null)
 			return;
-		if(!def.canBuildBy(obj))
-			return;
-		if(!def.canBuildAt(obj, position))
+		if(!canOrderOrbital(obj, def, position))
 			return;
 		if(!canBuildOrbital(pathFrom, position, true))
 			return;
