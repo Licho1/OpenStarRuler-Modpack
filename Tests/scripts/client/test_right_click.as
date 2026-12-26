@@ -117,6 +117,23 @@ string nameOf(Object@ obj) {
 	return obj is null ? "nothing" : obj.name;
 }
 
+//Whether the body or the icon of another planet, asteroid, station or star is at this screen position
+Object@ findCover(const vec2i& pos, Object@ ignore) {
+	line3dd line = activeCamera.screenToRay(pos);
+	array<Node@> nodes;
+	nodeConeSelect(line, 0.05, nodes);
+	for(uint i = 0, cnt = nodes.length; i < cnt; ++i) {
+		Object@ obj = nodes[i].object;
+		if(obj is null || obj is ignore || (!obj.isPlanet && !obj.isAsteroid && !obj.isOrbital && !obj.isStar))
+			continue;
+		//250 is the largest icon radius of an orbital, which its node does not know
+		double radius = obj.isOrbital ? max(nodes[i].abs_scale, 250.0) : nodes[i].abs_scale;
+		if(line.getClosestPoint(nodes[i].abs_position, true).distanceTo(nodes[i].abs_position) < radius * 1.05)
+			return obj;
+	}
+	return null;
+}
+
 //Screen positions over support ships that the normal hover rule gives to a support ship
 array<vec2i> findSupportPositions(Object& around, Empire@ owner, bool ofOwner) {
 	array<vec2i> found;
@@ -188,7 +205,7 @@ bool runView() {
 			//Just outside the body of the planet
 			vec3d side = activeCamera.camera.right;
 			vec2i pos = screenOf(viewed.node_position + side * viewed.radius * 1.15);
-			testCheck(findDirectObject(pos) is null, "beside the planet is not on the planet");
+			testCheck(findDirectObject(pos) is null, "beside the planet is nothing, not " + nameOf(findDirectObject(pos)));
 			click(pos);
 			checkBuildMenu(pos, "just beside the planet");
 			//The middle column of the screen, where the view rays are parallel to the grid of the engine
@@ -269,15 +286,26 @@ bool runView() {
 					radius = nodes[i].abs_scale;
 			}
 			testCheck(radius > viewed.radius * 2.0, "the icon is much larger than the planet: " + radius);
-			vec3d side = activeCamera.camera.right;
-			vec2i inside = screenOf(viewed.node_position + side * radius * 0.8);
-			vec2i outside = screenOf(viewed.node_position + side * radius * 1.3);
-			testLog("icon from " + center.x + " to " + inside.x + " and " + outside.x);
-			testCheck(findDirectObject(inside) is viewed, "the edge of the icon is the planet: " + nameOf(findDirectObject(inside)));
-			testCheck(findDirectObject(outside) !is viewed, "beside the icon is not the planet");
+			//Icons of other planets can lie over this one, so look for a side where none does
+			vec2i inside, outside;
+			Object@ cover;
+			for(uint i = 0; i < 16; ++i) {
+				double angle = twopi * double(i) / 16.0;
+				vec3d side = activeCamera.camera.right * cos(angle) + activeCamera.camera.up * sin(angle);
+				inside = screenOf(viewed.node_position + side * radius * 0.8);
+				outside = screenOf(viewed.node_position + side * radius * 1.3);
+				@cover = findCover(inside, viewed);
+				if(cover is null)
+					@cover = findCover(outside, viewed);
+				if(cover is null)
+					break;
+			}
+			testCheck(cover is null, "one side of the icon is free, the last one is under " + nameOf(cover));
+			testLog("icon at " + center.x + "," + center.y + ", inside " + inside.x + "," + inside.y + ", outside " + outside.x + "," + outside.y);
+			testCheck(findDirectObject(inside) is viewed, "the edge of the icon is the planet, not " + nameOf(findDirectObject(inside)));
+			testCheck(findDirectObject(outside) is null, "beside the icon is nothing, not " + nameOf(findDirectObject(outside)));
 			click(outside);
-			if(findDirectObject(outside) is null)
-				checkBuildMenu(outside, "beside the icon");
+			checkBuildMenu(outside, "beside the icon");
 			click(inside);
 			checkObjectMenu(viewed, "a planet icon");
 			return true;

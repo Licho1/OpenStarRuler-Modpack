@@ -9,6 +9,7 @@ import resources;
 import cargo;
 import systems;
 import ship_groups;
+import scene;
 import Asteroid@ createAsteroid(const vec3d&, Region@ region = null, bool delay = false) from "objects.Asteroid";
 
 const double CLIENT_DONE = 1.01;
@@ -156,7 +157,7 @@ bool test_far_icon(double elapsed) {
 }
 
 // {{{ "Build here..." really builds a station next to the object
-uint orbitalsBefore = 0;
+array<Orbital@> yardsBefore;
 
 array<Orbital@> getShipyards() {
 	array<Orbital@> list;
@@ -177,7 +178,7 @@ bool buildBeside(double elapsed, Object@ obj, double distance, int view, const s
 	double inStep = elapsed - stepAt;
 	switch(step) {
 		case 0:
-			orbitalsBefore = getShipyards().length;
+			yardsBefore = getShipyards();
 			@built = null;
 			show(obj, distance, view);
 			next(elapsed);
@@ -197,19 +198,22 @@ bool buildBeside(double elapsed, Object@ obj, double distance, int view, const s
 			next(elapsed);
 		} break;
 		case 3: {
+			uint ordered = 0;
 			auto@ list = getShipyards();
-			if(list.length == orbitalsBefore && inStep < 10.0)
-				return false;
-			testCheck(list.length == orbitalsBefore + 1, "one shipyard was ordered");
 			for(uint i = 0, cnt = list.length; i < cnt; ++i) {
-				if(built is null || list[i].position.distanceTo(obj.position) < built.position.distanceTo(obj.position))
-					@built = list[i];
+				if(yardsBefore.find(list[i]) >= 0)
+					continue;
+				@built = list[i];
+				++ordered;
 			}
+			if(ordered == 0 && inStep < 10.0)
+				return false;
+			testCheck(ordered == 1, "one shipyard was ordered, not " + ordered);
 			if(built is null)
 				return finish();
 			double dist = built.position.distanceTo(obj.position);
 			testLog("shipyard at distance " + dist + " from " + obj.name + " with radius " + obj.radius);
-			testCheck(dist > obj.radius + built.radius && dist < obj.radius + 120.0, "the shipyard is next to the object, not in it");
+			testCheck(dist > obj.radius + built.radius && dist < obj.radius + 120.0, "the shipyard is next to the object, not in it, distance " + dist);
 			getHome().modLaborIncome(+20.0);
 			gameSpeed = 5.0;
 			next(elapsed);
@@ -249,8 +253,7 @@ bool test_asteroid(double elapsed) {
 		return false;
 	if(roid is null) {
 		Region@ reg = getHome().region;
-		vec3d dir = (getHome().position - reg.position).normalized();
-		@roid = createAsteroid(reg.position + vec3d(dir.z, 0, -dir.x) * 900.0, reg);
+		@roid = createAsteroid(findFreePlace(reg, getHome().position, 900.0), reg);
 		roid.addAvailable(getResource("Titanium").id, 20.0);
 	}
 	return buildBeside(elapsed, roid, 200.0, 5, "right_click_asteroid");
@@ -262,8 +265,7 @@ bool test_station(double elapsed) {
 		return false;
 	if(station is null) {
 		Region@ reg = getHome().region;
-		vec3d dir = (getHome().position - reg.position).normalized();
-		@station = createOrbital(reg.position - vec3d(dir.z, 0, -dir.x) * 900.0, getOrbitalModule("TradeStation"), playerEmpire);
+		@station = createOrbital(findFreePlace(reg, getHome().position, 900.0), getOrbitalModule("TradeStation"), playerEmpire);
 	}
 	return buildBeside(elapsed, station, 300.0, 6, "right_click_station");
 }
@@ -281,8 +283,7 @@ bool test_platform(double elapsed) {
 				@design = dsg;
 		}
 		Region@ reg = getHome().region;
-		vec3d dir = (getHome().position - reg.position).normalized();
-		@platform = createShip(reg.position - dir * 1200.0, design, playerEmpire, free=true);
+		@platform = createShip(findFreePlace(reg, getHome().position, 1200.0), design, playerEmpire, free=true);
 	}
 	return buildBeside(elapsed, platform, 200.0, 11, "right_click_platform");
 }
@@ -318,8 +319,7 @@ bool test_fleet(double elapsed) {
 			if(getEmpire(i).major && getEmpire(i) !is playerEmpire)
 				@enemy = getEmpire(i);
 		}
-		vec3d dir = (getHome().position - reg.position).normalized();
-		vec3d at = reg.position - dir * 1500.0;
+		vec3d at = findFreePlace(reg, getHome().position, 1500.0, 500.0);
 		@ownFleet = createShip(at, getFlagshipDesign(playerEmpire), playerEmpire, free=true);
 		@enemyFleet = createShip(at + vec3d(130.0, 0, 0), getFlagshipDesign(enemy), enemy, free=true);
 		for(uint i = 0; i < 6; ++i) {

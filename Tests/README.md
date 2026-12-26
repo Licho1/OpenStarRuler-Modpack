@@ -94,6 +94,10 @@ Notes:
   run in other games. See "Independent tests" below.
 - A test that needs a known budget, energy or labor calls `takeEmpireState()` and
   `restoreEmpireState()` from `Tests/scripts/server/empire_state.as`.
+- A test that puts objects into a system uses `Tests/scripts/server/scene.as`:
+  `removeForeignForces(region)` destroys the ships and stations of others there, for example
+  Remnants that would shoot, and `findFreePlace(region, awayFrom, distance)` gives a point with
+  nothing near it.
 - Game time follows real time multiplied by `gameSpeed`. To wait for something, raise
   `gameSpeed` and check a condition with a game-time limit, not a fixed number of frames.
   Set `gameSpeed` back to 1 at the end.
@@ -115,6 +119,10 @@ A test must give the same result alone, after the other tests of its file, and o
   budget and labor back.
 - The map, the AI empires and the anomalies are different in every game. A test makes the
   objects that it needs, or it searches for a place that fits and does not take the first one.
+- The simulation goes on while a test function runs. Objects can move, become visible or be destroyed
+  between two lines of the test.
+- A failure message says what the test saw: the distance, the name of the other object, the state of
+  the queue. A rare failure can not be explained from "not found" alone.
 - Support ships without a flagship live for only 180 game seconds. A test that needs one for longer
   makes a new one.
 - A test has to finish well within 120 real seconds on a busy PC. When it only waits for game time

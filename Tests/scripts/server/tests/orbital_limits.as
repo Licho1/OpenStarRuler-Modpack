@@ -3,6 +3,7 @@
 // Run it with: .\tools\run-tests.ps1 -Filter "orbital_limits.*"
 import orbital_limits;
 import empire_state;
+import scene;
 import orbitals;
 import systems;
 import object_creation;
@@ -21,12 +22,61 @@ void next(double elapsed) {
 	stepAt = elapsed;
 }
 
+//Labor of the homeworld that this file added. The next test needs the normal labor again, also when
+//this one ends early: with much labor every station is finished at once.
+double laborAdded = 0.0;
+
+void addLabor(double amount) {
+	getHome().modLaborIncome(amount);
+	laborAdded += amount;
+}
+
 bool finish() {
 	step = 0;
 	stepAt = 0.0;
 	gameSpeed = 1.0;
+	if(laborAdded != 0)
+		addLabor(-laborAdded);
+	if(foreign !is null && foreign.valid)
+		foreign.destroy();
+	@foreign = null;
+	getHome().setRepeating(false);
+	for(uint i = getHome().constructionCount; i > 0; --i)
+		getHome().cancelConstruction(getHome().constructionID[i - 1]);
 	restoreEmpireState();
 	return true;
+}
+
+//The homeworld makes labor, so it can build, and the budget does not change for so many seconds.
+//Before that, the game itself still switches canBuildOrbitals.
+bool isReady(double elapsed, double seconds) {
+	if(elapsed < 3.0)
+		return false;
+	return (getHome().laborIncome > 0 || elapsed > 60.0) && hasBudgetTime(seconds);
+}
+
+//Waits at least so many seconds, because a wrong second order would need them too, and then until
+//the server has done what was ordered. After 15 seconds the check of the step shows what is wrong.
+bool isWaiting(double inStep, double seconds, bool arrived) {
+	return inStep < seconds || (!arrived && inStep < 15.0);
+}
+
+//Why the homeworld can or cannot build the module at a point, for the failure messages
+string describe(const OrbitalModule@ def, const vec3d& at) {
+	Planet@ home = getHome();
+	string text = " (queue " + home.constructionCount + ", can build orbitals " + home.canBuildOrbitals + ", labor " + home.laborIncome
+		+ ", budget " + playerEmpire.RemainingBudget + ", next budget in " + int(playerEmpire.BudgetCycle - playerEmpire.BudgetTimer)
+		+ " s, energy " + int(playerEmpire.EnergyStored) + ", error '" + getOrderError(home, def, at) + "', orbitals:";
+	DataList@ objs = playerEmpire.getOrbitals();
+	Object@ obj;
+	while(receive(objs, obj)) {
+		Orbital@ orb = cast<Orbital>(obj);
+		if(orb is null || !orb.valid)
+			continue;
+		Region@ reg = getRegion(orb.position);
+		text += " " + orb.name + " in " + (reg is null ? "open space" : reg.name) + (orb.isDisabled ? " unfinished" : "") + (orb.inCombat ? " under fire" : "") + ";";
+	}
+	return text + ")";
 }
 
 Planet@ getHome() {
@@ -80,9 +130,13 @@ uint countOrbitals(const OrbitalModule@ def) {
 	return count;
 }
 
+bool isQueued(const OrbitalModule@ def, uint expected) {
+	return getHome().constructionCount == expected && countOrbitals(def) == expected;
+}
+
 void checkQueue(const OrbitalModule@ def, uint expected, const string& text) {
 	testCheck(getHome().constructionCount == expected && countOrbitals(def) == expected,
-		text + ": " + getHome().constructionCount + " in the queue, " + countOrbitals(def) + " orbitals");
+		text + ": " + getHome().constructionCount + " in the queue, " + countOrbitals(def) + " orbitals, not " + expected + describe(def, besideHome()));
 }
 
 Empire@ getOtherEmpire() {
@@ -105,11 +159,13 @@ bool test_one_per_system(double elapsed) {
 			const SystemDesc@ sys = getSystem(home.region);
 			for(uint i = 0, cnt = sys.adjacent.length; i < cnt; ++i)
 				getSystem(sys.adjacent[i]).object.grantVision(playerEmpire);
-			if(elapsed < 3.0 || !hasBudgetTime(40.0))
+			if(!isReady(elapsed, 60.0))
 				return false;
 			prepare();
 			for(uint i = 0, cnt = sys.adjacent.length; i < cnt && otherSystem is null; ++i) {
 				Region@ reg = getSystem(sys.adjacent[i]).object;
+				//Remnants would destroy the engine while it is under construction
+				removeForeignForces(reg);
 				far = reg.position + vec3d(reg.radius * 0.7, 0, 0);
 				if(canBuildOrbital(home, far, true))
 					@otherSystem = reg;
@@ -124,12 +180,12 @@ bool test_one_per_system(double elapsed) {
 			next(elapsed);
 		} break;
 		case 1: {
-			if(inStep < 2.0)
+			if(isWaiting(inStep, 2.0, isQueued(def, 1)))
 				return false;
 			checkQueue(def, 1, "two orders in one frame give one engine");
 			int paid = moneyBefore - playerEmpire.RemainingBudget;
 			testCheck(paid > 0 && paid < def.buildCost * 1.5, "only one engine is paid: " + paid);
-			home.modLaborIncome(+0.2);
+			addLabor(+0.2);
 			next(elapsed);
 		} break;
 		case 2:
@@ -148,28 +204,28 @@ bool test_one_per_system(double elapsed) {
 				return false;
 			checkQueue(def, 1, "refused while the first is under construction");
 			testCheck(moneyBefore == playerEmpire.RemainingBudget, "a refused order costs nothing");
-			home.modLaborIncome(-0.2);
+			addLabor(-0.2);
 			//An unfinished engine of another empire is not our limit
 			@foreign = createOrbital(far + vec3d(30, 0, 30), def, getOtherEmpire(), disabled=true);
 			home.buildOrbital(def.id, far);
 			next(elapsed);
 		break;
 		case 4:
-			if(inStep < 1.0)
+			if(isWaiting(inStep, 1.0, isQueued(def, 2)))
 				return false;
 			checkQueue(def, 2, "allowed in another system, beside an unfinished engine of another empire");
 			home.cancelConstruction(home.constructionID[0]);
 			next(elapsed);
 		break;
 		case 5:
-			if(inStep < 1.0)
+			if(isWaiting(inStep, 1.0, isQueued(def, 1)))
 				return false;
 			checkQueue(def, 1, "the first one is canceled");
 			home.buildOrbital(def.id, besideHome());
 			next(elapsed);
 		break;
 		case 6: {
-			if(inStep < 1.0)
+			if(isWaiting(inStep, 1.0, isQueued(def, 2)))
 				return false;
 			checkQueue(def, 2, "allowed again after the first is canceled");
 			Orbital@ orb = findOrbital(def, home.region);
@@ -179,25 +235,25 @@ bool test_one_per_system(double elapsed) {
 			next(elapsed);
 		} break;
 		case 7:
-			if(inStep < 1.0)
+			if(isWaiting(inStep, 1.0, countOrbitals(def) == 1))
 				return false;
 			//The destroyed one waits in the queue behind the engine in the other system
-			testCheck(countOrbitals(def) == 1, "the unfinished engine is destroyed");
+			testCheck(countOrbitals(def) == 1, "the unfinished engine is destroyed" + describe(def, besideHome()));
 			home.buildOrbital(def.id, besideHome());
 			next(elapsed);
 		break;
 		case 8:
-			if(inStep < 1.0)
+			if(isWaiting(inStep, 1.0, countOrbitals(def) == 2))
 				return false;
-			testCheck(countOrbitals(def) == 2 && findOrbital(def, home.region) !is null, "allowed again after the first is destroyed");
-			home.modLaborIncome(+500.0);
+			testCheck(countOrbitals(def) == 2 && findOrbital(def, home.region) !is null, "allowed again after the first is destroyed" + describe(def, besideHome()));
+			addLabor(+500.0);
 			next(elapsed);
 		break;
 		case 9:
 			if(home.constructionCount != 0 || findOrbital(def, home.region, true) is null || findOrbital(def, otherSystem, true) is null) {
 				if(inStep < 30.0)
 					return false;
-				testFail("the engines are not finished: " + home.constructionCount + " in the queue");
+				testFail("the engines are not finished: " + home.constructionCount + " in the queue" + describe(def, besideHome()));
 				return finish();
 			}
 			checkEngines(def);
@@ -218,7 +274,7 @@ bool test_one_per_system(double elapsed) {
 			testCheck(home.constructionCount == 0, "nothing is repeated: " + home.constructionCount);
 			checkEngines(def);
 			home.setRepeating(false);
-			home.modLaborIncome(-500.0);
+			addLabor(-500.0);
 			findOrbital(def, home.region).destroy();
 			findOrbital(def, otherSystem).destroy();
 			foreign.destroy();
@@ -241,7 +297,7 @@ bool test_one_per_planet_and_empire(double elapsed) {
 	double inStep = elapsed - stepAt;
 	switch(step) {
 		case 0:
-			if(elapsed < 2.0)
+			if(!isReady(elapsed, 30.0))
 				return false;
 			prepare();
 			testCheck(home.region.getOrbitObject(besideHome()) is home, "the point is in the orbit of the homeworld");
@@ -253,7 +309,7 @@ bool test_one_per_planet_and_empire(double elapsed) {
 			next(elapsed);
 		break;
 		case 1:
-			if(inStep < 2.0)
+			if(isWaiting(inStep, 2.0, isQueued(def, 1)))
 				return false;
 			checkQueue(def, 1, "two satellites at one planet give one");
 			testCheck(isEmpireLimitReached(playerEmpire, palace), "a palace under construction reaches the limit");
@@ -262,14 +318,14 @@ bool test_one_per_planet_and_empire(double elapsed) {
 			next(elapsed);
 		break;
 		case 2:
-			if(inStep < 2.0)
+			if(isWaiting(inStep, 2.0, !isEmpireLimitReached(playerEmpire, palace) && isQueued(def, 0)))
 				return false;
 			testCheck(!isEmpireLimitReached(playerEmpire, palace), "a destroyed palace frees the limit");
 			home.buildOrbital(def.id, besideHome());
 			next(elapsed);
 		break;
 		case 3:
-			if(inStep < 1.0)
+			if(isWaiting(inStep, 1.0, isQueued(def, 1)))
 				return false;
 			checkQueue(def, 1, "a new satellite after the first is canceled");
 			home.cancelConstruction(home.constructionID[0]);
@@ -280,6 +336,7 @@ bool test_one_per_planet_and_empire(double elapsed) {
 
 uint rounds = 0;
 uint doubled = 0;
+string firstWrong;
 
 //Orders that reach the server at once. A new orbital gets its module a moment after it is created.
 bool test_orders_at_once(double elapsed) {
@@ -291,9 +348,11 @@ bool test_orders_at_once(double elapsed) {
 	if(step == 0) {
 		Region@ reg = getSystem(getSystem(home.region).adjacent[0]).object;
 		reg.grantVision(playerEmpire);
-		if(elapsed < 3.0)
+		//30 rounds of 2 seconds
+		if(!isReady(elapsed, 100.0))
 			return false;
 		prepare();
+		removeForeignForces(reg);
 		far = reg.position + vec3d(reg.radius * 0.7, 0, 0);
 		testCheck(canBuildOrbital(home, far, true), "the homeworld can build in the other system");
 		gameSpeed = 5.0;
@@ -305,17 +364,19 @@ bool test_orders_at_once(double elapsed) {
 		next(elapsed);
 	}
 	else if(step == 2) {
-		if(inStep < 1.0)
+		if(isWaiting(inStep, 1.0, isQueued(def, 1)))
 			return false;
-		if(home.constructionCount != 1 || countOrbitals(def) != 1)
-			++doubled;
+		if(!isQueued(def, 1)) {
+			if(doubled++ == 0)
+				firstWrong = ", first in round " + rounds + describe(def, rounds % 2 == 0 ? besideHome() : far);
+		}
 		while(home.constructionCount != 0)
 			home.cancelConstruction(home.constructionID[0]);
 		next(elapsed);
 	}
-	else if(inStep >= 1.0) {
+	else if(!isWaiting(inStep, 1.0, isQueued(def, 0))) {
 		if(++rounds >= 30) {
-			testCheck(doubled == 0, "only one of five orders is accepted, wrong in " + doubled + " of " + rounds + " rounds");
+			testCheck(doubled == 0, "only one of five orders is accepted, wrong in " + doubled + " of " + rounds + " rounds" + firstWrong);
 			return finish();
 		}
 		step = 1;
