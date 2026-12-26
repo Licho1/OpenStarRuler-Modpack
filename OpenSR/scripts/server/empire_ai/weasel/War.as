@@ -18,6 +18,8 @@ import empire_ai.weasel.BattleJudge;
 import empire_ai.weasel.CaptureTeam;
 import empire_ai.weasel.PlanetValue;
 import empire_ai.weasel.Defense;
+import empire_ai.weasel.ThreatMap;
+import empire_ai.weasel.Interception;
 
 import regions.regions;
 import saving;
@@ -102,11 +104,16 @@ class Battle {
 	double lastHadFleets = 0;
 	//Strength of the enemy when we last saw it
 	double seenStrength = 0;
+	//Enemy fleets that fly to our system, and the seconds until they are here
+	double comingStrength = 0;
+	double comesIn = 0;
 	Gathering gather;
 	BattleJudge judge;
 	double nextWeigh = 0;
 	bool inCombat = false;
 	bool isUnderSiege = false;
+	//Whether the enemy did more than fly to our system or through it
+	bool attacked = false;
 
 	Planet@ defendPlanet;
 	Object@ eliminate;
@@ -137,6 +144,7 @@ class Battle {
 		gather.save(file);
 		judge.save(file);
 		file << nextWeigh;
+		file << attacked;
 	}
 
 	void load(War& war, SaveFile& file) {
@@ -170,6 +178,10 @@ class Battle {
 			judge.load(file);
 			file >> nextWeigh;
 		}
+		if(file >= SV_0167)
+			file >> attacked;
+		else
+			attacked = true;
 	}
 
 	BattleMission@ join(AI& ai, War& war, FleetAI@ flAI) {
@@ -242,6 +254,17 @@ class Battle {
 		else {
 			enemyStrength = seenStrength * ai.behavior.unseenStrengthFactor;
 		}
+
+		comingStrength = 0;
+		comesIn = 0;
+		Threat@ threat = isAttack ? null : war.threats.get(system.obj);
+		if(threat !is null) {
+			comingStrength = threat.strength;
+			//When there are enemies already, the fight is now
+			if(enemyStrength < 0.01)
+				comesIn = max(threat.arrival - gameTime, 0.0);
+			enemyStrength = sqr(sqrt(enemyStrength) + comingStrength);
+		}
 	}
 
 	//Returns false when the attack is called off
@@ -277,6 +300,7 @@ class Battle {
 		if(!isAttack) {
 			bool mustFight = false;
 			war.stakes(system, value, deadline, mustFight);
+			deadline += comesIn;
 			needed = mustFight || total <= 0 ? 0.0 : neededStrength(ai.behavior.combat, theirs, value, totalCost / total);
 		}
 		uint result = decideGathering(ai.behavior.combat, here, total, needed, allHere, attacked, gather.deadline);
@@ -422,6 +446,11 @@ class Battle {
 			if(miss.capturing !is null)
 				bestCapturePct = max(bestCapturePct, miss.capturing.capturePct);
 		}
+
+		if(isUnderSiege || (!isAttack && system.obj.SiegedMask & ai.mask != 0))
+			attacked = true;
+		for(uint i = 0, cnt = fleets.length; i < cnt && !attacked; ++i)
+			attacked = fleets[i].fleet.obj.inCombat;
 
 		//Wait for the other fleets before we go in
 		if(gather.active && !tickGathering(ai, war))
@@ -630,7 +659,15 @@ class Battle {
 		}
 
 		//Keep fleets here in non-critical mode for a few minutes
-		if(!inCombat && (anyArrived || !isAttack)) {
+		if(!inCombat && comingStrength > 0) {
+			curPriority = MiP_High;
+			lastCombat = gameTime;
+		}
+		else if(!inCombat && !isAttack && !attacked && !anyArrived && enemyStrength < 0.01 && gameTime > lastCombat + ai.behavior.combat.threatRelease) {
+			release(ai, war);
+			return false;
+		}
+		else if(!inCombat && (anyArrived || !isAttack)) {
 			//TODO: Don't start this countdown until we've actually arrived
 			if(gameTime > lastCombat + 90.0) {
 				for(uint i = 0, cnt = fleets.length; i < cnt; ++i)
@@ -638,7 +675,7 @@ class Battle {
 				if(war.log)
 					ai.print("BATTLE: ended", system.obj);
 				//What we saw during the battle is destroyed or gone
-				war.memory.replace(system.obj, enemyStrength);
+				war.memory.replace(system.obj, seenStrength);
 				return false;
 			}
 			else if(gameTime > lastCombat + 30.0) {
@@ -742,6 +779,8 @@ class Battle {
 			}
 			value = max(value, cost * ai.behavior.combat.attackValuePart);
 		}
+		if(comesIn > 0)
+			waitForEnemy(options, comesIn);
 
 		uint decision = judge.decide(ai.behavior.combat, options, sqrt(enemyStrength), value, deadline, mustFight, isAttack);
 		if(decision == BD_Stay)
@@ -804,6 +843,21 @@ class Battle {
 			war.nextAttack = gameTime + ai.behavior.attackAbortPause;
 		else
 			war.defenses.get(system.obj).nextDecision = gameTime + ai.behavior.combat.giveUpPause;
+	}
+
+	//The enemy flew past us, so our fleets turn back
+	void release(AI& ai, War& war) {
+		if(war.log)
+			ai.print("BATTLE: nobody attacks, "+fleets.length+" fleets turn back", system.obj);
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			auto@ fleet = fleets[i].fleet;
+			fleets[i].canceled = true;
+			if(fleet.stationed !is null)
+				war.movement.move(fleet.obj, fleet.stationed, spread=true);
+			else
+				fleet.obj.clearOrders();
+		}
+		war.memory.replace(system.obj, seenStrength);
 	}
 
 	void clearOrders() {
@@ -897,6 +951,7 @@ class War : AIComponent {
 	EnemyMemory memory;
 	SystemDefenses defenses;
 	PlanetValue planetValue;
+	ThreatMap threats;
 
 	//Not before this time we start a new attack
 	double nextAttack = 0;
@@ -922,6 +977,7 @@ class War : AIComponent {
 		file << nextAttack;
 		memory.save(file);
 		defenses.save(file);
+		threats.save(file);
 	}
 
 	void load(SaveFile& file) {
@@ -940,6 +996,8 @@ class War : AIComponent {
 		}
 		if(file >= SV_0166)
 			defenses.load(file);
+		if(file >= SV_0167)
+			threats.load(file);
 		ai.behavior.remnantAllowArbitraryClear = false;
 	}
 
@@ -1005,6 +1063,7 @@ class War : AIComponent {
 			getNearPosition(fleet.obj, sys.obj, edge);
 			option.arrival = movement.eta(fleet.obj, sys.obj);
 			option.entry = min(movement.eta(fleet.obj, edge), option.arrival);
+			option.flight = option.arrival;
 		}
 		list.insertLast(fleet);
 		return option;
@@ -1217,6 +1276,12 @@ class War : AIComponent {
 
 	void tick(double time) override {
 		watchEnemySystems();
+		double strength = 0;
+		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
+			if(fleets.fleets[i].fleetClass == FC_Combat)
+				strength += sqrt(max(fleets.fleets[i].strength, 0.0));
+		}
+		threats.update(ai, intelligence, systems, strength, log);
 		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
 			if(!battles[i].tick(ai, this, time)) {
 				battles.removeAt(i);
@@ -1330,7 +1395,7 @@ class War : AIComponent {
 		if(fleet.mission is null && fleet.isHome && fleet.stationed is battle.system.obj) {
 			//This should be allowed to fight always
 		}
-		else if(battle.curPriority >= MiP_Critical) {
+		else if(battle.curPriority >= MiP_Critical || battle.comingStrength > 0) {
 			if(fleet.supplies < 0.25)
 				return 0.0;
 			if(fleet.fleetHealth < 0.25)
@@ -1397,6 +1462,17 @@ class War : AIComponent {
 			if(gameTime < def.nextDecision)
 				continue;
 			defend(sys);
+			return;
+		}
+		//Prepare for enemy fleets that fly to us
+		for(uint i = 0, cnt = systems.owned.length; i < cnt; ++i) {
+			SystemAI@ sys = systems.owned[i];
+			if(threats.get(sys.obj) is null || isFightingIn(sys.obj) || gameTime < defenses.get(sys.obj).nextDecision)
+				continue;
+			if(log)
+				ai.print("Enemy fleets fly to "+sys.obj.name);
+			//Not as important as an attack that has already started
+			defend(sys).curPriority = MiP_High;
 			return;
 		}
 		defenses.clean();

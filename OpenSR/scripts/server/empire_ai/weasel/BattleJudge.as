@@ -64,6 +64,8 @@ final class FightOption {
 	double arrival = 0;
 	//When it reaches the edge of the system, where the enemy can already meet it
 	double entry = 0;
+	//The whole flight, also the part before the enemy arrives
+	double flight = 0;
 	double strength = 0;
 	double cost = 0;
 	//Whether the fleet is already in the battle, is in the system or enters it now, and shoots
@@ -75,6 +77,10 @@ final class FightOption {
 		if(arrival < other.arrival)
 			return -1;
 		if(arrival > other.arrival)
+			return 1;
+		if(flight < other.flight)
+			return -1;
+		if(flight > other.flight)
 			return 1;
 		return 0;
 	}

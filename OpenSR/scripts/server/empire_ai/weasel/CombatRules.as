@@ -1,6 +1,6 @@
 // Combat rules
 // ------------
-// All numbers of the decisions in BattleJudge.as. Every AI has its own copy. No engine objects here, so that
+// All numbers of the decisions in BattleJudge.as and Interception.as. Every AI has its own copy. No engine objects here, so that
 // Bench/harness can run the decisions without a game.
 //
 
@@ -44,6 +44,35 @@ final class CombatRules {
 	//How often we weigh a battle again, and how long we leave a system alone after we gave it up (in seconds)
 	double weighInterval = 3.0;
 	double giveUpPause = 15.0;
+
+	//Below this speed a fleet stands still
+	double trackMinSpeed = 1.0;
+	//Cosine of the angle (15 degrees) up to which a fleet still flies on the same course
+	double trackSameCourse = 0.966;
+	//How much further from its line a target can be, per unit of distance
+	double trackSpread = 0.05;
+	//At this distance a system on the line is half as likely as a system right in front of the fleet
+	double trackRange = 10000.0;
+	//How likely a fleet flies to a place that we do not think of, compared to a system right in front of it (1)
+	double trackElsewhere = 0.3;
+
+	//Fleets on the same course that are not further apart than this fly together, so they have the same target
+	double trackGroupRange = 2000.0;
+
+	//How likely a fleet has to fly to our system before we prepare, and below which value we stop again
+	double threatShare = 0.4;
+	double threatKeepShare = 0.2;
+	//Fleets weaker than this part of all our fleets are scouts or a distraction. They have to arrive before we react.
+	double threatMinStrength = 0.05;
+	//How long we ignore new flights to a system after its threat turned out to be nothing (in seconds)
+	double threatPause = 40.0;
+	//Every false alarm at a system doubles this pause, up to this many times. Forgotten after a quiet time (in seconds)
+	int threatPauseSteps = 3;
+	double threatForget = 600.0;
+	//How long after its expected arrival a fleet that we do not see any more is still a threat (in seconds)
+	double threatLate = 30.0;
+	//How long our fleets still fly to a system after an enemy that did not attack it is gone (in seconds)
+	double threatRelease = 15.0;
 
 	void setDifficulty(int diff) {
 		if(diff <= 0)
