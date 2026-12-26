@@ -1,4 +1,5 @@
 # Unreleased
+- The AI empires no longer know hidden things: how strong your fleets are when they cannot see them, your hidden ships, and where your fleets are going. They judge you by the fleets that they have seen, your points and the military icon in the diplomacy window. When they know too little about you, they send scouts before they start a war.
 - The AI empires see where your fleets fly. When a strong fleet flies towards one of their systems, they gather their fleets there before you arrive, and turn back when you only fly past. They know only what they see: position, course and speed, never your orders. How fast they react depends on the difficulty.
 - Several fleets of an AI empire take a loyal planet together and share its supply cost. Before, such planets were safe when no single fleet had enough supplies.
 - The AI empires fight back when you declare war on them. They attack your systems when they are strong enough, instead of only defending. They also no longer accept peace right after you took their planets or destroyed their fleets, unless you are stronger.

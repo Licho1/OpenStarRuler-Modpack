@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
 	OK(engine->RegisterGlobalFunction("double sqrt(double)", asFUNCTIONPR(std::sqrt, (double), double), asCALL_CDECL));
 	OK(engine->RegisterGlobalFunction("double abs(double)", asFUNCTIONPR(std::fabs, (double), double), asCALL_CDECL));
 	OK(engine->RegisterGlobalFunction("double exp(double)", asFUNCTIONPR(std::exp, (double), double), asCALL_CDECL));
+	OK(engine->RegisterGlobalFunction("double log(double)", asFUNCTIONPR(std::log, (double), double), asCALL_CDECL));
 	OK(engine->RegisterGlobalFunction("double pow(double, double)", asFUNCTIONPR(std::pow, (double, double), double), asCALL_CDECL));
 	OK(engine->RegisterGlobalFunction("double max(double, double)", asFUNCTION(maxd), asCALL_CDECL));
 	OK(engine->RegisterGlobalFunction("double min(double, double)", asFUNCTION(mind), asCALL_CDECL));

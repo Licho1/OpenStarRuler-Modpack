@@ -210,6 +210,8 @@ enum SaveVersion {
 	SV_0166,
 	//Licho's Edition: the AI follows enemy fleets that fly to its systems (War, ThreatMap).
 	SV_0167,
+	//Licho's Edition: the AI does not know where fleets fly to (Intelligence).
+	SV_0168,
 
 	SV_NEXT,
 	SV_CURRENT = SV_NEXT - 1,

@@ -8,6 +8,6 @@ if(!(Test-Path $exe) -or (Get-Item $exe).LastWriteTime -lt (Get-Item "$PSScriptR
 	if($LASTEXITCODE) { exit 2 }
 }
 $ai = "$ModDir\scripts\server\empire_ai\weasel"
-$data = if($Script -eq 'interception') { "$PSScriptRoot\data\flights.as" } else { @() }
-& $exe $Function "$PSScriptRoot\stubs.as" "$ai\CombatRules.as" "$ai\BattleJudge.as" "$ai\CaptureTeam.as" "$ai\Interception.as" "$PSScriptRoot\$Script.as" $data
+$data = switch($Script) { 'interception' { "$PSScriptRoot\data\flights.as" } 'estimate' { "$PSScriptRoot\data\military.as" } default { @() } }
+& $exe $Function "$PSScriptRoot\stubs.as" "$ai\CombatRules.as" "$ai\BattleJudge.as" "$ai\CaptureTeam.as" "$ai\Interception.as" "$ai\EmpireEstimate.as" "$PSScriptRoot\$Script.as" $data
 exit $LASTEXITCODE

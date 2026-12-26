@@ -5,6 +5,7 @@
 //
 
 import empire_ai.weasel.WeaselAI;
+import empire_ai.weasel.searches;
 
 final class SeenEnemy {
 	Region@ region;
@@ -83,3 +84,22 @@ final class EnemyMemory {
 		seen[index].time = gameTime;
 	}
 };
+
+//Strength of the enemies in the system that the empire can see. Hidden ships do not count.
+double getVisibleStrength(Region@ region, uint enemyMask, Empire@ viewer) {
+	auto@ objs = findAll(region, enemyMask);
+	double str = 0.0;
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Object@ obj = objs[i];
+		if(!obj.valid || obj.region !is region || obj.owner is null || obj.owner.mask & enemyMask == 0 || !obj.isVisibleTo(viewer))
+			continue;
+		if(obj.isShip) {
+			if(!obj.hasLeaderAI || obj.getFleetStrength() < 100.0)
+				continue;
+		}
+		else if(!obj.isOrbital && !obj.isPlanet)
+			continue;
+		str += sqrt(obj.getFleetStrength());
+	}
+	return str * str;
+}

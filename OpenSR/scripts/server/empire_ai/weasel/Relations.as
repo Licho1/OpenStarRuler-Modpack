@@ -9,6 +9,8 @@ import empire_ai.weasel.Intelligence;
 import empire_ai.weasel.Fleets;
 import empire_ai.weasel.Systems;
 import empire_ai.weasel.Planets;
+import empire_ai.weasel.Scouting;
+import empire_ai.weasel.EmpireEstimate;
 
 import warandpeace;
 import influence;
@@ -340,6 +342,7 @@ class Relations : AIComponent {
 	Systems@ systems;
 	Fleets@ fleets;
 	Planets@ planets;
+	Scouting@ scouting;
 
 	array<Relation@> relations;
 
@@ -354,6 +357,7 @@ class Relations : AIComponent {
 		@fleets = cast<Fleets>(ai.fleets);
 		@systems = cast<Systems>(ai.systems);
 		@planets = cast<Planets>(ai.planets);
+		@scouting = cast<Scouting>(ai.scouting);
 	}
 
 	void start() {
@@ -494,6 +498,16 @@ class Relations : AIComponent {
 		return count;
 	}
 
+	//We may be strong enough to attack them, but we saw too few of their fleets to know
+	void scoutBeforeWar(Intel& intel) {
+		auto@ sys = intel.oldestSystem(ai, systems, ai.behavior.warScoutInterval);
+		if(sys is null || scouting.isScouting(sys.obj))
+			return;
+		if(log)
+			ai.print("Scout before a war against "+intel.empire.name, sys.obj);
+		scouting.scout(sys.obj);
+	}
+
 	void declareWar(Empire@ onEmpire, bool aggressive = true) {
 		//Break all treaties
 		leaveTreatiesWith(ai.empire, onEmpire.mask);
@@ -611,7 +625,11 @@ class Relations : AIComponent {
 						if(!rel.canDeclareWar(ai))
 							continue;
 						if(!ai.behavior.biased || rel.empire.isAI) {
-							if(rel.defeatable < ai.behavior.aggressiveWarOverkill)
+							auto chance = judgeWar(rel.defeatable, intel.seenPart(ai, ai.behavior.warSeenTime), intel.lookedPart(ai, systems, ai.behavior.warSeenTime),
+									ai.behavior.aggressiveWarOverkill, ai.behavior.blindWarOverkill, ai.behavior.warSeenPart);
+							if(chance == WC_Scout)
+								scoutBeforeWar(intel);
+							if(chance != WC_War)
 								continue;
 						}
 
@@ -626,7 +644,9 @@ class Relations : AIComponent {
 
 					if(best !is null) {
 						if(log)
-							ai.print("Declare aggressive war against "+best.name);
+							ai.print("Declare aggressive war against "+best.name+": strength "+toString(get(best).defeatable, 2)
+									+", saw "+int(intelligence.get(best).seenPart(ai, ai.behavior.warSeenTime) * 100.0)+" % of their fleets and "
+									+int(intelligence.get(best).lookedPart(ai, systems, ai.behavior.warSeenTime) * 100.0)+" % of their systems");
 						declareWar(best, aggressive=true);
 					}
 				}
