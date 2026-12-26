@@ -141,8 +141,11 @@ final class DefenceSupply {
 				before.insertLast(obj);
 		}
 		for(uint i = 0, cnt = before.length; i < cnt; ++i) {
-			if(now.find(before[i]) < 0)
-				ai.empire.setDefending(before[i], false);
+			if(now.find(before[i]) >= 0)
+				continue;
+			ai.empire.setDefending(before[i], false);
+			if(log)
+				ai.print("SUPPLY: no more to "+before[i].name+(attacked.length == 0 ? ", nobody attacks" : ""), before[i].region);
 		}
 		for(uint i = 0, cnt = now.length; i < cnt; ++i) {
 			if(before.find(now[i]) >= 0)
