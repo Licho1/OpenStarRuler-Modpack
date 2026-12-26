@@ -25,6 +25,7 @@ const int VIEW_BUILD = 4;
 const int VIEW_SYSTEMS = 5;
 const int VIEW_ROUNDED = 6;
 const int VIEW_UNDER = 7;
+const int VIEW_SKY = 8;
 
 //Camera distances and rotations of the views, all combinations are used
 const array<double> DISTANCES = {250.0, 900.0, 3000.0, 15000.0};
@@ -153,6 +154,8 @@ void checkPoints() {
 
 uint lookups = 0;
 uint misses = 0;
+uint startsUnder = 0;
+uint startsUnderFound = 0;
 
 //How far the line is under the plane between its start and the point. The point must be the first
 //place where the line meets the plane, not a slope far behind it.
@@ -170,6 +173,12 @@ double getDepth(const line3dd& line, const vec3d& point) {
 //The point of one line must be on the plane, or at the height of the nearest system
 void checkLine(const line3dd& line, const vec3d& point, const string& where) {
 	++lookups;
+	if(line.start.y < getElevation(line.start.x, line.start.z)) {
+		vec3d hit;
+		++startsUnder;
+		if(emap.getClosestPoint(line, hit))
+			++startsUnderFound;
+	}
 	double error = getHeightError(line, point);
 	double depth = getDepth(line, point);
 	if(abs(error) < 1.0 && depth < 1.0)
@@ -197,10 +206,12 @@ void checkSystem(uint index) {
 }
 
 void reportMisses() {
-	testLog("wrong points: " + misses + " of " + lookups);
+	testLog("wrong points: " + misses + " of " + lookups + ", lines that start under the plane: " + startsUnder + ", the engine finds a point for " + startsUnderFound);
 	testCheck(lookups > 0 && misses == 0, "all points are right, wrong are " + misses + " of " + lookups);
 	lookups = 0;
 	misses = 0;
+	startsUnder = 0;
+	startsUnderFound = 0;
 }
 
 //The heights of the grid are floats. Gives the highest system a height with a float that is 0.0003
@@ -255,6 +266,30 @@ void checkUnderThePlane() {
 		}
 	}
 	reportMisses();
+}
+
+//Lines that go up or level, and lines from above the plane that go down only a little. The result must
+//be the one of the engine: when it finds nothing, there is no point.
+void checkSky() {
+	array<double> slopes = {1.0, 0.1, 0.001, 0.0, -0.0001, -0.01};
+	uint nothing = 0;
+	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+		for(uint s = 0; s < slopes.length; ++s) {
+			for(uint a = 0; a < 8; ++a) {
+				double angle = twopi * double(a) / 8.0 + 0.1;
+				vec3d start = getSystem(i).position + vec3d(0, 100.0, 0);
+				line3dd line(start, start + vec3d(cos(angle), slopes[s], sin(angle)).normalized() * 1000000.0);
+				vec3d point, hit;
+				bool found = getElevationIntersect(line, point);
+				bool engineFound = emap.getClosestPoint(line, hit);
+				if(!engineFound)
+					++nothing;
+				testCheck(found == engineFound && (!found || point.distanceTo(hit) < 0.001), "the point is the one of the engine (system " + i + ", slope " + slopes[s] + ", found " + found + describeLine(line, point));
+			}
+		}
+	}
+	testLog("lines without a point: " + nothing);
+	testCheck(nothing > 0, "some lines go to the sky");
 }
 
 //Moves the mouse of a targeting mode to the pixel and clicks
@@ -393,6 +428,8 @@ void tick(double time) {
 		checkRoundedHeight();
 	else if(view == VIEW_UNDER)
 		checkUnderThePlane();
+	else if(view == VIEW_SKY)
+		checkSky();
 	else
 		done = runClicks();
 	if(done) {

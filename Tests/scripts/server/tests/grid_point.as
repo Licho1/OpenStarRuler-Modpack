@@ -58,6 +58,11 @@ bool test_under_the_plane(double elapsed) {
 	return runView(elapsed, getHome().region.stars[0], 7);
 }
 
+//Lines to the sky have no point, so a click or a zoom there does not go to a far system
+bool test_sky(double elapsed) {
+	return runView(elapsed, getHome().region.stars[0], 8);
+}
+
 bool test_move_order(double elapsed) {
 	if(mover is null) {
 		@mover = spawnTractor(getFreePlace(1300.0));

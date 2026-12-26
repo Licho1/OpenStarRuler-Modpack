@@ -63,15 +63,16 @@ bool getElevationIntersect(const line3dd& line, vec3d&out point) {
 	return emap.getClosestPoint(turned, point) || getSystemHeightIntersect(line, point);
 }
 
-//Where the line meets the height of a system, for the system that is nearest to that point.
-//False when the line does not go up or down to any system.
+//Where the line meets the height of a system, for the system that is nearest to that point. Only for a
+//line that starts under the plane and goes down. Any other line that misses the plane goes to the sky.
 bool getSystemHeightIntersect(const line3dd& line, vec3d&out point) {
-	vec3d dir = line.direction;
+	if(line.end.y >= line.start.y || line.start.y >= getElevation(line.start.x, line.start.z))
+		return false;
 	double bestDist = INFINITY;
 	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 		vec3d pos = getSystem(i).position;
 		vec3d hit;
-		if(!line.intersectY(hit, pos.y, false) || (hit - line.start).dot(dir) < 0)
+		if(!line.intersectY(hit, pos.y))
 			continue;
 		double dist = hit.distanceToSQ(pos);
 		if(dist < bestDist) {
