@@ -175,6 +175,10 @@ void tick(double time) {
 		@tipShip = null;
 	}
 
+	// test_save.as uses the request
+	if(testFilter.findFirst("autoexplore_save") >= 0)
+		return;
+
 	double distance = 0;
 	Object@ obj = testTakeCameraFocus(distance);
 	if(obj is null)

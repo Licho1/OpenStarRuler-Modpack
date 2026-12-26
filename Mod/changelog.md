@@ -16,6 +16,8 @@
 - The AI empires gather their fleets outside your system and attack together. If they see you bring in more fleets than they can beat while they gather, they call the attack off. They do not send all fleets against a weak target.
 - The AI empires weigh whether a planet is worth a fight. They give up a cheap planet against a strong attack, gather their fleets to relieve a valuable one, and leave a lost fight together. How fast they react depends on the difficulty. They can no longer abandon a planet that you attack.
 - Support ships that are finished after their fleet has left now catch up with it, for you and for the AI. Before, they were often destroyed on the way. The error is also in the original game.
+- Scouts on Auto-explore no longer stop for good when everything is explored. They wait and go on by themselves when there is a new system to explore or an anomaly to scan. They also take over when another scout is lost on its way.
+- When Auto-explore scouts have nothing else to do, they search nebulas, where ships see only what is close to them. One scout flies through the whole nebula and finds the hidden artifacts, asteroids and anomalies. It leaves when it meets Remnants or enemies, or when something shoots at it, and no other scout goes in while that danger is there. The scout that finds Remnants in a nebula is often lost, because they shoot further than it sees.
 
 # 1.3
 - The AI empires are stronger than in the OpenSR Modpack, close to the original game. They build a second factory early again, spend on fleets, colonize without long breaks, give up at most one planet at a time when they are in debt, and build outposts, moon bases and tractor ships only when they can afford them.

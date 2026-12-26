@@ -58,10 +58,10 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **Scouts stay out of fights.** New ships of the Exploration class (Scout, Miner, Tractor) start with "Hold Position", so they do not attack on their own.
 
 # Fixes: exploration and more
-- **Auto-explore scans anomalies** that are not guarded, also debris fields on the far side of a system. It comes back to guarded ones when the guard is gone.
+- **Auto-explore scans anomalies** that are not guarded. It comes back to guarded ones when the guard is gone.
 - **Scouts stay alive longer.** They do not fly back into a system where they saw an enemy fleet.
 - **Planets tab, Production view:** numbers of 10 and more are shown in full, not cut to "1...".
-- Auto-explore scouts no longer stop for good at an anomaly.
+- **Auto-explore never ends.** Scouts wait for new systems and search nebulas.
 - Guarded debris and derelict stations stay in place when the ship that guards them is destroyed.
 
 # Links
