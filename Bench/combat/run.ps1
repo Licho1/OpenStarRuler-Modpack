@@ -39,6 +39,14 @@ function Add-AiLog([string]$dir, [string]$name) {
 	$text = [IO.File]::ReadAllText($file)
 	$text = $text.Replace("if(shouldRetreat) {", "if(shouldRetreat) {`n`t`t`t`t`tai.print(`"BATTLE: retreat, supplies `"+miss.fleet.supplies+`" fleet `"+miss.fleet.fleetHealth+`" flagship `"+miss.fleet.flagshipHealth+`" ours `"+int(ourStrength/1000)+`" theirs `"+int(enemyStrength/1000), miss.fleet.obj);")
 	[IO.File]::WriteAllText($file, $text)
+	if ($Late) {
+		# Every 15 minutes: the resources that planets have waited for longer than 10 minutes to reach their next level
+		$file = "$mod\scripts\server\empire_ai\weasel\Resources.as"
+		$text = [IO.File]::ReadAllText($file)
+		$text = $text.Replace("`tuint checkIdx = 0;", "`tdouble nextMissing = 900.0;`n`tuint checkIdx = 0;")
+		$text = $text.Replace("`t`t//Do a check to make sure our resource export setup is still correct", "`t`tif(gameTime > nextMissing) {`n`t`t`tnextMissing += 900.0;`n`t`t`tfor(uint i = 0, cnt = requested.length; i < cnt; ++i) {`n`t`t`t`tauto@ req = requested[i];`n`t`t`t`tif(req.obj !is null && req.forLevel && !req.beingMet && gameTime > req.idleSince + 600.0)`n`t`t`t`t`tai.print(`"MISSING: `"+req.spec.dump()+`" level `"+(req.obj.hasSurfaceComponent ? int(req.obj.level) : -1)+`" colonizing `"+req.isColonizing, req.obj);`n`t`t`t}`n`t`t}`n`t`t//Do a check to make sure our resource export setup is still correct")
+		[IO.File]::WriteAllText($file, $text)
+	}
 	return $mod
 }
 if ($AiLog) {
