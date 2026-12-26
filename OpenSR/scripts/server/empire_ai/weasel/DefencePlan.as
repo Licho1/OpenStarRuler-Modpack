@@ -125,6 +125,9 @@ DefenceChoice@ planStation(const CombatRules& rules, const array<DefenceSite@>& 
 			double time = max(size * rules.stationLabor * site.laborFactor - means.laborStored, 0.0) / means.laborIncome;
 			if(time > min(site.deadline, rules.stationMaxTime))
 				break;
+			//Enemy fleets that are here destroy a station while we build it
+			if(time + rules.stationStartTime > site.enemyIn)
+				break;
 			double score = stationScore(rules, site, size, time);
 			if(score > best.score && score > stationCost(rules, size) * margin) {
 				best.site = i;

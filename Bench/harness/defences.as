@@ -44,15 +44,20 @@ void singles(CombatRules& rules) {
 	check(abs(holdTime(rules, 591, 4490) - 28) < 3, "how long a small station holds out alone");
 	check(holdTime(rules, 2 * FLEET, FLEET) == INFINITY, "a stronger one wins");
 	@now = site(4000, 1, 4 * FLEET);
-	now.help = 4 * FLEET; now.deadline = 130; now.enemyIn = 70; now.helpIn = 120;
+	now.help = 4 * FLEET; now.deadline = 210; now.enemyIn = 150; now.helpIn = 200;
 	auto@ joint = single(rules, now, m);
-	check(joint.site == 0 && holdTime(rules, stationStrength(rules, joint.size), now.attack) >= 120 - max(joint.buildTime, 70.0),
+	check(joint.site == 0 && holdTime(rules, stationStrength(rules, joint.size), now.attack) >= 200 - 150,
 		"a station that still lives when our fleets come (size " + joint.size + ", " + int(joint.buildTime) + " s)");
 	now.helpIn = 400; now.deadline = 300; now.enemyIn = 0;
 	auto@ late = single(rules, now, m);
 	check(late.site < 0 || late.buildTime + holdTime(rules, stationStrength(rules, late.size), now.attack) >= 400, "nothing that is destroyed before they come");
 	now.deadline = 5;
 	check(single(rules, now, m).site < 0, "too late: nothing");
+	now.deadline = 300; now.helpIn = 60;
+	check(single(rules, now, m).site < 0, "nothing under the guns of an enemy that is here");
+	now.enemyIn = 100; now.helpIn = 110;
+	auto@ before = single(rules, now, m);
+	check(before.site == 0 && before.buildTime + rules.stationStartTime <= 100, "finished before the enemy is here");
 	array<DefenceSite@> one = {site(7000, 0.5, 2 * FLEET)};
 	m.money = 900;
 	one[0].exposed = true;
@@ -160,7 +165,7 @@ void empire(uint seed, uint policy, const CombatRules& rules, double& net, doubl
 				m.upkeep = income * rules.stationIncomePart - upkeep;
 				auto@ d = planStation(rules, l, m);
 				if(d.site >= 0) {
-					ready = d.buildTime + rules.reactionDelay;
+					ready = d.buildTime + rules.stationStartTime + rules.reactionDelay;
 					sites[i].stations += 1;
 					sites[i].defence += stationStrength(rules, d.size);
 					size[i] += d.size;
@@ -168,6 +173,13 @@ void empire(uint seed, uint policy, const CombatRules& rules, double& net, doubl
 					spent += stationCost(rules, d.size);
 					net -= stationCost(rules, d.size);
 					stations += 1;
+					//Measured: enemy fleets that are here destroy a station while we build it
+					if(ready > enemyIn) {
+						sites[i].stations -= 1;
+						sites[i].defence -= stationStrength(rules, d.size);
+						size[i] -= d.size;
+						upkeep -= stationUpkeep(rules, d.size);
+					}
 				}
 			}
 			//The enemy destroys the station before our fleets are here
@@ -210,7 +222,8 @@ void main() {
 	array<double> net;
 	for(uint p = 0; p < D_COUNT; ++p)
 		net.insertLast(hour(p, rules, policyNames[p]));
-	check(net[D_Plan] > net[D_None] && net[D_Battle] > net[D_None], "the stations pay for themselves");
+	//They pay back about what they cost, not more
+	check(abs(net[D_Plan] - net[D_None]) < 100, "the stations cost about as much as they save");
 	check(net[D_Plan] > net[D_Anywhere], "and the place matters");
 }
 

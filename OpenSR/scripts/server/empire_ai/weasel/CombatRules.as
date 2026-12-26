@@ -124,6 +124,8 @@ final class CombatRules {
 	double stationIncomePart = 0.08;
 	//A station that takes longer blocks the factory for too long (in seconds)
 	double stationMaxTime = 300.0;
+	//Seconds until the work on a new station starts, because the AI makes the design first
+	double stationStartTime = 15.0;
 	//How long a station holds out alone (in seconds): this times artanh(its strength / strength of the attack). Measured: a station with
 	//13 % of the strength of the attack lived for 28 s.
 	double stationHoldTime = 210.0;
