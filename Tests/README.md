@@ -89,5 +89,7 @@ Notes:
 - Game time follows real time multiplied by `gameSpeed`. To wait for something, raise
   `gameSpeed` and check a condition with a game-time limit, not a fixed number of frames.
   Set `gameSpeed` back to 1 at the end.
+- Only the client can save a game. `tests/autoexplore_save.as` and `client/test_save.as` show how to
+  test a saved game with two runs, a fixed `-ProfileDir` and `-LoadSave`.
 - A script exception fails the test and prints the exception and line.
 - Test functions run on the main thread while the game simulation runs on other threads.

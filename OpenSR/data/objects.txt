@@ -225,6 +225,8 @@ local:
 
 server:
 	uint SeenMask = 0
+	locked_int SweptMask = 0
+	locked_int FogDangerMask = 0
 
 	void setSystemFlag(Empire@ emp, uint flagIndex, bool value);
 	void modTargetCostMod(int mod);
