@@ -25,6 +25,21 @@ const Design@ findDesign(bool support) {
 	return best;
 }
 
+// These tests take several game minutes. In a full test run an AI empire that is at war with the player can take the home planet by then
+void endWars() {
+	uint ended = 0;
+	for(uint i = 0, cnt = getEmpireCount(); i < cnt; ++i) {
+		Empire@ emp = getEmpire(i);
+		if(!emp.major || emp is playerEmpire || !(emp.isHostile(playerEmpire) || playerEmpire.isHostile(emp)))
+			continue;
+		emp.setHostile(playerEmpire, false);
+		playerEmpire.setHostile(emp, false);
+		ended += 1;
+	}
+	if(ended != 0)
+		testLog("ended "+ended+" wars of the player");
+}
+
 uint following(double range) {
 	uint n = 0;
 	for(uint i = 0; i < late.length; ++i) {
@@ -66,6 +81,7 @@ bool test_late_supports_reach_the_fleet(double elapsed) {
 			return true;
 		Planet@ home = playerEmpire.Homeworld;
 		goal = freeWay(home.position, 9000.0);
+		endWars();
 		@lead = createShip(home.position + vec3d(home.radius + 60.0, 0, 0), dsg, playerEmpire, free=true);
 		lead.setHoldFire(true);
 		// Other tests can turn this on for all new fleets. A full fleet takes no more ships
@@ -123,8 +139,16 @@ Ship@ last;
 const Design@ bought;
 uint phase = 0;
 double since = 0, laborChange = 0;
-// How long the shipyard needs for one ship
-const double BUILD_TIME = 65.0;
+vec3d jumpFrom, jumpTo;
+bool hurry = false, jumped = false;
+
+// Sets how long the shipyard needs for one ship
+void setBuildTime(double seconds) {
+	Planet@ home = playerEmpire.Homeworld;
+	double change = (getLaborCost(bought) / seconds - home.laborIncome) / home.laborFactor;
+	home.modLaborIncome(change);
+	laborChange += change;
+}
 
 uint together(double range) {
 	uint n = 0;
@@ -157,6 +181,7 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 			testFail("no home or no design");
 			return true;
 		}
+		endWars();
 		playerEmpire.modTotalBudget(+1000000, MoT_Misc);
 		@fleet = createShip(home.position + vec3d(home.radius + 60.0, 0, 0), dsg, playerEmpire, free=true);
 		fleet.setHoldFire(true);
@@ -167,8 +192,8 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 		since = elapsed;
 		return false;
 	}
-	if(!fleet.valid) {
-		testFail("the fleet was destroyed");
+	if(home is null || !fleet.valid) {
+		testFail(home is null ? "the player lost the home planet" : "the fleet was destroyed");
 		gameSpeed = 1.0;
 		return true;
 	}
@@ -179,26 +204,31 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 		return stopPlayerTest();
 	}
 	if(phase == 1) {
-		// The shipyard has saved labor for the first ship. The fleet leaves when it works on the second one
+		// The planet has its labor only some seconds after the start of the game
 		if(elapsed < since + 3.0)
 			return false;
 		if(laborChange == 0) {
-			// The planet has its labor only some seconds after the start of the game
-			laborChange = (getLaborCost(bought) / BUILD_TIME - home.laborIncome) / home.laborFactor;
-			home.modLaborIncome(laborChange);
+			setBuildTime(10.0);
 			fleet.orderSupports(bought, 3);
 			return false;
 		}
-		if(fleet.supportCount != 1 || !home.constructingSupport)
+		if(fleet.supportCount == 0)
 			return false;
+		// The first ship is built. The second one is finished when the fleet is far away
+		setBuildTime(2000.0);
 		fleet.addMoveOrder(freeWay(home.position, 9000.0));
 		testLog("t="+int(elapsed - since)+" ordered 3 "+bought.name+", one is built, the shipyard works on the second, the fleet leaves");
 		phase = 2;
 		since = elapsed;
 	}
 	else if(phase == 2) {
-		if(fleet.supportCount < 2)
+		if(fleet.supportCount < 2) {
+			if(away > 3000.0 && !hurry) {
+				hurry = true;
+				setBuildTime(5.0);
+			}
 			return false;
+		}
 		testLog("t="+int(elapsed - since)+" the second ship is built, fleet is "+int(away)+" away");
 		testCheck(away > 2500.0, "the fleet is far away when the ship is finished");
 		testCheck(fleet.supportCount == 2 && fleet.hasOrderedSupports, "the third order waits until the fleet is at a shipyard");
@@ -235,9 +265,9 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 		if(canHyperdrive(fleet)) {
 			playerEmpire.modFTLCapacity(+10000);
 			playerEmpire.modFTLStored(+10000, true);
-			vec3d to = freeWay(fleet.position, 6000.0);
-			fleet.addHyperdriveOrder(to);
-			testLog("jump over "+int(fleet.position.distanceTo(to)));
+			jumpFrom = fleet.position;
+			jumpTo = freeWay(jumpFrom, 6000.0);
+			fleet.addHyperdriveOrder(jumpTo);
 			phase = 6;
 		}
 		else {
@@ -247,9 +277,12 @@ bool test_player_orders_for_a_fleet_that_left(double elapsed) {
 		since = elapsed;
 	}
 	else if(phase == 6) {
-		if(elapsed < since + 60.0)
+		if(fleet.isFTLing)
+			jumped = true;
+		if(elapsed < since + 5.0 || fleet.isFTLing || fleet.hasOrders)
 			return false;
-		testCheck(!fleet.isFTLing && !fleet.hasOrders, "the jump is over, fleet is "+int(away)+" from home");
+		testCheck(jumped && fleet.position.distanceTo(jumpTo) < 500.0, "the fleet jumped over "+int(jumpFrom.distanceTo(fleet.position))+" in "+int(elapsed - since)+" s");
+		testCheck(last.valid && last.Leader is fleet, "the ship still belongs to the fleet after the jump");
 		testLog("after the jump the ship is "+int(last.position.distanceTo(fleet.position))+" behind");
 		phase = 7;
 	}
