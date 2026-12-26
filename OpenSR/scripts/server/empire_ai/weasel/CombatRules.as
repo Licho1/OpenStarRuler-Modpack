@@ -1,6 +1,6 @@
 // Combat rules
 // ------------
-// All numbers of the decisions in BattleJudge.as, Interception.as and AttackChoice.as. Every AI has its own copy. No engine objects here, so that
+// All numbers of the decisions in BattleJudge.as, Interception.as and AttackChoice.as and DefencePlan.as. Every AI has its own copy. No engine objects here, so that
 // Bench/harness can run the decisions without a game.
 //
 
@@ -100,6 +100,44 @@ final class CombatRules {
 	//How much luck decides between attacks that are about as good (0 to 1)
 	double attackSpread = 0.3;
 
+	//A defence station of size 1: strength, price, labor and upkeep (grows with the square root of the size, up to a limit).
+	//Measured with the station designs of the AI at the start of a game.
+	double stationStrength = 17.0;
+	double stationCost = 3.7;
+	double stationLabor = 0.27;
+	double stationUpkeep = 4.7;
+	double stationMaxUpkeep = 80.0;
+	//What a fleet of strength 1 costs
+	double fleetStrengthCost = 0.4;
+	//For how many budget cycles the upkeep counts
+	double stationCycles = 10.0;
+	//How much more than its price a station has to bring before we build it without an enemy on the way, as a part of the price
+	double stationAheadMargin = 2.0;
+	//The same for a system next to an empire that may attack us or that was attacked before, and the part of our free military money
+	//that we spend there
+	double stationExposedMargin = 0.5;
+	double stationSpareMoney = 0.5;
+	//A station is at most as strong as this many of our fleets, and a system has at most this many
+	double stationMaxFleets = 2.0;
+	uint stationsPerSystem = 1;
+	//Part of the income that the upkeep of all stations may take
+	double stationIncomePart = 0.08;
+	//A station that takes longer blocks the factory for too long (in seconds)
+	double stationMaxTime = 300.0;
+	//How long a station holds out alone (in seconds): this times artanh(its strength / strength of the attack). Measured: a station with
+	//13 % of the strength of the attack lived for 28 s.
+	double stationHoldTime = 210.0;
+	//When nobody comes yet: how long our fleets usually need after the enemy has arrived (in seconds)
+	double stationHelpTime = 60.0;
+	//How many stations we start in one battle
+	uint stationsPerBattle = 1;
+	//Chance of an attack until the station has paid off: next to an enemy in a war, next to an empire that is at peace with us,
+	//and what an attack in the last time adds. One system further it is less.
+	double dangerWar = 0.5;
+	double dangerPeace = 0.15;
+	double dangerAttacked = 0.3;
+	double dangerFar = 0.35;
+
 	void setDifficulty(int diff) {
 		if(diff <= 0)
 			reactionDelay = 60.0;
@@ -118,5 +156,25 @@ final class CombatRules {
 			raidPause = 420.0;
 		else
 			raidPause = 300.0;
+
+		//Stations are strong for their price, so that easier empires get fewer and smaller ones, and Easy gets none
+		if(diff <= 0) {
+			stationsPerSystem = 0;
+			stationsPerBattle = 0;
+		}
+		else if(diff == 1) {
+			stationMaxFleets = 1.5;
+			stationIncomePart = 0.06;
+		}
+		else if(diff == 2) {
+			stationMaxFleets = 2.0;
+			stationIncomePart = 0.08;
+		}
+		else {
+			stationMaxFleets = 3.0;
+			stationIncomePart = 0.1;
+			stationsPerSystem = 2;
+			stationsPerBattle = 2;
+		}
 	}
 };

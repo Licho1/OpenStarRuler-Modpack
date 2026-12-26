@@ -10,6 +10,7 @@ import empire_ai.weasel.Planets;
 import empire_ai.weasel.Resources;
 import empire_ai.weasel.Construction;
 import empire_ai.weasel.Colonization;
+import empire_ai.weasel.Systems;
 
 import planet_levels;
 
@@ -44,6 +45,20 @@ final class PlanetValue {
 		total += chainLoss(ai, pl, 0) * cycles;
 		if(construction.primaryFactory !is null && construction.primaryFactory.obj is pl)
 			total += ai.behavior.mainFactoryValue;
+		return total;
+	}
+
+	//What the planets that we can lose in this system are worth
+	double systemValue(AI& ai, SystemAI@ sys, bool& isHome) {
+		double total = 0;
+		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
+			Planet@ pl = sys.planets[i];
+			if(pl.owner !is ai.empire)
+				continue;
+			if(this.isHome(ai, pl))
+				isHome = true;
+			total += max(value(ai, pl), ai.behavior.combat.minPlanetValue);
+		}
 		return total;
 	}
 

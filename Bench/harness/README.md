@@ -22,6 +22,7 @@ pwsh -NoProfile -File Bench\harness\run.ps1 fights sweep
 | interception | Where an enemy fleet flies to, with 1000 recorded values from real flights and simulated ones: attack, feint, a fleet that flies past, several systems on one line, a fleet that turns around, no sight for a part of the way. Checks that our fleets do not fly back and forth. Exit code 1 when a check fails | 1 s |
 | attacks | Single attacks and raids with a known right answer, and one attack on each of 3000 random maps with different ways to choose it. `attacks sweep` changes one number at a time. Exit code 1 when a check fails | 2 s |
 | estimate | How strong the fleets of another empire are, and whether to start a war: single cases, and 495 recorded situations from real games with the true strength, compared with the original AI, which knew the exact military. Exit code 1 when a check fails | 1 s |
+| defences | Where a defence station is worth its money, and one hour of an empire that is attacked again and again, with different ways to spend the money. `defences sweep` changes one number at a time. Exit code 1 when a check fails | 2 s |
 
 `build.ps1` compiles `host.cpp` with the AngelScript library of the engine sources (`-EngineSource`, the headless engine worktree by default)
 to `.cache\harness\harness.exe`. `run.ps1` does this when it is needed. `-ModDir` tests another copy of `OpenSR`.

@@ -21,13 +21,14 @@ class Stage {
 	array<Ship@> guests; // human fleets that come and leave during the fight
 	Ship@ intruder;
 	double aiStart = 0, humanStart = 0;
-	double begin = -1, contact = -1, lastFight = -1, nextLog = 0, trigger = -1;
+	double begin = -1, contact = -1, lastFight = -1, nextLog = 0, trigger = -1, saveAt = -1;
 	int phase = 0;
 	// What starts when all fleets are complete
 	bool starting = false, startWar = false, startProvoke = false;
 	double intruderUntil = -1;
 	bool losePlanet = false; // the human still has to take a planet of the AI
 	bool blind = false; // the AI loses sight of the target 60 seconds after the start
+	bool defence = false;
 	bool insideAtLoad = false;
 	uint loadTicks = 0;
 	array<double> entered; // first time of every AI fleet in the target system
@@ -510,7 +511,7 @@ bool test_save_defend(double elapsed) {
 	return s.phase == 3 && gameTime > s.trigger;
 }
 
-// Continues the save of test_save or test_save_defend. The fleets are found again in the loaded game.
+// Continues the save of test_save, test_save_defend or test_save_chain. The fleets are found again in the loaded game.
 bool test_loaded(double elapsed) {
 	if(s.phase == 0) {
 		ai_full_speed.value = 1.0;
@@ -543,6 +544,17 @@ bool test_loaded(double elapsed) {
 		s.phase = 1;
 		gameSpeed = SPEED;
 		if(s.target is null) {
+			// The human fleets are on the way, to the best planet of the AI outside its home system
+			Planet@ best;
+			for(uint i = 0, cnt = s.ai.planetCount; i < cnt; ++i) {
+				Planet@ pl = s.ai.planetList[i];
+				if(pl !is s.ai.Homeworld && pl.region !is null && (best is null || pl.level > best.level))
+					@best = pl;
+			}
+			if(best !is null)
+				@s.target = best.region;
+		}
+		if(s.target is null) {
 			testFail("no human fleet in the save");
 			return true;
 		}
@@ -551,10 +563,11 @@ bool test_loaded(double elapsed) {
 				@s.planet = s.target.planets[i];
 		}
 		testCheck(s.aiFleets.length == 4, "AI fleets in the save: "+s.aiFleets.length);
-		testCheck(s.humanFleets.length == 2, "human fleets in the save: "+s.humanFleets.length);
+		testCheck(s.humanFleets.length >= 2, "human fleets in the save: "+s.humanFleets.length);
 		s.begin = gameTime;
 		s.lastFight = gameTime;
 		s.insideAtLoad = present(s.aiFleets, s.target) != 0;
+		s.defence = s.target.PlanetsMask & s.ai.mask != 0;
 		testLog(t()+" LOADED inside="+present(s.aiFleets, s.target));
 	}
 	if(!watch(600.0, 150.0))
@@ -572,7 +585,8 @@ bool test_loaded(double elapsed) {
 			first = min(first, s.entered[i]);
 			last = max(last, s.entered[i]);
 		}
-		testCheck(came >= 2 && last - first < 30.0, came+" fleets entered together: "+first+" to "+last);
+		// Fleets that defend come from several systems and do not wait long for each other
+		testCheck(came >= 2 && last - first < (s.defence ? 60.0 : 30.0), came+" fleets entered together: "+first+" to "+last);
 	}
 	return true;
 }
@@ -913,6 +927,18 @@ bool travelTo(double elapsed, uint fleets, bool valuable, uint course, bool seen
 // The same fleets as in defend_second and in defend_chain, but they have to fly to the planet first
 bool test_travel(double elapsed) { return travelTo(elapsed, 3, false, C_Attack, true, "travel"); }
 bool test_chain_travel(double elapsed) { return travelTo(elapsed, 4, true, C_Attack, true, "chain_travel"); }
+// Like chain_travel, but the game is saved while the AI builds a defence station and the enemy is on the way
+bool test_save_chain(double elapsed) {
+	if(s.phase >= 2 && !s.starting && s.saveAt < 0 && gameTime > s.begin + 55.0) {
+		s.saveAt = gameTime + 20.0;
+		testLog(t()+" SAVE inside="+present(s.aiFleets, s.target));
+		testFocusCamera(s.target);
+	}
+	if(s.saveAt > 0)
+		return gameTime > s.saveAt;
+	travelTo(elapsed, 4, true, C_Attack, true, "save_chain");
+	return s.phase < 0;
+}
 // Without vision outside its own systems
 bool test_hidden(double elapsed) { return travelTo(elapsed, 3, false, C_Attack, false, "hidden"); }
 // Three fleets fly past the system

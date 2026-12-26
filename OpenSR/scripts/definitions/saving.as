@@ -214,6 +214,8 @@ enum SaveVersion {
 	SV_0168,
 	//Licho's Edition: attacks of the AI have a value (War).
 	SV_0169,
+	//Licho's Edition: the AI builds defence stations (War, DefenceBuilder).
+	SV_0170,
 
 	SV_NEXT,
 	SV_CURRENT = SV_NEXT - 1,

@@ -22,6 +22,7 @@ import empire_ai.weasel.ThreatMap;
 import empire_ai.weasel.Interception;
 import empire_ai.weasel.AttackChoice;
 import empire_ai.weasel.AttackPlanner;
+import empire_ai.weasel.DefenceBuilder;
 
 import regions.regions;
 import saving;
@@ -986,6 +987,7 @@ class War : AIComponent {
 	double nextPlanLog = 0;
 	//How long we already see a chance for a raid
 	Reaction raidChance;
+	DefenceBuilder stations;
 
 	void create() {
 		@fleets = cast<Fleets>(ai.fleets);
@@ -996,6 +998,7 @@ class War : AIComponent {
 		@systems = cast<Systems>(ai.systems);
 		@military = cast<Military>(ai.military);
 		planetValue.create(ai);
+		stations.create(ai, planetValue);
 	}
 
 	void save(SaveFile& file) {
@@ -1010,6 +1013,7 @@ class War : AIComponent {
 		defenses.save(file);
 		threats.save(file);
 		raidChance.save(file);
+		stations.save(file);
 	}
 
 	void load(SaveFile& file) {
@@ -1032,6 +1036,8 @@ class War : AIComponent {
 			threats.load(file);
 		if(file >= SV_0169)
 			raidChance.load(file);
+		if(file >= SV_0170)
+			stations.load(file);
 		ai.behavior.remnantAllowArbitraryClear = false;
 	}
 
@@ -1115,20 +1121,6 @@ class War : AIComponent {
 		return option;
 	}
 
-	//What the planets that we can lose in this system are worth
-	double systemValue(SystemAI@ sys, bool& isHome) {
-		double value = 0;
-		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
-			Planet@ pl = sys.planets[i];
-			if(pl.owner !is ai.empire)
-				continue;
-			if(planetValue.isHome(ai, pl))
-				isHome = true;
-			value += max(planetValue.value(ai, pl), ai.behavior.combat.minPlanetValue);
-		}
-		return value;
-	}
-
 	//What we fight for in a defense, and how many seconds are left until the enemy takes it
 	void stakes(SystemAI@ sys, double& value, double& deadline, bool& mustFight) {
 		auto@ def = defenses.get(sys.obj);
@@ -1136,7 +1128,7 @@ class War : AIComponent {
 		def.watchCapture(ai);
 		if(gameTime > def.ownedTime + ai.behavior.combat.weighInterval) {
 			def.home = false;
-			def.owned = systemValue(sys, def.home);
+			def.owned = planetValue.systemValue(ai, sys, def.home);
 			def.ownedTime = gameTime;
 		}
 		double owned = def.owned;
@@ -1320,6 +1312,34 @@ class War : AIComponent {
 		}
 	}
 
+	void buildStations() {
+		array<DefenceBattle@> list;
+		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
+			auto@ battle = battles[i];
+			if(battle.isAttack)
+				continue;
+			DefenceBattle def;
+			@def.system = battle.system;
+			bool mustFight = false;
+			stakes(battle.system, def.value, def.deadline, mustFight);
+			def.deadline += battle.comesIn;
+			def.attack = sqrt(max(battle.enemyStrength, 0.0));
+			def.help = sqrt(max(battle.ourStrength, 0.0));
+			def.enemyIn = battle.comesIn;
+			//They go in together, so the last one counts
+			if(battle.fleets.length != 0)
+				def.helpIn = 0;
+			for(uint n = 0, ncnt = battle.fleets.length; n < ncnt; ++n) {
+				Object@ obj = battle.fleets[n].fleet.obj;
+				if(obj.region !is battle.system.obj)
+					def.helpIn = max(def.helpIn, movement.eta(obj, battle.system.obj));
+			}
+			list.insertLast(def);
+		}
+		stations.log = log;
+		stations.tick(ai, list);
+	}
+
 	void tick(double time) override {
 		watchEnemySystems();
 		double strength = 0;
@@ -1342,6 +1362,8 @@ class War : AIComponent {
 				--i; --cnt;
 			}
 		}
+		if(ai.behavior.defenceStations && config::AI_DEFENCE_STATIONS != 0 && stations.isDue)
+			buildStations();
 	}
 
 	double ourStrength;

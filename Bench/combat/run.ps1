@@ -5,7 +5,7 @@
 # -Difficulty sets the difficulty of the AI: 0 Easy, 1 Normal, 2 Hard
 # -Engine sets the exe of the headless engine. Use the same one for both sides of a comparison
 # -AiLog adds the messages of the AI about war, relations, military and fleets
-# The scenarios save and save_defend also load their save in a second run (scenarios loaded and loaded_defend), with the mod in -LoadModpackDir if it is set
+# The scenarios save, save_defend and save_chain also load their save in a second run (scenarios loaded and loaded_defend), with the mod in -LoadModpackDir if it is set
 # Raw output: C:\temp\osr-combat\<run>. The [CB] and [SC] lines go to .cache\combat\<natural|scenario>\<run>.txt
 param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [int]$Max = 4, [int]$Timeout = 1200,
 	[string[]]$Scenario = @(), [switch]$Aggressive, [ValidateSet('Aggressive','Default','Passive')][string]$Behavior = 'Aggressive', [string]$ModpackDir = '', [switch]$AiLog,

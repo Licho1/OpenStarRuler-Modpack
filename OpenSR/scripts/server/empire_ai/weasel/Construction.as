@@ -319,7 +319,7 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 				int hops = cast<Systems>(ai.systems).tradeDistance(targReg, reg);
 				if(hops > 0) {
 					double penalty = 1.0 + config::ORBITAL_LABOR_COST_STEP * double(hops);
-					baseLabor *= penalty;
+					labor *= penalty;
 				}
 			}
 		}
@@ -444,7 +444,7 @@ class BuildOrbital : AllocateConstruction, IOrbitalConstruction {
 				int hops = cast<Systems>(ai.systems).tradeDistance(targReg, reg);
 				if(hops > 0) {
 					double penalty = 1.0 + config::ORBITAL_LABOR_COST_STEP * double(hops);
-					baseLabor *= penalty;
+					labor *= penalty;
 				}
 			}
 		}

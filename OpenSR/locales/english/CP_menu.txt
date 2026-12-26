@@ -22,6 +22,9 @@ NGTT_PLANET_MOON_CHANCE: The probability that a planet will have a moon. (Develo
 NG_PLANET_CONDITION_CHANCE: Condition Occurrence
 NGTT_PLANET_CONDITION_CHANCE: The probability that a planet will have a planetary condition. Planetary conditions can have various effects on a planet and its behavior, ranging from a reduced population cap to powerful ancient weapons.
 
+NG_AI_DEFENCE_STATIONS: AI Defense Stations
+NGTT_AI_DEFENCE_STATIONS: When checked, AI empires build defense stations at valuable systems, above all when they see an enemy on the way.
+
 NG_HIDE_EMPIRE_RELATIONS: Hide Empire Relations
 NGTT_HIDE_EMPIRE_RELATIONS: When checked, the game will hide relationships between empires from other empires. (Developer note: I think this is supposed to conceal treaties, but I'm not sure just what it DOES do.)
 

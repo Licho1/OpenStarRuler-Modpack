@@ -36,8 +36,9 @@ python Bench\combat\staged.py base
 | raid_return | The same, but the 7 fleets fly back when the AI arrives | leaves in time, or takes the planet before they come |
 | raid_home | The same, but the 7 fleets are next to the valuable planet | does not raid |
 
-`save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
-`run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
+`save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet,
+`save_chain` is chain_travel with a save while the AI builds a defence station and the enemy is on the way.
+`run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`, `loaded_chain`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
 `-Difficulty 0..3` sets the difficulty of the AI (default 2, Hard).
 
 The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
