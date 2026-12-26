@@ -29,13 +29,11 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **Stronger AI empires:** in the OpenSR Modpack the AI is weaker than in the original game. Here it is close to the original game again, without extra resources.
 - **AI builds the flagships it orders:** on Hard and higher difficulties, it builds most of them.
 - **AI fights back:** when you declare war on an AI empire, it attacks your systems if it is strong enough. In the original game it often only defends. It also refuses peace after you took its planets or destroyed its fleets, unless you are stronger.
-- **AI checks the odds:** the AI compares its fleets with the defenders before an attack.
-- **AI attacks as a group:** AI fleets gather outside your system and enter it together, instead of arriving one by one. If they see you bring in too many fleets while they gather, they turn back.
+- **AI attacks as a group:** before an attack, AI empires check the odds and gather their fleets outside your system. They turn back when you bring in too many fleets.
 - **AI sees you coming:** when a strong fleet of yours flies towards an AI system, the AI gathers its fleets there before you arrive.
 - **AI plays fair:** AI empires do not know your hidden ships, the strength of fleets out of sight, or where your fleets go. When they know too little, they scout before they start a war.
-- **AI knows when to fight and when to leave:** AI empires compare the value of a planet with the fleets that its defence would cost. They gather to save a valuable planet, give up a cheap one, and leave a lost fight together. Easier AIs react later.
+- **AI knows when to fight and when to leave:** AI empires send fleets, new support ships and their support reserve to a valuable planet that you attack. They give up a cheap one, and leave a lost fight together. Easier AIs react later.
 - **AI finds your weak points:** when your main force is far away, a part of the AI fleets raids a valuable planet behind your border. After a raid it waits for some minutes.
-- **AI supplies planets under attack:** its free support ships and its reserve go to the attacked planet, so it holds longer.
 - **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment, or when they read the orders of a ship that just finished one.
 - The AI uses tractor ships with Auto-collect too.
 
