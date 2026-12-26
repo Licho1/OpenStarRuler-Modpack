@@ -20,6 +20,7 @@ import dialogs.InputDialog;
 
 import void openSupportOverlay(Object@ obj, Object@ to) from "tabs.GalaxyTab";
 import void openSupportOverlay(Object@ obj) from "tabs.GalaxyTab";
+import void addBuildHereOption(GuiContextMenu@ menu, Object@ clicked) from "right_click_target";
 import bool switchToTab(TabCategory cat) from "tabs.tabbar";
 
 const Sprite EXPORT_ARROW(spritesheet::ContextIcons, 0);
@@ -855,6 +856,7 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 	if(selected is null)
 		@selected = selectedObject;
 	GuiContextMenu menu(mousePos);
+	addBuildHereOption(menu, clicked);
 
 	//Find the right visible owners
 	Empire@ selOwner = null, clickedOwner = null;

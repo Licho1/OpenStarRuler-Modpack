@@ -28,8 +28,7 @@ import void pinObject(Tab@ _tab, Object@ obj, bool floating) from "tabs.GalaxyTa
 import void zoomTabTo(Object@ obj) from "tabs.GalaxyTab";
 import void openOverlay(Object@ obj) from "tabs.GalaxyTab";
 import void openSupportOverlay(Object@ obj) from "tabs.GalaxyTab";
-import bool canOpenStationBuildMenu() from "overlays.StationBuildMenu";
-import bool openStationBuildMenu(const vec3d& position) from "overlays.StationBuildMenu";
+import bool rightClick(const vec2i& pos, bool pressed) from "right_click_target";
 import bool canOpenTowPointMenu() from "targeting.TowTarget";
 import bool openTowPointMenu(const vec3d& position) from "targeting.TowTarget";
 
@@ -188,10 +187,15 @@ vec3d getSelectionPosition(bool onlyMovable = false) {
 
 Object@ pressedObject;
 double pressedTime;
-bool stationMenuPressed = false;
 bool towMenuPressed = false;
 
 void selectionClick(uint button, bool pressed) {
+	//Right-click with a station builder or a fleet selected has its own rules for its target
+	if(button == 1 && !isGuiHovered() && rightClick(mousePos, pressed)) {
+		towMenuPressed = false;
+		return;
+	}
+
 	Object@ Hovered = hoveredObject;
 	bool doubleClicked = false;
 	
@@ -230,13 +234,6 @@ void selectionClick(uint button, bool pressed) {
 			return;
 		}
 
-		//Right-click on empty space with a builder selected: build stations at that point
-		if(button == 1 && Hovered is null && stationMenuPressed) {
-			stationMenuPressed = false;
-			if(activeCamera !is null && openStationBuildMenu(mouseToGrid(mousePos)))
-				return;
-		}
-
 		//Right-click on empty space with an asteroid or artifact selected: tow it to that point
 		if(button == 1 && Hovered is null && towMenuPressed) {
 			towMenuPressed = false;
@@ -261,7 +258,6 @@ void selectionClick(uint button, bool pressed) {
 	}
 	//Go into movement targeting mode
 	else if(button == 1 && Hovered is null) {
-		stationMenuPressed = false;
 		towMenuPressed = false;
 		if(selection.length != 0) {
 			bool hasMovement = false;
@@ -275,14 +271,11 @@ void selectionClick(uint button, bool pressed) {
 
 			if(hasMovement)
 				targetMovement();
-			else if(canOpenStationBuildMenu())
-				stationMenuPressed = true;
 			else if(canOpenTowPointMenu())
 				towMenuPressed = true;
 		}
 	}
 	else if(button == 1) {
-		stationMenuPressed = false;
 		towMenuPressed = false;
 	}
 }
@@ -446,6 +439,102 @@ const double MAX_CIVILIAN_SELECT_DIST = 1500.0;
 
 array<Node@> nodes, bestNodes;
 
+//Object at a screen position, with some tolerance around small objects.
+Object@ findHoverObject(const vec2i& pos, bool skipOwnSupports) {
+	if(activeCamera is null)
+		return null;
+	line3dd line = activeCamera.screenToRay(pos);
+	nodeConeSelect(line, HOVER_CONE_SLOPE, nodes);
+
+	//Find best node
+	Node@ best = null;
+	double bestScore = 0;
+	for(uint i = 0, cnt = nodes.length; i < cnt; ++i) {
+		Node@ cur = nodes[i];
+		Object@ obj = cur.object;
+		if(obj is null)
+			continue;
+		if(skipOwnSupports && obj.isShip && obj.hasSupportAI && obj.owner.controlled)
+			continue;
+		
+		double dist = cur.position.distanceTo(line.start) * config::GFX_DISTANCE_MOD;
+		double score = 1.0 / dist;
+		Empire@ owner = obj.owner;
+
+		if(hoverFilter is null) {
+			if(obj.selected)
+				score /= 10.0;
+			else if(owner.controlled)
+				score *= 1.5;
+		}
+		else {
+			if(!hoverFilter(obj))
+				score /= 10.0;
+		}
+		
+		switch(obj.type) {
+			case OT_Ship:
+				if(!obj.hasLeaderAI) {
+					if(dist > MAX_SUPPORT_SELECT_DIST)
+						continue;
+					score /= 4.0;
+				}
+				if(owner !is null && !owner.major)
+					score /= 10.0;
+				break;
+			case OT_Planet:
+				if(dist > MAX_PLANET_SELECT_DIST)
+					continue;
+				//Ignore physical planets at great distances, the player will be selecting the icon instead
+				if(dist > MAX_PLANET_PHYS_SEL_DIST / 10.0 * obj.radius && cast<PlanetIconNode>(cur) is null)
+					continue;
+				break;
+			case OT_Orbital:
+				if(dist > MAX_ORBITAL_SELECT_DIST)
+					continue;
+				score /= 2.0;
+				break;
+			case OT_Anomaly:
+			case OT_Asteroid:
+				score /= 3.0;
+				break;
+			case OT_Pickup:
+				break;
+			case OT_ColonyShip:
+				if(dist > MAX_COLSHIP_SELECT_DIST)
+					continue;
+				score /= 20.0;
+				break;
+			case OT_Civilian:
+				if(dist > MAX_CIVILIAN_SELECT_DIST * obj.radius)
+					continue;
+				score /= 5.0;
+				break;
+			case OT_Star:
+			default:
+				score /= 6.0;
+				break;
+		}
+		
+		if(score * 4.0 < bestScore)
+			continue;
+		
+		score /= cur.position.distanceTo(line.getClosestPoint(cur.position, true));
+		if(score < bestScore)
+			continue;
+		
+		@best = cur;
+		bestScore = score;
+	}
+
+	Object@ found;
+	if(best !is null)
+		@found = best.object;
+	bestNodes.length = 0;
+	nodes.length = 0;
+	return found;
+}
+
 void updateHoveredObject() {
 	//double start = getExactTime();
 	lastMousePos = mousePos;
@@ -457,99 +546,10 @@ void updateHoveredObject() {
 		@hovered = null;
 	}
 	else if(activeCamera !is null) {
-		line3dd line = activeCamera.screenToRay(lastMousePos);
-		nodeConeSelect(line, HOVER_CONE_SLOPE, nodes);
-
-		//Find best node
-		Node@ best = null;
-		double bestScore = 0;
-		for(uint i = 0, cnt = nodes.length; i < cnt; ++i) {
-			Node@ cur = nodes[i];
-			Object@ obj = cur.object;
-			if(obj is null)
-				continue;
-			
-			double dist = cur.position.distanceTo(line.start) * config::GFX_DISTANCE_MOD;
-			double score = 1.0 / dist;
-			Empire@ owner = obj.owner;
-
-			if(hoverFilter is null) {
-				if(obj.selected)
-					score /= 10.0;
-				else if(owner.controlled)
-					score *= 1.5;
-			}
-			else {
-				if(!hoverFilter(obj))
-					score /= 10.0;
-			}
-			
-			switch(obj.type) {
-				case OT_Ship:
-					if(!obj.hasLeaderAI) {
-						if(dist > MAX_SUPPORT_SELECT_DIST)
-							continue;
-						score /= 4.0;
-					}
-					if(owner !is null && !owner.major)
-						score /= 10.0;
-					break;
-				case OT_Planet:
-					if(dist > MAX_PLANET_SELECT_DIST)
-						continue;
-					//Ignore physical planets at great distances, the player will be selecting the icon instead
-					if(dist > MAX_PLANET_PHYS_SEL_DIST / 10.0 * obj.radius && cast<PlanetIconNode>(cur) is null)
-						continue;
-					break;
-				case OT_Orbital:
-					if(dist > MAX_ORBITAL_SELECT_DIST)
-						continue;
-					score /= 2.0;
-					break;
-				case OT_Anomaly:
-				case OT_Asteroid:
-					score /= 3.0;
-					break;
-				case OT_Pickup:
-					break;
-				case OT_ColonyShip:
-					if(dist > MAX_COLSHIP_SELECT_DIST)
-						continue;
-					score /= 20.0;
-					break;
-				case OT_Civilian:
-					if(dist > MAX_CIVILIAN_SELECT_DIST * obj.radius)
-						continue;
-					score /= 5.0;
-					break;
-				case OT_Star:
-				default:
-					score /= 6.0;
-					break;
-			}
-			
-			if(score * 4.0 < bestScore)
-				continue;
-			
-			score /= cur.position.distanceTo(line.getClosestPoint(cur.position, true));
-			if(score < bestScore)
-				continue;
-			
-			@best = cur;
-			bestScore = score;
-		}
-
-		//Set hover
-		if(best !is null)
-			@hovered = best.object;
-		else
-			@hovered = null;
+		@hovered = findHoverObject(lastMousePos, false);
 
 		//Update beam shown for hovered objects
 		updateHoverBeams();
-		
-		bestNodes.length = 0;
-		nodes.length = 0;
 	}
 	
 	//double end = getExactTime();
