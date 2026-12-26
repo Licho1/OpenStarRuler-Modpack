@@ -86,6 +86,9 @@ points differ by at most 3 % (p = 0.53 or more).
 Support ships that are lost in open space: the test logs every support ship of the AI that is lost outside of a fight, 15 cases. In 13 cases the
 ship was cut off because it was about 2500 units or more behind its flagship in another region (9 cases in older versions, 4 in "weighed").
 In 12 of these 13 it had joined the fleet at most 28 seconds before. A shipyard adds a finished ship to its fleet also when the fleet has already left.
+A ship now has 180 seconds to catch up before it is cut off (SupportAI.as). In 9 games with this rule (defend_second, defend_weak and together,
+3 each) no support ship of the AI was cut off. The test late_supports in Tests lets a fleet fly 9000 units and adds 4 ships on the way:
+all 4 arrive in every run, only 2 of 4 arrive without the rule.
 
 ## Group attacks
 

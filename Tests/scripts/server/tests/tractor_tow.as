@@ -364,6 +364,26 @@ bool test_collect_asteroid_to_construction_planet(double elapsed) {
 	return false;
 }
 
+//Auto-collect wants artifacts more than asteroids and also takes them from far systems.
+//Whether the player knows such an artifact depends on the map and on earlier tests.
+void removeKnownForeignArtifacts() {
+	uint removed = 0;
+	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+		Region@ reg = getSystem(i).object;
+		if(reg.PlanetsMask & playerEmpire.mask != 0)
+			continue;
+		array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius));
+		for(uint n = 0; n < objs.length; ++n) {
+			if(objs[n].isArtifact && (objs[n].isVisibleTo(playerEmpire) || objs[n].isKnownTo(playerEmpire))) {
+				objs[n].destroy();
+				removed += 1;
+			}
+		}
+	}
+	if(removed != 0)
+		testLog("removed " + removed + " known artifacts in other systems");
+}
+
 //Auto-collect moves a free asteroid from an own system without labor to the own planet
 //with the most labor, and does not move it again after delivery.
 Ship@ autoShip;
@@ -425,6 +445,7 @@ bool test_autocollect_brings_own_asteroid_to_labor_planet(double elapsed) {
 	if(autoPhase == 2) {
 		if(getTractorAbilityId(autoShip) == -1)
 			return false;
+		removeKnownForeignArtifacts();
 		autoShip.addAutoCollectOrder();
 		autoPhase = 3;
 		return false;
