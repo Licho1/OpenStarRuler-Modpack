@@ -261,6 +261,19 @@ bool test_unchanged_delivery(double elapsed) {
 	return sc.finish();
 }
 
+//A drop point at one planet never counts as a drop point at the other one (isDestAt).
+bool isApart(Planet@ a, Planet@ b) {
+	return flatDistance(a.position, b.position) > a.OrbitSize + b.OrbitSize + 800.0;
+}
+
+bool isApartFromOwnPlanets(Planet@ pl) {
+	for(uint i = 0, cnt = playerEmpire.planetCount; i < cnt; ++i) {
+		if(!isApart(pl, playerEmpire.planetList[i]))
+			return false;
+	}
+	return true;
+}
+
 //Finds a free system for the artifact and a planet next to it that is nearer than all own planets.
 bool findNearerPlanet(RecheckScenario& sc, bool alone) {
 	array<Region@> free = getFreeRegions();
@@ -278,7 +291,7 @@ bool findNearerPlanet(RecheckScenario& sc, bool alone) {
 				double d = pl.position.distanceTo(pos);
 				if(pl.owner is playerEmpire)
 					ownDist = min(ownDist, d);
-				else if(!pl.owner.valid && d < bestDist && (isOwn(reg) ? !alone : free.find(reg) >= 0)) {
+				else if(!pl.owner.valid && d < bestDist && (isOwn(reg) ? !alone : free.find(reg) >= 0) && isApartFromOwnPlanets(pl)) {
 					bestDist = d;
 					@best = pl;
 				}
@@ -338,7 +351,8 @@ bool test_nearer_planet_before_pickup(double elapsed) {
 	}
 	if(sc.held is sc.target)
 		sc.sawHeld = true;
-	if(!sc.sawHeld || sc.held is sc.target)
+	//The beam can lose the artifact on the way. The ship keeps it as its cargo then and takes it again.
+	if(!sc.sawHeld || sc.held is sc.target || sc.cargo is sc.target)
 		return false;
 	testLog("t=" + int(elapsed) + " delivered " + int(flatDistance(sc.target.position, sc.planet.position)) + " from " + sc.planet.name);
 	testCheck(sc.target.region is sc.planet.region && flatDistance(sc.target.position, sc.planet.position) < 1000.0,
