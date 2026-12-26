@@ -27,6 +27,7 @@ from tabs.tabbar import newTab, switchToTab, findTab;
 import tabs.Tab;
 from test_build_menu import startBuildMenuTest;
 import tow_territory;
+from test_right_click import startRightClickTest;
 from test_order_size import startOrderSizeTest, startOrderSizeShowcase;
 from tabs.PlanetsTab import PlanetsTab, createPlanetsTab, PlanetModes;
 
@@ -211,6 +212,12 @@ void tick(double time) {
 	// Build menus and energy display (tests/build_menu.as)
 	if(testFilter.findFirst("build_menu") >= 0) {
 		startBuildMenuTest(obj, distance);
+		return;
+	}
+
+	// Targets of right-clicks (tests/right_click.as)
+	if(testFilter.findFirst("right_click") >= 0) {
+		startRightClickTest(obj, distance);
 		return;
 	}
 
