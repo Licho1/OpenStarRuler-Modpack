@@ -293,8 +293,9 @@ class ConsumePopulation : ConsumeEffect {
 			return false;
 		if(ignoreCost)
 			return true;
+		//Same limit as in consume()
 		if(!allow_abandon.boolean)
-			return obj.population - 1.0 > cost.decimal;
+			return obj.population - 1.0 >= cost.decimal;
 		return obj.population > cost.decimal;
 	}
 

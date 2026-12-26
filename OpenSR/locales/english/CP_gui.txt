@@ -4,3 +4,9 @@ STATUS_SHIPLEVEL_DESC: <<
 
 	Destroy enemy flagships or use a simulator to train your crew to increase a ship's veterancy level.
 >>
+
+ORB_ENERGY_INCOME: Gives [img=ResourceIcon::2;20/] [color=#42b4bd][b]+$1[/b][/color] energy.
+TT_ORB_ENERGY_INCOME: <<
+	[color=#42b4bd]Energy:[/color] this orbital makes [b]$1[/b]. After the bonuses of your empire and the penalty for large energy storage, [b]$2[/b] is added to your stored energy.
+>>
+ORB_ENERGY_IN_SYSTEM: Gives [color=#42b4bd][b]+$1[/b][/color] energy in $2.

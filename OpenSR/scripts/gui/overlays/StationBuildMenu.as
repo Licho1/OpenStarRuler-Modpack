@@ -2,12 +2,15 @@
 //
 // Select a planet (or another object that can build orbitals) and right-click on empty
 // space in a system. The menu lists the orbital modules and station designs the object
-// can build at that point. Choosing an option queues the construction at that point.
+// can build at that point and the empire can pay for now (see shared/build_options.as).
+// Choosing an option queues the construction at that point.
 
 import elements.GuiContextMenu;
 import elements.GuiListbox;
 import orbitals;
 import resources;
+import build_options;
+import orbital_energy;
 import util.formatting;
 from obj_selection import selectedObject;
 
@@ -17,7 +20,6 @@ class StationBuildOption : GuiContextOption {
 	const OrbitalModule@ module;
 	const Design@ design;
 	vec3d position;
-	Color bg(0x00000000);
 
 	StationBuildOption(Object@ builder, Object@ constructFrom, const vec3d& position,
 			const OrbitalModule@ module, const Design@ design) {
@@ -33,11 +35,6 @@ class StationBuildOption : GuiContextOption {
 			builder.buildStation(design, position, constructFrom=constructFrom);
 		else if(module !is null)
 			builder.buildOrbital(module.id, position, constructFrom=constructFrom);
-	}
-
-	void draw(GuiListbox@ ele, uint flags, const recti& absPos) override {
-		drawRectangle(absPos, bg);
-		GuiContextOption::draw(ele, flags, absPos);
 	}
 };
 
@@ -104,21 +101,17 @@ bool openStationBuildMenu(const vec3d& position) {
 		auto@ def = getOrbitalModule(i);
 		if(def is drydock)
 			continue;
-		if(!def.canBuildBy(builder))
-			continue;
-		if(!def.canBuildAt(builder, position))
+		if(!canOfferOrbital(builder, def, position))
 			continue;
 
-		int build = def.buildCost;
-		build *= builder.constructionCostMod;
-		build *= emp.OrbitalBuildCostFactor;
-		double labor = def.laborCost * emp.OrbitalLaborCostFactor;
+		string costs = formatCost(getOrbitalPrice(builder, def), getOrbitalLabor(builder, def));
+		double energy = getOrbitalEnergy(def, getRegion(position)) * getEnergyFactor(emp);
+		if(energy > 0)
+			costs += format(", +$1 $2", formatRate(energy), locale::RESOURCE_ENERGY);
 
 		StationBuildOption opt(builder, constructFrom, position, def, null);
-		if(!def.canBuildBy(builder, ignoreCost=false))
-			opt.bg = Color(0xff000030);
 		opt.icon = def.icon;
-		opt.set(format("$1 ($2)", def.name, formatCost(build, labor)));
+		opt.set(format("$1 ($2)", def.name, costs));
 		modules.insertLast(opt);
 	}
 
@@ -130,24 +123,12 @@ bool openStationBuildMenu(const vec3d& position) {
 			const DesignClass@ cls = emp.getDesignClass(i);
 			for(uint j = 0, jcnt = cls.designCount; j < jcnt; ++j) {
 				const Design@ dsg = cls.designs[j];
-				if(dsg.obsolete)
+				if(!canOfferStation(builder, dsg))
 					continue;
-				if(!dsg.hasTag(ST_Station))
-					continue;
-				if(dsg.hasTag(ST_Satellite))
-					continue;
-
-				int build = 0, maintain = 0;
-				double labor = 0;
-				getBuildCost(dsg, build, maintain, labor, -1, builder);
-				build *= emp.OrbitalBuildCostFactor;
-				labor *= emp.OrbitalLaborCostFactor;
 
 				StationBuildOption opt(builder, constructFrom, position, null, dsg);
-				if(!emp.canPay(build))
-					opt.bg = Color(0xff000030);
 				opt.icon = dsg.icon;
-				opt.set(format("$1 ($2)", dsg.name, formatCost(build, labor)));
+				opt.set(format("$1 ($2)", dsg.name, formatCost(getStationPrice(builder, dsg), getStationLabor(builder, dsg))));
 				stations.insertLast(opt);
 			}
 		}

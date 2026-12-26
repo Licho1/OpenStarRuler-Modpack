@@ -17,6 +17,7 @@ import ship_groups;
 import buildings;
 import constructions;
 import orbitals;
+import orbital_energy;
 import targeting.PointTarget;
 import targeting.ObjectTarget;
 import systems;
@@ -1263,7 +1264,11 @@ class OrbitalTarget : PointTargeting {
 			path.generate(getSystem(obj.region), getSystem(target));
 			laborCost *= 1.0 + config::ORBITAL_LABOR_COST_STEP * penFact * double(path.pathSize - 1);
 
-			return toString(laborCost,0)+" "+locale::RESOURCE_LABOR+", "+formatTime(laborCost / laborIncome);
+			string text = toString(laborCost,0)+" "+locale::RESOURCE_LABOR+", "+formatTime(laborCost / laborIncome);
+			double energy = getOrbitalEnergy(def, target) * getEnergyFactor(obj.owner);
+			if(energy > 0)
+				text += format(", +$1 $2", formatRate(energy), locale::RESOURCE_ENERGY);
+			return text;
 		}
 		Region@ reg = getRegion(pos);
 		if(reg is null)
@@ -1548,6 +1553,12 @@ class BuildElement : GuiListElement {
 			color = Color(0xffffffff);
 			nameText = orb.name;
 			ttText = orb.getTooltip();
+			if(orb.isCore && buildAt.region !is null) {
+				//The energy of a Solar Engine depends on the star, so this is only for the builder's system
+				double income = getOrbitalEnergy(orb, buildAt.region) * getEnergyFactor(buildAt.owner);
+				if(income > 0)
+					ttText += "\n\n"+format(locale::ORB_ENERGY_IN_SYSTEM, formatRate(income), buildAt.region.name);
+			}
 			build = orb.buildCost;
 			build *= buildAt.constructionCostMod;
 			build *= buildAt.owner.OrbitalBuildCostFactor;
