@@ -2,12 +2,26 @@
 // The own tractor ship that brings it there fastest gets the tow order.
 import targeting.PointTarget;
 import tractor_tow;
+import tow_territory;
 import elements.GuiContextMenu;
 import overlays.InfoBar;
 from obj_selection import hoveredObject, selectedObject;
 
 Object@ findTowShip(Object@ cargo, const vec3d& dest) {
 	return findTowShip(playerEmpire, cargo, dest);
+}
+
+//Why the player cannot tow the object, or an empty text.
+string getTowRefusal(Object@ cargo) {
+	Empire@ blocker = getTowBlocker(playerEmpire, cargo);
+	if(blocker is null)
+		return "";
+	//An own ship that holds the object already can bring it somewhere else
+	vec3d dest;
+	Object@ ship = findTowOf(playerEmpire, cargo, dest);
+	if(ship !is null && canTakeCargo(ship, cargo))
+		return "";
+	return format(locale::TOW_FORBIDDEN, blocker.name);
 }
 
 //Destination point for a click: next to the hovered object, or the clicked point in space.
@@ -21,9 +35,11 @@ vec3d getTowClickDest(Object@ cargo, const vec3d& point) {
 class TowTargeting : PointTargeting {
 	Object@ cargo;
 	Object@ tower;
+	string refusal;
 
 	TowTargeting(Object@ cargo) {
 		@this.cargo = cargo;
+		refusal = getTowRefusal(cargo);
 		@tower = findTowShip(cargo, cargo.position);
 		auto@ type = getAbilityType(TOW_ABILITY);
 		if(type !is null)
@@ -31,10 +47,12 @@ class TowTargeting : PointTargeting {
 	}
 
 	bool valid(const vec3d& pos) override {
-		return tower !is null && cargo !is null && cargo.valid;
+		return tower !is null && cargo !is null && cargo.valid && refusal.length == 0;
 	}
 
 	string message(const vec3d& pos, bool valid) override {
+		if(refusal.length != 0)
+			return refusal;
 		if(tower is null)
 			return locale::TOW_HERE_NONE;
 		return format(locale::TOW_TO_SHIP, cargo.name, tower.name);
@@ -101,6 +119,7 @@ class TowTargetDisplay : PointTargetDisplay {
 			//The best ship depends on the point
 			nextSearch = frameTime + 0.25;
 			@tow.tower = findTowShip(tow.cargo, dest);
+			tow.refusal = getTowRefusal(tow.cargo);
 		}
 		show(toDest, tow.cargo.node_position, dest);
 		if(tow.tower !is null)
@@ -151,8 +170,13 @@ bool openTowPointMenu(const vec3d& position) {
 		return false;
 	GuiContextMenu menu(mousePos);
 	Object@ tower = findTowShip(cargo, position);
+	string refusal = getTowRefusal(cargo);
 	GuiContextOption@ opt;
-	if(tower !is null) {
+	if(refusal.length != 0) {
+		@opt = GuiContextOption();
+		opt.text = refusal;
+	}
+	else if(tower !is null) {
 		@opt = TowPointOption(tower, cargo, position);
 		opt.text = format(locale::TOW_TO_SHIP, cargo.name, tower.name);
 		opt.icon = Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff));

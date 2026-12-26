@@ -43,7 +43,8 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - Stored defense can only be deployed to your own planets, not to those of another empire.
 
 # Quality of life: tractor beams
-- **Auto-collect:** a button for tractor ships. The ship brings home free asteroids and artifacts, also from your own systems: parts of the Revenant first, then other artifacts, asteroids with resources, and ore asteroids last. It adapts when you colonize a planet on the way.
+- **Auto-collect:** a button for tractor ships. The ship brings home free asteroids and artifacts, also from your own systems: parts of the Revenant first, then other artifacts, asteroids with resources, and ore asteroids last. It adapts when you colonize a planet on the way, and stays out of systems of other empires.
+- **No stealing in peace.** Only at war can asteroids and artifacts be towed out of a system where another empire has a planet or an outpost. The AI follows this rule too.
 - **Collect:** right-click an asteroid or artifact with a tractor ship to bring it home. Asteroids go to your planet with the highest labor income, ready for a mining base.
 - **Tow to...** in the right-click menu or the info panel of an asteroid or artifact: click where it should go, and the fastest tractor ship does it.
 - **Busy tractors help too.** A ship on Auto-collect delivers what it carries, tows your object, then goes on collecting.

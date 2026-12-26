@@ -1412,7 +1412,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	}
 
 	void addTowOrder(Object& obj, Object& cargo, vec3d dest, bool append) {
-		if(obj is cargo || !hasTractorBeam(obj))
+		if(obj is cargo || !hasTractorBeam(obj) || !canTakeCargo(obj, cargo))
 			return;
 		obj.wake();
 
@@ -1467,7 +1467,7 @@ tidy class LeaderAI : Component_LeaderAI, Savable {
 	}
 
 	void addCollectOrder(Object& obj, Object& cargo, bool append) {
-		if(obj is cargo || !hasTractorBeam(obj))
+		if(obj is cargo || !hasTractorBeam(obj) || !canTakeCargo(obj, cargo))
 			return;
 		addOrder(obj, TowOrder(cargo, vec3d(), false, false), append);
 		obj.wake();
