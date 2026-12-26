@@ -1627,11 +1627,12 @@ class BuildElement : GuiListElement {
 			}
 		}
 
-		int borrow = build - playerEmpire.RemainingBudget;
-		if(build > 0 && borrow > 0) {
+		if(build > 0 && build > playerEmpire.RemainingBudget) {
+			//An existing debt is not borrowed again
+			int borrow = build - max(playerEmpire.RemainingBudget, 0);
 			if(ttText.length != 0)
 				ttText += "\n\n";
-			if(playerEmpire.canBorrow(borrow)) {
+			if(playerEmpire.canPay(build)) {
 				hasWarning = true;
 				double rate = playerEmpire.BorrowRate;
 				ttText += format(locale::NEED_BORROW,

@@ -31,6 +31,7 @@ const double VIEW_ENERGY = 204.0;
 const double VIEW_BASE_OFFERED = 205.0;
 const double VIEW_BASE_HIDDEN = 206.0;
 const double VIEW_IN_DEBT = 207.0;
+const double VIEW_TAB_IN_DEBT = 208.0;
 
 uint step = 0;
 double stepAt = 0.0;
@@ -454,12 +455,24 @@ bool test_menu_in_debt(double elapsed) {
 		case 2:
 			if(inStep < 1.0)
 				return false;
+			testFocusCamera(home, VIEW_TAB_IN_DEBT);
+			next(elapsed);
+		break;
+		case 3:
+			if(inStep < 4.0)
+				return false;
+			testScreenshot("build_menu_tab_in_debt");
+			next(elapsed);
+		break;
+		case 4:
+			if(inStep < 1.0)
+				return false;
 			nextBefore = playerEmpire.EstNextBudget;
 			maintenanceBefore = playerEmpire.MaintenanceBudget;
 			home.buildOrbital(yard.id, besideHome());
 			next(elapsed);
 		break;
-		case 3:
+		case 5:
 			if(inStep < 2.0)
 				return false;
 			testCheck(home.constructionCount == 1 && playerEmpire.RemainingBudget == -1500,
