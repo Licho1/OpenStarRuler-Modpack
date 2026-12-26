@@ -5,6 +5,7 @@ import systems;
 import resources;
 import buildings;
 import research;
+import ftl;
 from empire import ai_full_speed;
 from influence_global import getActiveInfluenceVotes_server;
 
@@ -152,7 +153,7 @@ void ships(Empire@ emp) {
 		list += int(dsg.size)+",";
 		//What decides if the AI regards the fleet as ready for a battle
 		if(int(gameTime / 60.0) % 3 == 0)
-			testLog(t("FLT", emp)+" id="+ship.id+" size="+int(dsg.size)+" str="+int(sqrt(max(ship.getFleetStrength(), 0.0)))+" supply="+int(ship.MaxSupply > 0 ? 100.0 * ship.Supply / ship.MaxSupply : 100.0)
+			testLog(t("FLT", emp)+" id="+ship.id+" size="+int(dsg.size)+" str="+int(sqrt(max(ship.getFleetStrength(), 0.0)))+" accel="+int(ship.maxAcceleration * 100.0)+" jump="+(canHyperdrive(ship) ? hyperdriveCost(ship, ship.position + vec3d(0, 0, 50000)) : -1)+" jumpspeed="+int(hyperdriveMaxSpeed(ship))+" supply="+int(ship.MaxSupply > 0 ? 100.0 * ship.Supply / ship.MaxSupply : 100.0)
 				+" hp="+int(100.0 * ship.blueprint.currentHP / dsg.totalHP)+" slots="+ship.SupplyCapacity+" used="+ship.SupplyUsed+" ghost="+ship.SupplyGhost+" ordered="+ship.SupplyOrdered
 				+" waiting="+(ship.hasOrderedSupports ? 1 : 0)+" moving="+(ship.isMoving ? 1 : 0)+" orders="+ship.orderCount+" fight="+(ship.inCombat ? 1 : 0)
 				+" where="+(ship.region is null ? "space" : (ship.region.PlanetsMask & emp.mask != 0 ? "own" : (ship.region.PlanetsMask & emp.hostileMask != 0 ? "enemy" : "other"))));

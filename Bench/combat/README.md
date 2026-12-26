@@ -43,6 +43,20 @@ python Bench\combat\staged.py base
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
 `-Difficulty 0..3` sets the difficulty of the AI (default 2, Hard).
 
+## Late games (110 game minutes, about 11 minutes with 2 games at once)
+
+Five AI empires play against each other. `late.as` writes `[LATE]` lines about every empire once a minute: economy, research, planets, fleets,
+buildings, artifacts. `late.py` makes tables from them, one column per 15 game minutes. Results are in `.cache/combat/late`.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm base -Count 3 -Late -AiLog -Timeout 3600
+python Bench\combat\late.py .cache\combat\late\base-*.txt
+```
+
+One game says little, because five empires in one game depend on each other. Compare at least three games.
+
+## Peace
+
 The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
 
 | Scenario | Situation 30 seconds after the human declared war | A good AI |

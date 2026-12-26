@@ -37,7 +37,10 @@ for f in files:
 			p = re.search(r'NO PLAN: stop (\d) .* supply (\d+) of (\d+) others', l)
 			if p:
 				stop, need, have = map(int, p.groups())
-				reasons['fleets too far away' if stop == 0 and have == 0 else 'not enough supplies' if stop == 0 else 'chance to win too low' if stop == 1 else 'not worth it'] += 1
+				if stop == 0:
+					reasons['fleets too far away' if have == 0 else 'not enough supplies'] += 1
+				else:
+					reasons[{1: 'chance to win too low', 2: 'too far for so many fleets'}.get(stop, 'not worth it')] += 1
 			for name, text in KINDS:
 				if re.search(text, l):
 					events[name, (int(m[1]) * 60 + int(m[2])) // 15 * 15] += 1
