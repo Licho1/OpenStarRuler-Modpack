@@ -533,7 +533,9 @@ bool test_loaded(double elapsed) {
 					s.aiFleets.insertLast(ship);
 				else {
 					s.humanFleets.insertLast(ship);
-					@s.target = ship.region;
+					// Fleets on their way are often inside another system
+					Region@ to = getRegion(ship.computedDestination);
+					@s.target = to is null ? ship.region : to;
 				}
 			}
 		}
