@@ -2,6 +2,7 @@ import orders.Order;
 import systems;
 import regions.regions;
 import tractor_tow;
+import tow_territory;
 import artifacts;
 import orders.tow_spots;
 import saving;
@@ -161,9 +162,9 @@ bool isCollectRegion(Empire@ owner, Region@ reg, double bestLabor) {
 	//the most labor, unless they are already in that planet's system.
 	if(reg.PlanetsMask & owner.mask != 0 && (bestLabor < 0 || hasLaborPlanet(owner, reg, bestLabor)))
 		return false;
-	//Do not go into systems of empires we are at war with.
-	//Manual towing still works there.
-	return !hasHostilePlanets(owner, reg);
+	//Leave systems of other empires alone, in peace and in war. In a war, manual towing works there.
+	//In a system that we share with an enemy, the ship would be shot at.
+	return getTerritoryOwner(owner, reg, false) is null && !hasHostilePlanets(owner, reg);
 }
 
 //Whether Auto-collect takes the object from the system, if isCollectRegion allows the system.
@@ -498,6 +499,12 @@ tidy class TowOrder : Order {
 			nextCheck = gameTime + TOW_RECHECK_INTERVAL;
 		if(autoMode && gameTime >= nextCheck && !recheckWork(obj, ablId, held))
 			return OS_BLOCKING;
+		//In peace the ship cannot take objects of another empire. The system or the asteroid can get
+		//a new owner, or a war can end, while the ship is on its way.
+		if(!autoMode && held !is cargo && getTowBlocker(obj.owner, cargo) !is null) {
+			release(obj, ablId, held);
+			return OS_COMPLETED;
+		}
 
 		if(held is cargo) {
 			//Carry the cargo to the destination
@@ -692,9 +699,10 @@ tidy class TowOrder : Order {
 		Region@ reg = cargo.region;
 		if(taken) {
 			//The beam has lost the cargo on the way to the destination, so it can be anywhere,
-			//also between two systems. Go back for it, unless someone else has brought it home.
+			//also between two systems. Go back for it, unless someone else has brought it home
+			//or it lies in a system of another empire.
 			return !isDeliveredBy(cargo, owner) && !isDeliveredByOther(cargo, owner)
-				&& (reg is null || !hasHostilePlanets(owner, reg));
+				&& getTerritoryOwner(owner, reg, false) is null && (reg is null || !hasHostilePlanets(owner, reg));
 		}
 		if(reg is null)
 			return false;

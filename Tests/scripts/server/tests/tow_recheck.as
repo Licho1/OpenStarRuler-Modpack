@@ -1,5 +1,5 @@
 // Auto-collect checks the cargo and the destination again while the ship is on its way:
-// planets get a new owner, empires go to war, and the cargo or the destination changes with that.
+// planets get a new owner, and the cargo or the destination changes with that.
 import tractor_tow;
 import artifacts;
 import orders;
@@ -128,13 +128,25 @@ array<Region@> getFreeRegions(uint jumps = 3) {
 				seen.insert(id);
 				next.insertLast(id);
 				Region@ reg = getSystem(id).object;
-				if(reg.PlanetsMask == 0 && !hasArmedShips(reg))
+				if(reg.PlanetsMask == 0 && reg.TradeMask == 0 && !hasArmedShips(reg))
 					found.insertLast(reg);
 			}
 		}
 		open = next;
 	}
 	return found;
+}
+
+//Finds a system without an owner that has a planet.
+bool findFreePlanet(RecheckScenario& sc) {
+	array<Region@> free = getFreeRegions();
+	for(uint i = 0; i < free.length; ++i) {
+		@sc.reg = free[i];
+		@sc.planet = getFreePlanet(free[i]);
+		if(sc.planet !is null)
+			return true;
+	}
+	return false;
 }
 
 vec3d getSide(Region@ reg, double part) {
@@ -387,58 +399,41 @@ bool test_destination_lost_while_carrying(double elapsed) {
 	return false;
 }
 
-//War with the empire in the artifact's system: the ship leaves the artifact.
-RecheckScenario war;
-bool endWar() {
-	playerEmpire.setHostile(war.emp, false);
-	war.emp.setHostile(playerEmpire, false);
-	return true;
-}
-
-bool test_war_before_pickup(double elapsed) {
-	RecheckScenario@ sc = war;
+//Another empire colonizes a planet in the artifact's system before the pickup: the ship leaves the artifact.
+RecheckScenario claimed;
+bool test_claimed_before_pickup(double elapsed) {
+	RecheckScenario@ sc = claimed;
 	if(sc.phase == 0) {
 		@sc.emp = getPeacefulAI();
-		array<Region@> free = getFreeRegions();
-		for(uint i = 0; i < free.length && sc.planet is null; ++i) {
-			@sc.reg = free[i];
-			@sc.planet = getFreePlanet(free[i]);
-		}
-		if(sc.emp is null || sc.planet is null) {
+		if(sc.emp is null || !findFreePlanet(sc)) {
 			testLog("no fitting planet or empire on this map, test skipped");
 			return true;
 		}
-		sc.planet.takeoverPlanet(sc.emp);
-		sc.next(elapsed);
-		return false;
-	}
-	if(sc.isBroken(elapsed, 600.0))
-		return endWar();
-	if(sc.phase == 1) {
-		if(sc.reg.PlanetsMask & sc.emp.mask == 0)
-			return elapsed > SETUP_TIME ? sc.fail("setup: no new owner") : false;
 		place(sc, sc.reg, true);
 		sc.next(elapsed);
 		return false;
 	}
-	if(sc.phase == 2) {
+	if(sc.isBroken(elapsed, 600.0))
+		return true;
+	if(sc.phase == 1) {
 		if(!startCollect(sc))
 			return elapsed > SETUP_TIME ? sc.fail("the ship did not choose the artifact") : false;
-		playerEmpire.setHostile(sc.emp, true);
-		sc.emp.setHostile(playerEmpire, true);
+		sc.planet.takeoverPlanet(sc.emp);
 		sc.next(elapsed);
 		return false;
 	}
+	if(sc.phase == 2) {
+		if(sc.reg.TradeMask & sc.emp.mask != 0)
+			sc.next(elapsed);
+		return false;
+	}
 	if(sc.cargo !is sc.target) {
-		testLog("t=" + int(elapsed) + " left the artifact " + (elapsed - sc.time) + " s after the war began");
+		testLog("t=" + int(elapsed) + " left the artifact " + (elapsed - sc.time) + " s after the system got an owner");
 		testCheck(sc.held !is sc.target, "the ship does not hold the artifact");
-		endWar();
 		return sc.finish();
 	}
-	if(elapsed - sc.time > REACT_TIME) {
-		endWar();
-		return sc.fail("the ship still goes to the artifact in the system of an enemy");
-	}
+	if(elapsed - sc.time > REACT_TIME)
+		return sc.fail("the ship still goes to the artifact in the system of another empire");
 	return false;
 }
 
@@ -516,12 +511,7 @@ RecheckScenario carried;
 bool test_colonized_after_pickup(double elapsed) {
 	RecheckScenario@ sc = carried;
 	if(sc.phase == 0) {
-		array<Region@> free = getFreeRegions();
-		for(uint i = 0; i < free.length && sc.planet is null; ++i) {
-			@sc.reg = free[i];
-			@sc.planet = getFreePlanet(free[i]);
-		}
-		if(sc.planet is null) {
+		if(!findFreePlanet(sc)) {
 			testLog("no free planet near home, test skipped");
 			return true;
 		}
