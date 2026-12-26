@@ -2,7 +2,11 @@
 // ---------------
 // Builds defence stations at valuable systems of the AI: a few before an attack, and one when an enemy is on the way and it can still be
 // finished in time. DefencePlan.as decides where and how large.
+// It uses the ready-made station design of the game and scales it to some other sizes before a battle, like a player can do.
 //
+
+const string STATION_DESIGN = "Defense Platform";
+const array<int> STATION_SIZES = {64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048};
 
 import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.Budget;
@@ -61,7 +65,6 @@ final class DefenceBattle {
 final class DefenceBuilder {
 	Budget@ budget;
 	Construction@ construction;
-	Designs@ designs;
 	Fleets@ fleets;
 	Intelligence@ intelligence;
 	Relations@ relations;
@@ -71,12 +74,15 @@ final class DefenceBuilder {
 
 	array<StationOrder@> orders;
 	array<AttackedSystem@> attacked;
+	//The ready-made design in several sizes, and the design that they come from
+	array<const Design@> sizes;
+	const Design@ base;
 	double nextPlan = 0;
+	double nextDesign = 0;
 
 	void create(AI& ai, PlanetValue@ value) {
 		@budget = cast<Budget>(ai.budget);
 		@construction = cast<Construction>(ai.construction);
-		@designs = cast<Designs>(ai.designs);
 		@fleets = cast<Fleets>(ai.fleets);
 		@intelligence = cast<Intelligence>(ai.intelligence);
 		@relations = cast<Relations>(ai.relations);
@@ -93,6 +99,17 @@ final class DefenceBuilder {
 		file << cnt;
 		for(uint i = 0; i < cnt; ++i)
 			file << attacked[i].region << attacked[i].time << attacked[i].stations;
+		if(base !is null) {
+			file.write1();
+			file << base;
+		}
+		else {
+			file.write0();
+		}
+		cnt = sizes.length;
+		file << cnt;
+		for(uint i = 0; i < cnt; ++i)
+			file << sizes[i];
 	}
 
 	void load(SaveFile& file) {
@@ -111,6 +128,15 @@ final class DefenceBuilder {
 			if(sys.region !is null)
 				attacked.insertLast(sys);
 		}
+		if(file.readBit())
+			file >> base;
+		file >> cnt;
+		for(uint i = 0; i < cnt; ++i) {
+			const Design@ dsg;
+			file >> dsg;
+			if(dsg !is null)
+				sizes.insertLast(dsg);
+		}
 	}
 
 	AttackedSystem@ getAttacked(Region@ region, bool create) {
@@ -126,12 +152,76 @@ final class DefenceBuilder {
 		return sys;
 	}
 
+	double designStrength(const Design@ dsg) {
+		return sqrt((dsg.totalHP + dsg.total(SV_ShieldCapacity)) * dsg.total(SV_DPS));
+	}
+
+	//Makes one more size of the station design when our fleets are strong enough for it. Not in a battle.
+	void prepareDesigns(AI& ai) {
+		if(gameTime < nextDesign)
+			return;
+		nextDesign = gameTime + 10.0;
+		const Design@ ready = ai.empire.getDesign(STATION_DESIGN);
+		if(ready !is null)
+			@ready = ready.newest();
+		if(ready is null || ready.obsolete || !ready.hasTag(ST_Station) || ready.total(SV_DPS) <= 0) {
+			@base = null;
+			sizes.length = 0;
+			return;
+		}
+		if(base !is ready) {
+			@base = ready;
+			sizes.length = 0;
+			sizes.insertLast(base);
+			return;
+		}
+		auto@ rules = ai.behavior.combat;
+		double largest = averageFleet() * rules.stationMaxFleets * double(base.size) / max(designStrength(base.mostUpdated()), 1.0);
+		for(uint i = 0, cnt = STATION_SIZES.length; i < cnt; ++i) {
+			int size = STATION_SIZES[i];
+			if(size > max(int(largest), rules.stationAheadSize))
+				return;
+			uint at = 0;
+			bool have = false;
+			for(uint n = 0, ncnt = sizes.length; n < ncnt; ++n) {
+				if(int(sizes[n].size) < size)
+					at = n + 1;
+				have = have || int(sizes[n].size) == size;
+			}
+			if(have)
+				continue;
+			const Design@ dsg = scaleDesign(base, size);
+			if(dsg is null || dsg.hasFatalErrors())
+				continue;
+			string name = STATION_DESIGN+" "+size;
+			uint number = 1;
+			while(ai.empire.getDesign(name) !is null)
+				name = STATION_DESIGN+" "+size+"-"+(++number);
+			dsg.rename(name);
+			ai.empire.addDesign(ai.empire.getDesignClass("AI", true), dsg);
+			sizes.insertAt(at, dsg);
+			if(log)
+				ai.print("STATION design: size "+size+" strength "+int(designStrength(dsg))+" cost "+dsg.total(HV_BuildCost)+" labor "+dsg.total(HV_LaborCost)+" upkeep "+dsg.total(HV_MaintainCost));
+			return;
+		}
+	}
+
+	const Design@ designOf(int size) {
+		for(uint i = 0, cnt = sizes.length; i < cnt; ++i) {
+			if(int(sizes[i].size) == size)
+				return sizes[i].mostUpdated();
+		}
+		return null;
+	}
+
 	bool get_isDue() {
 		return gameTime >= nextPlan;
 	}
 
 	void tick(AI& ai, const array<DefenceBattle@>& battles) {
-		nextPlan = gameTime + 5.0;
+		nextPlan = gameTime + 3.0;
+		if(battles.length == 0)
+			prepareDesigns(ai);
 		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
 			auto@ sys = getAttacked(battles[i].system.obj, true);
 			//A new battle
@@ -174,9 +264,13 @@ final class DefenceBuilder {
 			planAhead(ai, battles);
 	}
 
-	//The best factory for a station in this system
-	bool means(AI& ai, Region@ region, DefenceMeans& m, double& laborFactor) {
-		double best = 0;
+	//The factory that finishes a station in this system first, with its income and its stored labor
+	Factory@ means(AI& ai, Region@ region, DefenceMeans& m, double& laborFactor) {
+		Factory@ best;
+		double bestTime = INFINITY;
+		if(m.kinds.length == 0)
+			return null;
+		DefenceMeans check;
 		for(uint i = 0, cnt = construction.factories.length; i < cnt; ++i) {
 			auto@ f = construction.factories[i];
 			if(f.busy || !f.valid || !f.obj.canBuildOrbitals || f.obj.region is null)
@@ -185,15 +279,22 @@ final class DefenceBuilder {
 			if(hops < 0)
 				continue;
 			double factor = (1.0 + config::ORBITAL_LABOR_COST_STEP * double(hops)) * ai.empire.OrbitalLaborCostFactor;
-			double income = f.obj.laborIncome;
-			if(income / factor > best) {
-				best = income / factor;
-				m.laborIncome = income;
-				m.laborStored = f.storedLabor;
+			check.laborIncome = f.obj.laborIncome;
+			check.laborStored = f.obj.currentLaborStored;
+			check.laborStorage = f.obj.laborStorageCapacity;
+			if(check.laborIncome <= 0)
+				continue;
+			double time = laborTime(ai.behavior.combat, check, m.kinds[0].labor * factor);
+			if(time < bestTime) {
+				bestTime = time;
+				@best = f;
+				m.laborIncome = check.laborIncome;
+				m.laborStored = check.laborStored;
+				m.laborStorage = check.laborStorage;
 				laborFactor = factor;
 			}
 		}
-		return best > 0;
+		return best;
 	}
 
 	//What defends a system without the help of our fleets
@@ -231,11 +332,7 @@ final class DefenceBuilder {
 		return upkeep;
 	}
 
-	void money(AI& ai, DefenceMeans& m) {
-		auto@ rules = ai.behavior.combat;
-		m.money = budget.spendable(BT_Military);
-		double upkeep = upkeepNow();
-		m.upkeep = min(double(budget.maintainable(BT_Military)), (double(budget.InitialUpcoming) + upkeep) * rules.stationIncomePart - upkeep);
+	double averageFleet() {
 		double total = 0;
 		uint count = 0;
 		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
@@ -244,7 +341,25 @@ final class DefenceBuilder {
 			total += sqrt(max(fleets.fleets[i].obj.getFleetMaxStrength(), 0.0));
 			count += 1;
 		}
-		m.fleetStrength = count != 0 ? total / double(count) : 0.0;
+		return count != 0 ? total / double(count) : 0.0;
+	}
+
+	void money(AI& ai, DefenceMeans& m) {
+		auto@ rules = ai.behavior.combat;
+		for(uint i = 0, cnt = sizes.length; i < cnt; ++i) {
+			const Design@ dsg = sizes[i].mostUpdated();
+			StationKind kind;
+			kind.size = int(dsg.size);
+			kind.strength = designStrength(dsg);
+			kind.cost = dsg.total(HV_BuildCost) * ai.empire.OrbitalBuildCostFactor;
+			kind.labor = dsg.total(HV_LaborCost);
+			kind.upkeep = dsg.total(HV_MaintainCost);
+			m.kinds.insertLast(kind);
+		}
+		m.money = budget.spendable(BT_Military);
+		double upkeep = upkeepNow();
+		m.upkeep = min(double(budget.maintainable(BT_Military)), (double(budget.InitialUpcoming) + upkeep) * rules.stationIncomePart - upkeep);
+		m.fleetStrength = averageFleet();
 	}
 
 	bool planBattles(AI& ai, const array<DefenceBattle@>& battles) {
@@ -266,19 +381,22 @@ final class DefenceBuilder {
 			site.helpIn = battle.helpIn;
 			site.attack = battle.attack;
 			site.help = battle.help;
+			if(battle.deadline != INFINITY)
+				site.fall = max(battle.deadline - battle.enemyIn, 0.0);
 			present(ai, battle.system.obj, site);
-			if(site.attack <= 0 || !means(ai, battle.system.obj, m, site.laborFactor))
+			auto@ factory = means(ai, battle.system.obj, m, site.laborFactor);
+			if(site.attack <= 0 || factory is null)
 				continue;
 			sites.insertLast(site);
 			auto@ choice = planStation(rules, sites, m);
 			if(log)
-				ai.print("STATION for a battle: size "+choice.size+" score "+int(choice.score)+" time "+int(choice.buildTime)+" of "+int(min(site.deadline, 9999.0))
+				ai.print("STATION for a battle: size "+(choice.kind is null ? 0 : choice.kind.size)+" score "+int(choice.score)+" time "+int(choice.buildTime)+" of "+int(min(site.deadline, 9999.0))
 					+" value "+int(site.value)+" theirs "+int(site.attack)+" in "+int(site.enemyIn)+" help "+int(site.help)+" in "+int(min(site.helpIn, 9999.0))+" money "+int(m.money)+" upkeep "+int(m.upkeep)
-					+" labor "+m.laborIncome, battle.system.obj);
+					+" labor "+m.laborIncome+" stored "+int(m.laborStored)+" factor "+site.laborFactor, battle.system.obj);
 			if(choice.site < 0)
 				continue;
 			getAttacked(battle.system.obj, true).stations += 1;
-			build(ai, battle.system, choice, site.deadline, true);
+			build(ai, battle.system, factory, choice, site.deadline, true);
 			return true;
 		}
 		return false;
@@ -298,6 +416,7 @@ final class DefenceBuilder {
 		}
 		array<DefenceSite@> sites;
 		array<SystemAI@> places;
+		array<Factory@> yards;
 		for(uint i = 0, cnt = systems.owned.length; i < cnt; ++i) {
 			auto@ sys = systems.owned[i];
 			DefenceSite site;
@@ -314,8 +433,14 @@ final class DefenceBuilder {
 			site.help = ours * 0.5;
 			site.helpIn = rules.stationHelpTime;
 			present(ai, sys.obj, site);
-			if(!means(ai, sys.obj, m, site.laborFactor))
+			//The plan uses the labor of the last factory for all systems. That is good enough, because there is no hurry.
+			auto@ factory = means(ai, sys.obj, m, site.laborFactor);
+			if(factory is null)
 				continue;
+			Planet@ place = bestPlanet(ai, sys);
+			if(place !is null && site.value > 0)
+				site.cover = clamp(planetValue.value(ai, place) / site.value, 0.0, 1.0);
+			yards.insertLast(factory);
 			sites.insertLast(site);
 			places.insertLast(sys);
 		}
@@ -323,9 +448,9 @@ final class DefenceBuilder {
 		if(choice.site < 0)
 			return;
 		if(log)
-			ai.print("STATION ahead"+(sites[choice.site].exposed ? " (exposed)" : "")+": size "+choice.size+" score "+int(choice.score)+" value "+int(sites[choice.site].value)+" danger "
+			ai.print("STATION ahead"+(sites[choice.site].exposed ? " (exposed)" : "")+": size "+choice.kind.size+" score "+int(choice.score)+" value "+int(sites[choice.site].value)+" danger "
 				+int(sites[choice.site].danger * 100)+" % theirs "+int(sites[choice.site].attack)+" money "+int(m.money)+" upkeep "+int(m.upkeep), places[choice.site].obj);
-		build(ai, places[choice.site], choice, ai.behavior.constructionMaxTime, false);
+		build(ai, places[choice.site], yards[choice.site], choice, ai.behavior.constructionMaxTime, false);
 	}
 
 	//How likely and how strong an attack is. Uses only who we have seen in the systems around.
@@ -365,31 +490,37 @@ final class DefenceBuilder {
 		}
 	}
 
-	void build(AI& ai, SystemAI@ sys, DefenceChoice@ choice, double maxTime, bool battle) {
-		auto@ rules = ai.behavior.combat;
+	//The planet that the enemy attacks, or the most valuable one
+	Planet@ bestPlanet(AI& ai, SystemAI@ sys) {
 		Planet@ place;
 		double best = -1;
 		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
 			Planet@ pl = sys.planets[i];
 			if(pl.owner !is ai.empire)
 				continue;
-			double value = planetValue.value(ai, pl) + (planetValue.isHome(ai, pl) ? 1000.0 : 0.0);
+			double value = planetValue.value(ai, pl) + (planetValue.isHome(ai, pl) ? 1000.0 : 0.0) + (pl.isUnderSiege ? 100000.0 : 0.0);
 			if(value > best) {
 				best = value;
 				@place = pl;
 			}
 		}
-		if(place is null)
+		return place;
+	}
+
+	void build(AI& ai, SystemAI@ sys, Factory@ factory, DefenceChoice@ choice, double maxTime, bool battle) {
+		Planet@ place = bestPlanet(ai, sys);
+		const Design@ design = designOf(choice.kind.size);
+		if(place is null || design is null)
 			return;
+		//Close to the planet, because a station does not reach enemies that are 500 away
 		vec2d offset = random2d(place.OrbitSize * 0.5, place.OrbitSize * 0.8);
-		//The limits are higher than what we expect, so that the AI finds the finished design again and does not make a new one every time
-		auto@ design = designs.design(DP_Defense, choice.size, int(stationCost(rules, choice.size) * 1.3), int(stationUpkeep(rules, choice.size) * 1.3));
 		StationOrder order;
 		@order.region = sys.obj;
 		@order.build = construction.buildStation(design, place.position, priority = battle ? 2.0 : 1.0);
 		order.build.stayAt(place, vec3d(offset.x, 0, offset.y));
+		@order.build.onlyAt = factory.obj;
 		order.build.maxTime = maxTime;
-		order.strength = stationStrength(rules, choice.size);
+		order.strength = choice.kind.strength;
 		order.started = gameTime;
 		order.lastTry = gameTime + (battle ? 40.0 : 90.0);
 		order.battle = battle;

@@ -256,6 +256,8 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 	//The station stays at this place next to the planet, which moves until the design is ready and the work starts
 	Planet@ planet;
 	vec3d fromPlanet;
+	//Only this factory may build it (null: any)
+	Object@ onlyAt;
 
 	BuildStation() {
 	}
@@ -288,6 +290,7 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 		file << local;
 		file << planet;
 		file << fromPlanet;
+		file << onlyAt;
 		if(_design !is null) {
 			file.write1();
 			file << _design;
@@ -305,6 +308,7 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 		if(file >= SV_0170) {
 			file >> planet;
 			file >> fromPlanet;
+			file >> onlyAt;
 		}
 		if(file.readBit())
 			file >> _design;
@@ -359,6 +363,8 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 
 	bool canBuild(AI& ai, Factory@ f) override {
 		if(_design is null)
+			return false;
+		if(onlyAt !is null && f.obj !is onlyAt)
 			return false;
 		if(!f.obj.canBuildOrbitals)
 			return false;

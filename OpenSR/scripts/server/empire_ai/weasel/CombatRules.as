@@ -100,13 +100,6 @@ final class CombatRules {
 	//How much luck decides between attacks that are about as good (0 to 1)
 	double attackSpread = 0.3;
 
-	//A defence station of size 1: strength, price, labor and upkeep (grows with the square root of the size, up to a limit).
-	//Measured with the station designs of the AI at the start of a game.
-	double stationStrength = 17.0;
-	double stationCost = 3.7;
-	double stationLabor = 0.27;
-	double stationUpkeep = 4.7;
-	double stationMaxUpkeep = 80.0;
 	//What a fleet of strength 1 costs
 	double fleetStrengthCost = 0.4;
 	//For how many budget cycles the upkeep counts
@@ -117,15 +110,23 @@ final class CombatRules {
 	//that we spend there
 	double stationExposedMargin = 0.5;
 	double stationSpareMoney = 0.5;
-	//A station is at most as strong as this many of our fleets, and a system has at most this many
+	//A station is at most as strong as this many of our fleets (the ready-made one is always allowed), and a system has at most this many
 	double stationMaxFleets = 2.0;
 	uint stationsPerSystem = 1;
 	//Part of the income that the upkeep of all stations may take
 	double stationIncomePart = 0.08;
 	//A station that takes longer blocks the factory for too long (in seconds)
 	double stationMaxTime = 300.0;
-	//Seconds until the work on a new station starts, because the AI makes the design first
-	double stationStartTime = 15.0;
+	//Seconds until the work on a new station starts
+	double stationStartTime = 5.0;
+	//With enemies at the planet: a station that needs longer is shot before it is finished, and the part of its strength that is left.
+	//Measured with two fleets at the planet: a station that needed 10 s was finished with 45 and 75 % of its strength.
+	double stationUnderFireTime = 12.0;
+	double stationUnderFirePart = 0.6;
+	//The game empties a full labor store in this time (LABOR_STORAGE_DUMP_TIME)
+	double laborStoreTime = 60.0;
+	//Size of the ready-made station of the game. Smaller ones are only for a battle.
+	int stationAheadSize = 128;
 	//How long a station holds out alone (in seconds): this times artanh(its strength / strength of the attack). Measured: a station with
 	//13 % of the strength of the attack lived for 28 s.
 	double stationHoldTime = 210.0;
@@ -171,6 +172,8 @@ final class CombatRules {
 		else if(diff == 2) {
 			stationMaxFleets = 2.0;
 			stationIncomePart = 0.08;
+			stationsPerSystem = 2;
+			stationsPerBattle = 2;
 		}
 		else {
 			stationMaxFleets = 3.0;
