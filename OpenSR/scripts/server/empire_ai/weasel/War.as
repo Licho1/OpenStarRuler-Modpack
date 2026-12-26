@@ -1364,13 +1364,7 @@ class War : AIComponent {
 			attacked.insertLast(place);
 		}
 		supply.log = log;
-		bool fleetsWait = false;
-		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
-			auto@ fleet = fleets.fleets[i];
-			if(fleet.fleetClass == FC_Combat && fleet.filled < ai.behavior.combat.supplyFleetFill)
-				fleetsWait = true;
-		}
-		supply.tick(ai, attacked, fleetsWait);
+		supply.tick(ai, attacked);
 	}
 
 	void tick(double time) override {

@@ -14,8 +14,6 @@ final class SuppliedPlanet {
 	bool home = false;
 	//Whether an enemy attacks it or flies to it, and we have had the time to react
 	bool attacked = false;
-	//How likely an attack is while nobody attacks (0 to 1)
-	double danger = 0;
 	//Enemies that are here or on the way, how many seconds are left until they are here, and our fleets that come or are here
 	double theirs = 0;
 	double enemyIn = 0;
@@ -37,37 +35,18 @@ bool canHold(const CombatRules& rules, const SuppliedPlanet& planet, double inco
 	return planet.home || planet.help > 0 || income >= supplyNeed(rules, planet.theirs) * rules.supplyLeastPart;
 }
 
-//Returns the planets that get the support ships now, the most important one first. income: labor per minute
-//fleetsWait: our fleets still have room for support ships. Without a choice from us the ships go to the capital, and fleets there take them.
-array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& planets, double income, bool fleetsWait = false) {
+//Returns the attacked planets that get the support ships now, the most important one first. income: labor per minute
+array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& planets, double income) {
 	array<uint> chosen;
 	array<double> scores;
-	bool anyAttacked = false;
 	for(uint i = 0, cnt = planets.length; i < cnt; ++i) {
 		auto@ planet = planets[i];
-		if(planet.attacked && planet.open && canHold(rules, planet, income))
-			anyAttacked = true;
-	}
-	if(!anyAttacked && (rules.supplyAhead == 0 || fleetsWait))
-		return chosen;
-	for(uint i = 0, cnt = planets.length; i < cnt; ++i) {
-		auto@ planet = planets[i];
-		double score = planet.value + (planet.home ? rules.supplyHomeValue : 0.0);
-		if(!planet.open)
+		if(!planet.attacked || !planet.open || !canHold(rules, planet, income))
 			continue;
-		if(anyAttacked) {
-			if(!planet.attacked || !canHold(rules, planet, income))
-				continue;
-			//A full planet leaves the ships to the next one, so all planets of an attacked system fill up
-			if(planet.room <= 0)
-				continue;
-		}
-		else {
-			//In peace only planets that are not full
-			if(planet.room < rules.supplyMinRoom)
-				continue;
-			score *= planet.danger;
-		}
+		//A full planet leaves the ships to the next one, so all planets of an attacked system fill up
+		if(planet.room <= 0)
+			continue;
+		double score = planet.value + (planet.home ? rules.supplyHomeValue : 0.0);
 		if(score <= 0)
 			continue;
 		uint at = 0;
@@ -80,8 +59,8 @@ array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& 
 	//The ships go to all chosen planets in equal parts, so a few get enough and not all of them too little
 	double left = income;
 	for(uint i = 0; i < chosen.length; ++i) {
-		double need = anyAttacked ? supplyNeed(rules, planets[chosen[i]].theirs) : 0.0;
-		if(i != 0 && (left < need * rules.supplyLeastPart || (!anyAttacked && i >= rules.supplyAhead))) {
+		double need = supplyNeed(rules, planets[chosen[i]].theirs);
+		if(i != 0 && left < need * rules.supplyLeastPart) {
 			chosen.length = i;
 			break;
 		}

@@ -109,16 +109,8 @@ final class CombatRules {
 	double supplyLeastPart = 0.4;
 	//What the home planet is worth more than its income
 	double supplyHomeValue = 5000.0;
-	//How many planets get support ships at the same time while nobody attacks, and the least room for them
-	uint supplyAhead = 3;
-	int supplyMinRoom = 8;
-	//Without an attack planets get support ships only when all fleets are at least this full. The game fills fleets up to this part.
-	double supplyFleetFill = 0.95;
-	//How likely an attack from an empire at peace is, compared with an enemy
-	double supplyPeaceDanger = 0.3;
-	//How often we look, in a battle and without one (in seconds)
+	//How often we look (in seconds)
 	double supplyInterval = 2.0;
-	double supplyPeaceInterval = 20.0;
 	//The reserve goes to a planet with at most this many support ships, this long before the enemy is there (in seconds), and not to cheap ones
 	uint reserveSupports = 5;
 	double reserveLead = 10.0;
