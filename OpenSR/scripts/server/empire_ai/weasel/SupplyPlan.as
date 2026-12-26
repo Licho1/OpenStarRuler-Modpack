@@ -47,6 +47,8 @@ array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& 
 		if(planet.attacked && planet.open && canHold(rules, planet, income))
 			anyAttacked = true;
 	}
+	if(!anyAttacked && rules.supplyAhead == 0)
+		return chosen;
 	for(uint i = 0, cnt = planets.length; i < cnt; ++i) {
 		auto@ planet = planets[i];
 		double score = planet.value + (planet.home ? rules.supplyHomeValue : 0.0);
@@ -54,6 +56,9 @@ array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& 
 			continue;
 		if(anyAttacked) {
 			if(!planet.attacked || !canHold(rules, planet, income))
+				continue;
+			//A full planet leaves the ships to the next one, so all planets of an attacked system fill up
+			if(planet.room <= 0)
 				continue;
 		}
 		else {

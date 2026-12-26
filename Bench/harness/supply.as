@@ -30,6 +30,10 @@ void singles(const CombatRules& rules) {
 	check(c.length == 2 && c[0] == 2 && c[1] == 3, "two attacked planets when the income is enough for both");
 	@c = planSupply(rules, l, 15);
 	check(c.length == 1 && c[0] == 2, "only the valuable one when it is not");
+	l[2].room = 0;
+	@c = planSupply(rules, l, 15);
+	check(c.length == 1 && c[0] == 3, "a full planet leaves the support ships to the next one");
+	l[2].room = 100;
 	l[2].theirs = 20000;
 	@c = planSupply(rules, l, 15);
 	check(c.length == 1 && c[0] == 3, "nothing for a planet that falls anyway");
