@@ -67,7 +67,7 @@ void technology(Empire@ emp) {
 
 void planets(Empire@ emp) {
 	array<uint> lv(6, 0);
-	double labor = 0, pop = 0;
+	double labor = 0, pop = 0, stored = 0, store = 0, most = 0, best = 0;
 	uint unmet = 0, decaying = 0, idle = 0, factories = 0;
 	array<int> cnts(getBuildingTypeCount(), 0);
 	bool full = int(gameTime / 60.0 + 0.5) % 15 == 0;
@@ -80,6 +80,10 @@ void planets(Empire@ emp) {
 		if(pl.decayTime > 0) decaying += 1;
 		double li = pl.laborIncome * 60.0;
 		labor += li;
+		best = max(best, li);
+		store += pl.laborStorageCapacity;
+		stored += pl.currentLaborStored;
+		most = max(most, pl.currentLaborStored);
 		pop += pl.population;
 		if(li >= 3.0) {
 			factories += 1;
@@ -94,7 +98,8 @@ void planets(Empire@ emp) {
 	string l = t("PLN", emp);
 	for(uint i = 0; i < 6; ++i)
 		l += " l"+i+"="+lv[i];
-	testLog(l+" unmet="+unmet+" decaying="+decaying+" labor="+int(labor)+" pop="+int(pop)+" yards="+factories+" idleyards="+idle);
+	testLog(l+" unmet="+unmet+" decaying="+decaying+" labor="+int(labor)+" pop="+int(pop)+" yards="+factories+" idleyards="+idle
+		+" best="+int(best)+" store="+int(store)+" stored="+int(stored)+" most="+int(most));
 	if(!full)
 		return;
 	l = t("BLD", emp);
