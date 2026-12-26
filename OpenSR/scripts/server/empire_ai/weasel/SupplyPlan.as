@@ -38,7 +38,8 @@ bool canHold(const CombatRules& rules, const SuppliedPlanet& planet, double inco
 }
 
 //Returns the planets that get the support ships now, the most important one first. income: labor per minute
-array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& planets, double income) {
+//fleetsWait: our fleets still have room for support ships. Without a choice from us the ships go to the capital, and fleets there take them.
+array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& planets, double income, bool fleetsWait = false) {
 	array<uint> chosen;
 	array<double> scores;
 	bool anyAttacked = false;
@@ -47,7 +48,7 @@ array<uint>@ planSupply(const CombatRules& rules, const array<SuppliedPlanet@>& 
 		if(planet.attacked && planet.open && canHold(rules, planet, income))
 			anyAttacked = true;
 	}
-	if(!anyAttacked && rules.supplyAhead == 0)
+	if(!anyAttacked && (rules.supplyAhead == 0 || fleetsWait))
 		return chosen;
 	for(uint i = 0, cnt = planets.length; i < cnt; ++i) {
 		auto@ planet = planets[i];

@@ -18,6 +18,7 @@ void singles(const CombatRules& rules) {
 	array<SuppliedPlanet@> l = {planet(500), planet(2000), planet(1000), planet(100), planet(3000, room=0)};
 	auto@ c = planSupply(rules, l, 30);
 	check(c.length == 3 && c[0] == 1 && c[1] == 2 && c[2] == 0, "without an attack the most valuable planets at the border that are not full");
+	check(planSupply(rules, l, 30, true).length == 0, "but none while our fleets still have room");
 	l[1].danger = 0;
 	@c = planSupply(rules, l, 30);
 	check(c[0] == 2, "not the ones that nobody can attack");
@@ -25,6 +26,8 @@ void singles(const CombatRules& rules) {
 	@l[3] = planet(100, true, 1137);
 	@c = planSupply(rules, l, 30);
 	check(c.length == 1 && c[0] == 3, "an attacked planet gets everything, also a cheap one");
+	@c = planSupply(rules, l, 30, true);
+	check(c.length == 1 && c[0] == 3, "also while our fleets have room");
 	@l[2] = planet(1000, true, 2275);
 	@c = planSupply(rules, l, 30);
 	check(c.length == 2 && c[0] == 2 && c[1] == 3, "two attacked planets when the income is enough for both");

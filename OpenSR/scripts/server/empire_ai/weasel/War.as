@@ -1161,7 +1161,7 @@ class War : AIComponent {
 		value = owned + (def.value - owned) * ai.behavior.combat.retakeValueFactor;
 		deadline = def.capture.timeLeft;
 		if(deadline == INFINITY && sys.obj.PlanetsMask & ai.mask != 0)
-			deadline = holdTime(sys);
+			deadline = ai.behavior.defenceSupply ? holdTime(sys) : ai.behavior.combat.fallTimeGuess;
 	}
 
 	//Brings the fleets of a defense together outside the system. Fleets that are inside leave it.
@@ -1364,7 +1364,13 @@ class War : AIComponent {
 			attacked.insertLast(place);
 		}
 		supply.log = log;
-		supply.tick(ai, attacked);
+		bool fleetsWait = false;
+		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
+			auto@ fleet = fleets.fleets[i];
+			if(fleet.fleetClass == FC_Combat && fleet.filled < ai.behavior.combat.supplyFleetFill)
+				fleetsWait = true;
+		}
+		supply.tick(ai, attacked, fleetsWait);
 	}
 
 	void tick(double time) override {

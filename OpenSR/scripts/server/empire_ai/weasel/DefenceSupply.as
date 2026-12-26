@@ -61,7 +61,7 @@ final class DefenceSupply {
 		return most;
 	}
 
-	void tick(AI& ai, const array<AttackedPlace@>& attacked) {
+	void tick(AI& ai, const array<AttackedPlace@>& attacked, bool fleetsWait) {
 		if(gameTime < nextPlan)
 			return;
 		auto@ rules = ai.behavior.combat;
@@ -128,7 +128,7 @@ final class DefenceSupply {
 			}
 		}
 
-		auto@ chosen = planSupply(rules, planets, income);
+		auto@ chosen = planSupply(rules, planets, income, fleetsWait);
 		array<Object@> now;
 		for(uint i = 0, cnt = chosen.length; i < cnt; ++i)
 			now.insertLast(objects[chosen[i]]);
@@ -145,7 +145,7 @@ final class DefenceSupply {
 				continue;
 			ai.empire.setDefending(before[i], false);
 			if(log)
-				ai.print("SUPPLY: no more to "+before[i].name+(attacked.length == 0 ? ", nobody attacks" : ""), before[i].region);
+				ai.print("SUPPLY: no more to "+before[i].name+(attacked.length == 0 ? (fleetsWait ? ", the fleets need them" : ", nobody attacks") : ""), before[i].region);
 		}
 		for(uint i = 0, cnt = now.length; i < cnt; ++i) {
 			if(before.find(now[i]) >= 0)
