@@ -8,6 +8,8 @@ from remnant_designs import spawnRemnantFleet;
 from empire import Creeps;
 
 const double SPEED = 5.0;
+// Free space beside the line between the fleet and the Remnants. The planets move during a test.
+const double LINE_ROOM = 250.0;
 
 class Fight {
 	Region@ region;
@@ -19,13 +21,12 @@ class Fight {
 	// distance: between the fleet and the Remnants, on a line beside the star
 	// scout: use the Scout design and keep the stance that a new ship gets
 	bool setup(double distance, AutoMode mode, bool scout = false) {
-		@region = findQuietSystem();
+		vec3d middle;
+		@region = findQuietSystem(distance, middle);
 		const Design@ dsg = scout ? playerEmpire.getDesign("Scout") : findDesign(playerEmpire);
 		testCheck(region !is null && dsg !is null, "found a quiet system and a design");
 		if(region is null || dsg is null)
 			return false;
-		// The line is at 60% of the radius from the star, so the star does not block it
-		vec3d middle = region.position + vec3d(0, 0, region.radius * 0.6);
 		@foe = spawnRemnantFleet(middle - vec3d(distance * 0.5, 0, 0), 1500, 0.0);
 		testCheck(foe !is null, "Remnant fleet exists");
 		if(foe is null)
@@ -87,8 +88,29 @@ const Design@ findDesign(Empire@ emp) {
 
 array<Region@> usedSystems;
 
-// A large system without ships, stations or planets with an owner
-Region@ findQuietSystem() {
+// The middle of a line along x where no star or planet is close. A fleet flies around a planet
+// that is between it and its target, and can come much closer to the target than its range.
+bool findFreeLine(Region@ reg, double length, vec3d& middle) {
+	for(double z = 0.6; z > 0.1; z -= 0.1) {
+		for(uint side = 0; side < 2; ++side) {
+			middle = reg.position + vec3d(0, 0, reg.radius * (side == 0 ? z : -z));
+			line3dd line(middle - vec3d(length * 0.5, 0, 0), middle + vec3d(length * 0.5, 0, 0));
+			array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius), ~0);
+			bool free = true;
+			for(uint i = 0, cnt = objs.length; i < cnt && free; ++i) {
+				Object@ obj = objs[i];
+				if(obj.isPlanet || obj.isStar)
+					free = line.getClosestPoint(obj.position, false).distanceTo(obj.position) > obj.radius + LINE_ROOM;
+			}
+			if(free)
+				return true;
+		}
+	}
+	return false;
+}
+
+// A large system without ships, stations or planets with an owner, and with a free line in it
+Region@ findQuietSystem(double length, vec3d& middle) {
 	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 		Region@ reg = getSystem(i).object;
 		if(reg.radius < 1300.0 || usedSystems.find(reg) >= 0)
@@ -100,7 +122,7 @@ Region@ findQuietSystem() {
 			if(obj.isShip || obj.isOrbital || (obj.isPlanet && obj.owner.valid))
 				quiet = false;
 		}
-		if(quiet) {
+		if(quiet && findFreeLine(reg, length, middle)) {
 			usedSystems.insertLast(reg);
 			return reg;
 		}
@@ -250,7 +272,7 @@ bool test_range_change_during_attack(double elapsed) {
 		if(fight.distance > fight.fleet.getEngagementRange() || fight.fleet.velocity.length > 1.0)
 			return false;
 		testLog("stopped at the furthest range, " + fight.describe());
-		testCheck(fight.distance > fight.fleet.minEngagementRange, "the fleet stopped outside its closest range");
+		testCheck(fight.distance > fight.fleet.minEngagementRange, "the fleet stopped outside its closest range " + int(fight.fleet.minEngagementRange) + ", " + fight.describe());
 		fight.fleet.setEngageType(ER_FlagshipMin);
 		changedAt = elapsed;
 		return false;
