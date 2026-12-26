@@ -28,6 +28,7 @@ python Bench\combat\staged.py base
 | defend_second | 3 human fleets besiege an AI planet, 2 AI fleets are near and 3 are far away | the near fleets wait for the far ones, together they win |
 | defend_food | 4 human fleets besiege a food planet of level 0, 4 AI fleets are in other systems | gives the planet up and keeps its fleets |
 | defend_chain | the same against a planet of level 3 | gathers and fights for the planet |
+| supply_late, supply_strong | Two or four fleets besiege a planet of level 3. No AI fleet is near, but the empire has a defense income of 25 labor per minute and a reserve | keeps the planet with free support ships until its fleets are there |
 | travel, chain_travel | The fleets of defend_second and defend_chain, but they fly to the planet from the next system and the AI sees them | gathers its fleets while the enemy is on the way |
 | hidden | Like travel, but the AI sees nothing outside its own systems | the same as in defend_second, it has no warning |
 | pass | 3 human fleets fly past the system | loses nothing, its fleets go back soon |
