@@ -247,7 +247,7 @@ class Battle {
 	//Updates what we know about the enemy in the system
 	void updateEnemyStrength(AI& ai, War& war) {
 		if(!ai.behavior.honestBattleIntel || system.visibleNow(ai)) {
-			seenStrength = getTotalFleetStrength(system.obj, ai.enemyMask, planets=true);
+			seenStrength = getVisibleStrength(system.obj, ai.enemyMask, ai.empire);
 			enemyStrength = seenStrength;
 			war.memory.see(ai, system.obj, seenStrength);
 		}
@@ -334,11 +334,11 @@ class Battle {
 			return true;
 		if(!inRegion(system.obj, other.position))
 			return false;
-		double acc = other.maxAcceleration;
-		if(acc <= 0.0001)
+		double speed = other.velocity.length, acc = other.acceleration.length;
+		if(speed < 1.0)
 			return true;
-		vec3d compDest = other.computedDestination;
-		if(inRegion(system.obj, compDest))
+		//When it brakes we know where it stops
+		if(acc > 0.0001 && other.acceleration.dot(other.velocity) < 0 && inRegion(system.obj, other.position + other.velocity * (speed / (acc * 2.0))))
 			return true;
 		if(inRegion(system.obj, other.position + other.velocity * 10.0))
 			return true;
@@ -1270,7 +1270,7 @@ class War : AIComponent {
 		for(uint i = 0, cnt = min(systems.all.length, uint(4)); i < cnt; ++i) {
 			auto@ sys = systems.all[nextWatched++ % systems.all.length];
 			if(sys.obj.PlanetsMask & ai.enemyMask != 0 && sys.visibleNow(ai))
-				memory.see(ai, sys.obj, getTotalFleetStrength(sys.obj, ai.enemyMask));
+				memory.see(ai, sys.obj, getVisibleStrength(sys.obj, ai.enemyMask, ai.empire));
 		}
 	}
 

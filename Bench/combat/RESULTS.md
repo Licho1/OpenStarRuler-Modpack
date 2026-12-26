@@ -1,5 +1,33 @@
 # Results
 
+## Judging other empires without hidden knowledge
+
+The AI estimates the fleets of another empire from the fleets that it has seen, its points and its military icon. It starts a war when it is
+1.2 times as strong and saw at least half of these fleets in the last 10 minutes. When it saw less, it must have looked at half of the known
+systems of that empire and be 1.5 times as strong. Until then it sends scouts.
+
+Natural games, 5 AI empires, 45 game minutes. The strength is the true strength of the fleets when the war starts:
+
+| Difficulty | Version | Games | Time at war | Wars per game | Started by the weaker empire | Below 0.8 of the enemy |
+|---|---|---|---|---|---|---|
+| Hard | master (knows the exact military) | 15 | 6.3 % | 1.9 | 2 of 29 | 0 of 29 |
+| Hard | new | 8 | 4.3 % | 1.8 | 2 of 14 | 0 of 14 |
+| Normal | master | 4 | 0 % | 0 | | |
+| Normal | new | 4 | 0 % | 0 | | |
+
+On Normal no AI started a war in 45 minutes, so these games say nothing about the choice of wars there.
+The time at war is between 0 and 32 of 225 empire minutes per game, so 8 games cannot show whether 6.3 % and 4.3 % really differ.
+
+495 recorded situations with a neighbour (`Bench/harness/run.ps1 estimate`). The strength values 1.2 and 1.5 were set with 127 of them:
+
+| Rule | Wants a war | Of these below 0.8 of the enemy |
+|---|---|---|
+| master | 31 % | 2 % |
+| new | 36 % | 4 % |
+
+Economy, new against master, unpaired. Hard, 8 against 16 games: planets -1.6 % (p = 0.60), fleet strength -4.3 % (p = 0.55), number of fleets +1.4 % (p = 0.90).
+Normal, 4 against 4 games: planets -4.3 % (p = 0.32), fleet strength -9.5 % (p = 0.39), number of fleets -14.0 % (p = 0.08).
+
 ## Fleets that fly to an AI system
 
 The AI follows enemy fleets that it sees and gathers in the threatened system before they arrive (Interception.as, ThreatMap.as). "master" is the

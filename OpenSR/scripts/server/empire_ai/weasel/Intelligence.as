@@ -6,8 +6,10 @@
 import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.Fleets;
 import empire_ai.weasel.Systems;
+import empire_ai.weasel.EmpireEstimate;
 
 import regions.regions;
+import saving;
 
 final class FleetIntel {
 	Object@ obj;
@@ -19,8 +21,6 @@ final class FleetIntel {
 
 	vec3d seenPosition;
 	Region@ seenRegion;
-	vec3d seenDestination;
-	Region@ seenTarget;
 
 	void save(SaveFile& file) {
 		file << obj;
@@ -31,8 +31,6 @@ final class FleetIntel {
 		file << predictStrength;
 		file << seenPosition;
 		file << seenRegion;
-		file << seenDestination;
-		file << seenTarget;
 	}
 
 	void load(SaveFile& file) {
@@ -44,8 +42,12 @@ final class FleetIntel {
 		file >> predictStrength;
 		file >> seenPosition;
 		file >> seenRegion;
-		file >> seenDestination;
-		file >> seenTarget;
+		if(file < SV_0168) {
+			vec3d destination;
+			Region@ target;
+			file >> destination;
+			file >> target;
+		}
 	}
 
 	bool get_isSignificant() {
@@ -82,20 +84,6 @@ final class FleetIntel {
 
 			seenPosition = obj.position;
 			@seenRegion = obj.region;
-
-			if(obj.isMoving) {
-				seenDestination = obj.computedDestination;
-				if(seenRegion !is null && inRegion(seenRegion, seenDestination))
-					@seenTarget = seenRegion;
-				else if(seenTarget !is null && inRegion(seenTarget, seenDestination))
-					@seenTarget = seenTarget;
-				else
-					@seenTarget = getRegion(seenDestination);
-			}
-			else {
-				seenDestination = seenPosition;
-				@seenTarget = seenRegion;
-			}
 		}
 		else {
 			visible = false;
@@ -204,43 +192,45 @@ final class Intel {
 		return total * total;
 	}
 
-	double accuracy(AI& ai, Intelligence& intelligence, double cutOff = 600.0) {
-		uint total = 0;
-		uint known = 0;
-
-		cutOff = gameTime - cutOff;
-		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
-			auto@ flIntel = fleets[i];
-			if(!flIntel.isSignificant)
-				continue;
-
-			total += 1;
-			if(flIntel.known && flIntel.lastSeen >= cutOff)
-				known += 1;
-		}
-
-		if(total == 0)
-			return 1.0;
-		return double(known) / double(total);
+	//How strong we think their fleets are, as the sum of the strengths
+	double getMilitary(AI& ai, double cutOff = 600.0) {
+		EmpireFigures theirs, ours;
+		theirs.points = empire.points.value; theirs.rank = empire.MilitaryStrength;
+		ours.points = ai.empire.points.value; ours.rank = ai.empire.MilitaryStrength;
+		double own = sqrt(max(cast<Fleets>(ai.fleets).totalStrength, 0.0));
+		return estimateFleets(sqrt(getPredictiveStrength(cutOff * 10.0)), theirs, own, ai.empire.TotalMilitary, ours);
 	}
 
-	double defeatability(AI& ai, Intelligence& intelligence, double cutOff = 600.0) {
-		double acc = accuracy(ai, intelligence, cutOff);
-		double ourStrength = 0, theirStrength = 0;
+	//The part of their fleets that we saw in this time, as far as we can estimate it
+	double seenPart(AI& ai, double time) {
+		return sqrt(getPredictiveStrength(time)) / max(getMilitary(ai), 1.0);
+	}
 
-		if(acc < 0.6) {
-			//In low-accuracy situations, base it on the empire overall strength metric
-			theirStrength = empire.TotalMilitary;
-			ourStrength = ai.empire.TotalMilitary;
+	//The part of their systems that we looked at in this time, of those that we know
+	double lookedPart(AI& ai, Systems& systems, double time) {
+		uint total = 0, looked = 0;
+		for(uint i = 0, cnt = systems.all.length; i < cnt; ++i) {
+			auto@ sys = systems.all[i];
+			if(sys.seenPresent & empire.mask == 0)
+				continue;
+			total += 1;
+			if(sys.visibleNow(ai) || sys.lastVisible > gameTime - time)
+				looked += 1;
 		}
-		else {
-			theirStrength = getPredictiveStrength(cutOff * 10.0);
-			ourStrength = intelligence.fleets.totalStrength;
-		}
+		return total == 0 ? 0.0 : double(looked) / double(total);
+	}
 
-		if(theirStrength == 0)
-			return 10.0;
-		return ourStrength / theirStrength;
+	//The system of theirs that we did not see for the longest time. Null when we saw all of them in this time.
+	SystemAI@ oldestSystem(AI& ai, Systems& systems, double time) {
+		SystemAI@ best;
+		for(uint i = 0, cnt = systems.all.length; i < cnt; ++i) {
+			auto@ sys = systems.all[i];
+			if(sys.seenPresent & empire.mask == 0 || sys.visibleNow(ai) || sys.lastVisible > gameTime - time)
+				continue;
+			if(best is null || sys.lastVisible < best.lastVisible)
+				@best = sys;
+		}
+		return best;
 	}
 
 	void tick(AI& ai, Intelligence& intelligence) {
@@ -460,26 +450,10 @@ class Intelligence : AIComponent {
 		return standardize(str * 0.001, true);
 	}
 
-	double defeatability(Empire@ emp) {
-		auto@ empIntel = get(emp);
-		if(empIntel is null)
-			return 0.0;
-		return empIntel.defeatability(ai, this);
-	}
-
+	//How much stronger the empires in myMask are than those in theirMask
 	double defeatability(uint theirMask, uint myMask = 0, double cutOff = 600.0) {
 		if(myMask == 0)
 			myMask = ai.empire.mask;
-
-		double minAcc = 1.0;
-		for(uint i = 0, cnt = intel.length; i < cnt; ++i) {
-			auto@ itl = intel[i];
-			if(itl is null || itl.empire is null)
-				continue;
-			if((theirMask | myMask) & itl.empire.mask == 0)
-				continue;
-			minAcc = min(itl.accuracy(ai, this, cutOff), minAcc);
-		}
 
 		double ourStrength = 0, theirStrength = 0;
 		for(uint i = 0, cnt = intel.length; i < cnt; ++i) {
@@ -489,30 +463,18 @@ class Intelligence : AIComponent {
 			if((theirMask | myMask) & itl.empire.mask == 0)
 				continue;
 
-			double str = 0.0;
-			if(minAcc < 0.6)
-				str = itl.empire.TotalMilitary;
-			else
-				str = itl.getPredictiveStrength(cutOff * 10.0);
-
+			double str = itl.getMilitary(ai, cutOff);
 			if(itl.empire.mask & theirMask != 0)
 				theirStrength += str;
 			if(itl.empire.mask & myMask != 0)
 				ourStrength += str;
 		}
 
-		if(myMask & ai.empire.mask != 0) {
-			if(minAcc < 0.6)
-				ourStrength += ai.empire.TotalMilitary;
-			else
-				ourStrength += fleets.totalStrength;
-		}
-		if(theirMask & ai.empire.mask != 0) {
-			if(minAcc < 0.6)
-				theirStrength += ai.empire.TotalMilitary;
-			else
-				theirStrength += fleets.totalStrength;
-		}
+		double own = sqrt(max(fleets.totalStrength, 0.0));
+		if(myMask & ai.empire.mask != 0)
+			ourStrength += own;
+		if(theirMask & ai.empire.mask != 0)
+			theirStrength += own;
 
 		if(theirStrength == 0)
 			return 10.0;
@@ -530,8 +492,8 @@ class Intelligence : AIComponent {
 				ai.print(" "+ai.pad(empIntel.empire.name, 16)
 						+ai.pad(" "+strdisplay(empIntel.getSeenStrength())
 						+" / "+strdisplay(empIntel.getPredictiveStrength()), 20)
-						+" defeatability "+toString(empIntel.defeatability(ai, this), 2)
-						+"   accuracy "+toString(empIntel.accuracy(ai, this), 2));
+						+" fleets "+int(empIntel.getMilitary(ai))+" ours "+int(sqrt(max(fleets.totalStrength, 0.0)))
+						+" icon "+empIntel.empire.MilitaryStrength+" ours "+ai.empire.MilitaryStrength);
 			}
 		}
 	}

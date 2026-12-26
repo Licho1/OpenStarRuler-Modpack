@@ -242,7 +242,14 @@ final class AIBehavior {
 	//How much stronger we need to be than someone to declare war out of hatred
 	double hatredWarOverkill = 0.5;
 	//How much stronger we need to be than someone to try to take them out in an aggressive war
-	double aggressiveWarOverkill = 1.5;
+	double aggressiveWarOverkill = 1.2;
+	//The same when we looked at this part of their systems in this time (in seconds), but saw less than this part of their fleets.
+	//When we may be strong enough, but looked at too little, we send scouts.
+	double blindWarOverkill = 1.5;
+	double warSeenPart = 0.5;
+	double warSeenTime = 600.0;
+	//Do not scout a system again before this time (in seconds)
+	double warScoutInterval = 120.0;
 	//How strong we need to be, compared to an empire that declared war on us, to attack it and not only defend
 	double counterattackOverkill = 1.0;
 	//How much stronger we want to be before we attack a system

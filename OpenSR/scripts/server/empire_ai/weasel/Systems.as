@@ -3,6 +3,7 @@ import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.Events;
 
 import empire_ai.weasel.searches;
+import empire_ai.weasel.EnemyMemory;
 
 import ai.events;
 
@@ -148,10 +149,10 @@ final class SystemAI {
 	void strengthCheck(AI& ai, double minInterval = 30.0) {
 		if(lastStrengthCheck + minInterval > gameTime)
 			return;
-		if(!visible && lastVisible < gameTime - 30.0)
+		if(!visibleNow(ai))
 			return;
 		lastStrengthCheck = gameTime;
-		enemyStrength = getTotalFleetStrength(obj, ai.enemyMask);
+		enemyStrength = getVisibleStrength(obj, ai.enemyMask, ai.empire);
 	}
 
 	void tick(AI& ai, Systems& systems, double time) {
