@@ -15,7 +15,7 @@ import empire_ai.weasel.Budget;
 import orders;
 import tractor_tow;
 from traits import getTraitID;
-import bool hasHostilePlanets(Empire@ owner, Region@ reg) from "orders.TowOrder";
+import tow_territory;
 
 //Name of the default design the AI builds as a tractor ship.
 const string SALVAGE_DESIGN = "Tractor";
@@ -146,7 +146,7 @@ class Salvage : AIComponent {
 			Region@ reg = sys.obj;
 			if(reg is null || reg.PlanetsMask & ai.mask != 0)
 				continue;
-			if(hasHostilePlanets(emp, reg))
+			if(getTerritoryOwner(emp, reg, false) !is null)
 				continue;
 			for(uint n = 0, ncnt = sys.artifacts.length; n < ncnt; ++n) {
 				if(isTowCargo(sys.artifacts[n]) && sys.artifacts[n].region is reg)

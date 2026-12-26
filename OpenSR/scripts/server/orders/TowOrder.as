@@ -2,6 +2,7 @@ import orders.Order;
 import systems;
 import regions.regions;
 import tractor_tow;
+import tow_territory;
 import artifacts;
 import orders.tow_spots;
 import saving;
@@ -10,6 +11,9 @@ import saving;
 const uint TOW_SEARCH_JUMPS = 6;
 //Seconds between searches for new cargo in auto-collect mode.
 const double TOW_SEARCH_INTERVAL = 10.0;
+//Seconds between checks whether the cargo is still wanted and the destination is still right,
+//in auto-collect mode.
+const double TOW_RECHECK_INTERVAL = 3.0;
 //Seconds to wait after a tractor beam activation before the order checks the beam again.
 //The activation is asynchronous; activating twice on the same object would release it.
 const double TOW_ACTIVATE_DELAY = 1.0;
@@ -128,10 +132,67 @@ bool hasHostilePlanets(Empire@ owner, Region@ reg) {
 	return false;
 }
 
+//Highest labor income of the own planets that can build mining bases, or -1 without such a planet.
+double getBestLabor(Empire@ owner) {
+	double best = -1;
+	for(uint i = 0, cnt = owner.planetCount; i < cnt; ++i) {
+		Planet@ pl = owner.planetList[i];
+		if(pl !is null && pl.valid && pl.owner is owner && pl.canBuildAsteroids)
+			best = max(best, pl.laborIncome);
+	}
+	return best;
+}
+
+//Whether the region has an own planet that can build mining bases and has the given labor income.
+bool hasLaborPlanet(Empire@ owner, Region@ reg, double labor) {
+	for(uint i = 0, cnt = reg.planetCount; i < cnt; ++i) {
+		Planet@ pl = reg.planets[i];
+		if(pl !is null && pl.valid && pl.owner is owner && pl.canBuildAsteroids && pl.laborIncome >= labor - 0.001)
+			return true;
+	}
+	return false;
+}
+
+//Whether Auto-collect takes cargo from the system. bestLabor is the result of getBestLabor;
+//it only matters for asteroids in own systems.
+bool isCollectRegion(Empire@ owner, Region@ reg, double bestLabor) {
+	if(reg.ExploredMask & owner.mask == 0)
+		return false;
+	//Artifacts in our own systems are home already. Asteroids there are moved to the planet with
+	//the most labor, unless they are already in that planet's system.
+	if(reg.PlanetsMask & owner.mask != 0 && (bestLabor < 0 || hasLaborPlanet(owner, reg, bestLabor)))
+		return false;
+	//Leave systems of other empires alone, in peace and in war. In a war, manual towing works there.
+	//In a system that we share with an enemy, the ship would be shot at.
+	return getTerritoryOwner(owner, reg, false) is null && !hasHostilePlanets(owner, reg);
+}
+
+//Whether Auto-collect takes the object from the system, if isCollectRegion allows the system.
+//Reservations and the strength of the ship are not checked here.
+bool isCollectCargo(Empire@ owner, Object@ cand, Region@ reg) {
+	if(!isTowCargo(cand) || cand.region !is reg)
+		return false;
+	if(reg.PlanetsMask & owner.mask != 0) {
+		//The target is chosen once, when the asteroid is collected. Do not move
+		//asteroids again that we delivered or that are parked at a builder planet.
+		if(!cand.isAsteroid || isParkedAtBuilder(cand, owner))
+			return false;
+	}
+	//Also leave objects where a tow order of the player has put them
+	if(isDeliveredBy(cand, owner) || isDeliveredByOther(cand, owner))
+		return false;
+	if(!cand.isVisibleTo(owner) && !cand.isKnownTo(owner))
+		return false;
+	if(cand.isAsteroid && cast<Asteroid>(cand).getAvailableCount() == 0 && cand.cargoTypes == 0)
+		return false;
+	return true;
+}
+
 //Tows an object with the ship's tractor beam.
 // - Tow: cargo and destination are given.
 // - Collect: cargo is given, the destination is the nearest system with own planets.
-// - Auto-collect: the order finds cargo and destination itself, again and again.
+// - Auto-collect: the order finds cargo and destination itself, again and again. On the way it
+//   checks both again, because planets can get a new owner and other ships can take the cargo.
 tidy class TowOrder : Order {
 	Object@ cargo;
 	vec3d dest;
@@ -160,6 +221,12 @@ tidy class TowOrder : Order {
 	//Offset of the held cargo from the ship (not saved, measured again after load).
 	vec3d cargoOffset;
 	bool hasCargoOffset = false;
+	//Auto-collect: planet the destination was chosen for (not saved, chosen again after load).
+	Planet@ destPlanet;
+	//Auto-collect: when the cargo and the destination are checked again (not saved).
+	double nextCheck = 0;
+	//Whether the beam has held the cargo already (not saved).
+	bool taken = false;
 
 	TowOrder(Object@ cargo, vec3d dest, bool hasDest, bool autoMode) {
 		@this.cargo = cargo;
@@ -292,6 +359,8 @@ tidy class TowOrder : Order {
 		@cargo = obj;
 		reserveTow(cargo);
 		descDelta = true;
+		taken = false;
+		nextCheck = gameTime + TOW_RECHECK_INTERVAL;
 	}
 
 	//After release the tractor beam puts the object back on its standard orbit around the star.
@@ -340,7 +409,8 @@ tidy class TowOrder : Order {
 	void release(Object& obj, int ablId, Object@ held) {
 		if(cargo !is null && cargo.valid && held is cargo && ablId != -1)
 			obj.activateAbilityFor(obj.owner, ablId, cargo);
-		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
+		if(held !is null)
+			nextActivate = gameTime + TOW_ACTIVATE_DELAY;
 		settleUntil = 0;
 		settleTries = 0;
 		hasCargoOffset = false;
@@ -350,6 +420,16 @@ tidy class TowOrder : Order {
 		if(autoMode)
 			hasDest = false;
 		stopMove(obj);
+	}
+
+	//Drop the cargo that the beam holds, and stop it when the beam has let it go.
+	void dropCargo(Object& obj, int ablId, Object@ held) {
+		Object@ released = cargo;
+		release(obj, ablId, held);
+		stopCargo(released);
+		@dropped = released;
+		dropStopped = false;
+		dropTime = gameTime + TOW_ACTIVATE_DELAY;
 	}
 
 	bool cargoStillValid(Object& obj) {
@@ -401,17 +481,30 @@ tidy class TowOrder : Order {
 		}
 
 		if(!hasDest) {
-			if(!findDestination(obj)) {
+			if(!chooseDestination(obj)) {
 				release(obj, ablId, held);
 				if(!autoMode)
 					return OS_COMPLETED;
 				return OS_BLOCKING;
 			}
-			updateAim();
 		}
 
 		if(gameTime < nextActivate)
 			return OS_BLOCKING;
+
+		if(held is cargo)
+			taken = true;
+		//After a load, first wait until the empire sees its surroundings again
+		if(nextCheck <= 0)
+			nextCheck = gameTime + TOW_RECHECK_INTERVAL;
+		if(autoMode && gameTime >= nextCheck && !recheckWork(obj, ablId, held))
+			return OS_BLOCKING;
+		//In peace the ship cannot take objects of another empire. The system or the asteroid can get
+		//a new owner, or a war can end, while the ship is on its way.
+		if(!autoMode && held !is cargo && getTowBlocker(obj.owner, cargo) !is null) {
+			release(obj, ablId, held);
+			return OS_COMPLETED;
+		}
 
 		if(held is cargo) {
 			//Carry the cargo to the destination
@@ -462,17 +555,11 @@ tidy class TowOrder : Order {
 					hasCargoOffset = false;
 					return OS_BLOCKING;
 				}
-				Object@ released = cargo;
-				markTowDelivered(released, obj.owner);
+				markTowDelivered(cargo, obj.owner);
 				//Keep the spot reserved until the released object is on its orbit
 				@droppedSpot = spot;
 				@spot = null;
-				release(obj, ablId, held);
-				stopCargo(released);
-				//Stop the cargo again once the beam has let it go
-				@dropped = released;
-				dropStopped = false;
-				dropTime = gameTime + TOW_ACTIVATE_DELAY;
+				dropCargo(obj, ablId, held);
 			}
 			return OS_BLOCKING;
 		}
@@ -507,6 +594,8 @@ tidy class TowOrder : Order {
 			return OS_BLOCKING;
 		stopMove(obj);
 		if(relSpeed > TOW_ENGAGE_SPEED)
+			return OS_BLOCKING;
+		if(autoMode && !recheckWork(obj, ablId, held))
 			return OS_BLOCKING;
 		obj.activateAbilityFor(obj.owner, ablId, cargo);
 		nextActivate = gameTime + TOW_ACTIVATE_DELAY;
@@ -552,7 +641,6 @@ tidy class TowOrder : Order {
 	//Auto-collect: find the nearest free asteroid or artifact outside our systems.
 	bool findWork(Object& obj) {
 		Empire@ owner = obj.owner;
-		uint mask = owner.mask;
 		int startSys = getSystemIndex(obj.position, obj.region);
 		if(startSys < 0)
 			return false;
@@ -560,10 +648,7 @@ tidy class TowOrder : Order {
 		array<array<int>> rings;
 		visitRings(startSys, rings);
 
-		//Asteroids in our own systems are also moved, to the planet with the most labor,
-		//unless they are already in that planet's system.
-		Planet@ labor = findLaborPlanet(owner, obj.position);
-		Region@ laborRegion = labor !is null ? labor.region : null;
+		double bestLabor = getBestLabor(owner);
 
 		//The most wanted kind of cargo wins, then the nearer ring of systems, then the nearer object
 		Object@ best;
@@ -575,40 +660,13 @@ tidy class TowOrder : Order {
 				if(sys is null)
 					continue;
 				Region@ reg = sys.object;
-				if(reg.ExploredMask & mask == 0)
-					continue;
-				//Artifacts in our own systems are home already; asteroids only in the labor planet's system.
-				bool ownSystem = reg.PlanetsMask & mask != 0;
-				if(ownSystem && (laborRegion is null || reg is laborRegion))
-					continue;
-				//Do not go into systems of empires we are at war with.
-				//Manual towing still works there.
-				if(hasHostilePlanets(owner, reg))
+				if(!isCollectRegion(owner, reg, bestLabor))
 					continue;
 
 				array<Object@>@ objs = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius));
 				for(uint n = 0, ncnt = objs.length; n < ncnt; ++n) {
 					Object@ cand = objs[n];
-					if(!isTowCargo(cand))
-						continue;
-					if(ownSystem) {
-						//The target is chosen once, when the asteroid is collected. Do not move
-						//asteroids again that we delivered or that are parked at a builder planet.
-						if(!cand.isAsteroid || isParkedAtBuilder(cand, owner))
-							continue;
-					}
-					//Also leave objects where a tow order of the player has put them
-					if(isDeliveredBy(cand, owner))
-						continue;
-					if(cand.region !is reg)
-						continue;
-					if(isTowReserved(cand))
-						continue;
-					if(isDeliveredByOther(cand, owner))
-						continue;
-					if(!cand.isVisibleTo(owner) && !cand.isKnownTo(owner))
-						continue;
-					if(cand.isAsteroid && cast<Asteroid>(cand).getAvailableCount() == 0 && cand.cargoTypes == 0)
+					if(isTowReserved(cand) || !isCollectCargo(owner, cand, reg))
 						continue;
 					if(getTowAccel(obj, getTowCargoMass(cand)) < TOW_MIN_ACCEL)
 						continue;
@@ -636,6 +694,67 @@ tidy class TowOrder : Order {
 		return true;
 	}
 
+	//Whether the cargo that the beam does not hold is still worth the way.
+	bool isStillWanted(Empire@ owner) {
+		Region@ reg = cargo.region;
+		if(taken) {
+			//The beam has lost the cargo on the way to the destination, so it can be anywhere,
+			//also between two systems. Go back for it, unless someone else has brought it home
+			//or it lies in a system of another empire.
+			return !isDeliveredBy(cargo, owner) && !isDeliveredByOther(cargo, owner)
+				&& getTerritoryOwner(owner, reg, false) is null && (reg is null || !hasHostilePlanets(owner, reg));
+		}
+		if(reg is null)
+			return false;
+		return isCollectRegion(owner, reg, cargo.isAsteroid ? getBestLabor(owner) : -1.0)
+			&& isCollectCargo(owner, cargo, reg);
+	}
+
+	//Whether cargo that was already picked up has to go somewhere else: the destination system has
+	//no own planet any more, or an artifact is in another system that has one now.
+	bool needsNewDestination(Empire@ owner) {
+		Region@ destReg = getRegion(currentDest);
+		if(destReg is null || destReg.PlanetsMask & owner.mask == 0)
+			return true;
+		Region@ reg = cargo.region;
+		return cargo.isArtifact && reg !is null && reg !is destReg && reg.PlanetsMask & owner.mask != 0;
+	}
+
+	//Auto-collect: check the cargo and the destination again.
+	//Returns false if the order has let the cargo go.
+	bool recheckWork(Object& obj, int ablId, Object@ held) {
+		nextCheck = gameTime + TOW_RECHECK_INTERVAL;
+		if(held !is cargo && !isStillWanted(obj.owner)) {
+			release(obj, ablId, held);
+			nextSearch = 0;
+			return false;
+		}
+		//The destination of an asteroid stays the same after it was picked up, also when another
+		//planet gets more labor.
+		if(taken && !needsNewDestination(obj.owner))
+			return true;
+		if(chooseDestination(obj))
+			return true;
+		if(held is cargo)
+			dropCargo(obj, ablId, held);
+		else
+			release(obj, ablId, held);
+		return false;
+	}
+
+	//Set the drop point for the cargo. An order that already goes to the right planet keeps its drop point.
+	bool chooseDestination(Object& obj) {
+		Planet@ pl = findDestination(obj);
+		if(pl is null)
+			return false;
+		if(hasDest && pl is destPlanet)
+			return true;
+		@destPlanet = pl;
+		settleTries = 0;
+		setDest(getTowDropPoint(pl, cargo.position));
+		return true;
+	}
+
 	//Own planet with the highest labor income that can build mining bases.
 	//With equal labor the planet nearer to the given point wins.
 	Planet@ findLaborPlanet(Empire@ owner, const vec3d& near) {
@@ -656,28 +775,25 @@ tidy class TowOrder : Order {
 		return best;
 	}
 
-	//Find the drop point for the cargo.
+	//Find the own planet that the cargo is brought to.
 	//Asteroids go to the own planet with the highest labor income that can build mining
 	//bases, because labor (and the ore it uses) is collected there.
 	//Artifacts, and asteroids when no planet can build, go to the nearest own planet.
-	bool findDestination(Object& obj) {
+	Planet@ findDestination(Object& obj) {
 		if(cargo is null)
-			return false;
+			return null;
 		uint mask = obj.owner.mask;
 		int startSys = getSystemIndex(cargo.position, cargo.region);
 		if(startSys < 0)
-			return false;
+			return null;
 
 		array<array<int>> rings;
 		visitRings(startSys, rings);
 
 		if(cargo.isAsteroid) {
 			Planet@ labor = findLaborPlanet(obj.owner, cargo.position);
-			if(labor !is null) {
-				dest = getTowDropPoint(labor, cargo.position);
-				hasDest = true;
-				return true;
-			}
+			if(labor !is null)
+				return labor;
 		}
 		bool wantConstruction = false;
 		Planet@ bestAny;
@@ -718,11 +834,6 @@ tidy class TowOrder : Order {
 				break;
 		}
 
-		Planet@ best = bestBuild !is null ? bestBuild : bestAny;
-		if(best is null)
-			return false;
-		dest = getTowDropPoint(best, cargo.position);
-		hasDest = true;
-		return true;
+		return bestBuild !is null ? bestBuild : bestAny;
 	}
 };

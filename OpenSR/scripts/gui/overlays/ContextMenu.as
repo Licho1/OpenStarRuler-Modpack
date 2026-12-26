@@ -12,7 +12,7 @@ import systems;
 import constructions;
 import tractor_tow;
 import build_options;
-from targeting.TowTarget import targetTow, findTowShip;
+from targeting.TowTarget import targetTow, findTowShip, getTowRefusal;
 
 import dialogs.MessageDialog;
 import dialogs.QuestionDialog;
@@ -1401,12 +1401,18 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 	}
 
 	//Towing with tractor beams
-	if(clicked !is null && isTowable(clicked)) {
+	Object@ towCargo = isTowable(clicked) ? @clicked : @selected;
+	string towRefusal = isTowable(towCargo) ? getTowRefusal(towCargo) : "";
+	if(towRefusal.length != 0) {
+		//The object belongs to another empire: say why it cannot be towed
+		addOption(menu, selected, clicked, towRefusal, NoTowShip());
+	}
+	else if(clicked !is null && isTowable(clicked)) {
 		//Clicked object is the cargo: pick a destination, the best free tractor ship tows it
 		addOption(menu, selected, clicked, format(locale::TOW_TO, formatObjectName(clicked)), TowTo(),
 				Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
 	}
-	if(selected !is null && clicked !is null && selected !is clicked && isTowable(selected)) {
+	if(selected !is null && clicked !is null && selected !is clicked && isTowable(selected) && getTowRefusal(selected).length == 0) {
 		//Selected object is the cargo: tow it to the clicked object with the best free tractor ship
 		Object@ nameObj = clickedRegion is null ? @clicked : @clickedRegion;
 		vec3d dest = getTowDropPoint(nameObj, selected.position);
@@ -1418,7 +1424,7 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 			addOption(menu, selected, clicked, locale::TOW_HERE_NONE, NoTowShip());
 	}
 	if(selected !is null && selected.owner is playerEmpire && hasTractorBeam(selected)) {
-		if(isTowable(clicked))
+		if(isTowable(clicked) && towRefusal.length == 0)
 			addOption(menu, selected, clicked, format(locale::TOW_COLLECT, formatObjectName(clicked)), CollectCargo(),
 					Sprite(spritesheet::ContextIcons, 0, Color(0x8bb800ff)));
 		else if(clicked is selected)

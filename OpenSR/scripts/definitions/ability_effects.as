@@ -11,6 +11,7 @@ from map_effects import MakePlanet, MakeStar;
 import listed_values;
 import orders;
 import attitudes;
+import tow_territory;
 #section server
 import util.target_search;
 from objects.Artifact import createArtifact;
@@ -832,6 +833,28 @@ class TargetFilterAllowTractor : TargetFilter {
 		if(targ.obj.isOrbital)
 			return true;
 		return false;
+	}
+
+	//Asteroids and artifacts of another empire cannot be taken in peace. The object that the beam
+	//holds stays valid: it can be carried on, and a second activation has to release it.
+	Empire@ getBlocker(const Ability@ abl, uint index, const Target@ targ) const {
+		if(index != uint(objTarget.integer) || targ.obj is null)
+			return null;
+		const Target@ held = objTarget.fromConstTarget(abl.targets);
+		if(held !is null && held.obj is targ.obj)
+			return null;
+		return getTowBlocker(abl.emp, targ.obj);
+	}
+
+	string getFailReason(const Ability@ abl, uint index, const Target@ targ) const override {
+		Empire@ blocker = getBlocker(abl, index, targ);
+		if(blocker !is null)
+			return format(locale::TOW_FORBIDDEN, blocker.name);
+		return getFailReason(abl.emp, index, targ);
+	}
+
+	bool isValidTarget(const Ability@ abl, uint index, const Target@ targ) const override {
+		return isValidTarget(abl.emp, index, targ) && getBlocker(abl, index, targ) is null;
 	}
 };
 

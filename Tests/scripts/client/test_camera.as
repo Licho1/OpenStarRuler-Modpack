@@ -26,6 +26,7 @@ from overlays.ContextMenu import openContextMenu;
 from tabs.tabbar import newTab, switchToTab, findTab;
 import tabs.Tab;
 from test_build_menu import startBuildMenuTest;
+import tow_territory;
 from test_order_size import startOrderSizeTest, startOrderSizeShowcase;
 from tabs.PlanetsTab import PlanetsTab, createPlanetsTab, PlanetModes;
 
@@ -37,6 +38,9 @@ double tipAt = 0.0;
 Object@ defensePlanet;
 double defenseAt = 0.0;
 GuiSkinElement@ shownTip;
+
+Object@ forbiddenObj;
+double forbiddenAt = 0.0;
 
 Object@ towObj;
 double towAt = 0.0;
@@ -131,6 +135,34 @@ void tick(double time) {
 		@defensePlanet = null;
 	}
 
+	// Right-click menu of an artifact in the system of another empire (tests/tow_territory.as):
+	// one line says why it cannot be towed
+	if(forbiddenObj !is null && gameTime >= forbiddenAt) {
+		clearSelection();
+		Empire@ blocker = getTowBlocker(playerEmpire, forbiddenObj);
+		GuiContextMenu@ menu;
+		if(openContextMenu(forbiddenObj))
+			@menu = cast<GuiContextMenu>(getGuiFocus());
+		if(blocker is null || menu is null)
+			testFail("no owner of the artifact (" + (blocker is null) + ") or no menu (" + (menu is null) + ")");
+		else {
+			menu.origin = vec2i(screenSize.x / 2 + 40, screenSize.y / 2 - 60);
+			menu.list.position = menu.origin;
+			@shownMenu = menu;
+			bool found = false, offered = false;
+			for(uint i = 0, cnt = menu.list.itemCount; i < cnt; ++i) {
+				string text = menu.list.getItem(i);
+				if(text == format(locale::TOW_FORBIDDEN, blocker.name))
+					found = true;
+				if(text.startswith("Tow "))
+					offered = true;
+			}
+			testCheck(found, "the menu says that the artifact belongs to " + blocker.name);
+			testCheck(!offered, "the menu does not offer a tow");
+		}
+		@forbiddenObj = null;
+	}
+
 	// Selected artifact or asteroid (tests/tow_button.as): the info bar has "Tow to..."
 	if(towObj !is null && gameTime >= towAt) {
 		testCheck(findTowTo(getRootGuiElement()) !is null, "info bar of the selected " + towObj.name + " has the Tow to... button");
@@ -202,6 +234,12 @@ void tick(double time) {
 			targetTow(obj);
 			testCheck(isTargeting(), "picking a drop point has started");
 		}
+		return;
+	}
+
+	if(testFilter.findFirst("tow_territory") >= 0 && obj.isArtifact) {
+		@forbiddenObj = obj;
+		forbiddenAt = gameTime + 0.5;
 		return;
 	}
 

@@ -3,6 +3,7 @@
 import abilities;
 import artifacts;
 import orders;
+import tow_territory;
 
 //A ship only counts as able to tow an object if its acceleration
 //with the object attached stays at least this high.
@@ -70,6 +71,14 @@ bool isTowable(Object@ obj) {
 	if(obj is null || !obj.valid)
 		return false;
 	return obj.isAsteroid || obj.isArtifact;
+}
+
+//Whether the ship may take the object with its beam, or holds it already.
+bool canTakeCargo(Object@ ship, Object@ cargo) {
+	if(getTowBlocker(ship.owner, cargo) is null)
+		return true;
+	bool disabled = false;
+	return getTractorHeld(ship, getTractorAbilityId(ship), disabled) is cargo;
 }
 
 double getTowCargoMass(Object@ obj) {
