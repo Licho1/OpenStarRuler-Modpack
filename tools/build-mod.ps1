@@ -53,26 +53,6 @@ function Invoke-Git {
 	return $res
 }
 
-# Markdown subset -> Steam BBCode: "# h", "- item", "**bold**", plain lines.
-function ConvertTo-BBCode([string[]]$lines) {
-	$res = New-Object System.Collections.Generic.List[string]
-	$inList = $false
-	foreach ($line in $lines) {
-		$l = $line.TrimEnd()
-		$l = [regex]::Replace($l, '\*\*(.+?)\*\*', '[b]$1[/b]')
-		if ($l -match '^- (.*)$') {
-			if (-not $inList) { $res.Add("[list]"); $inList = $true }
-			$res.Add("[*]" + $Matches[1])
-			continue
-		}
-		if ($inList) { $res.Add("[/list]"); $inList = $false }
-		if ($l -match '^#+ (.*)$') { $res.Add("[h1]" + $Matches[1] + "[/h1]") }
-		else { $res.Add($l) }
-	}
-	if ($inList) { $res.Add("[/list]") }
-	return $res
-}
-
 # Files to copy, relative to OpenSR\
 $skip = @("modinfo.txt", "logo.png")
 if (-not $Standalone) { $skip += "credits.md" }
@@ -105,6 +85,19 @@ $files = $files | Where-Object { $skip -notcontains $_ } | Sort-Object -Unique
 $dirty = Invoke-Git status --porcelain -- OpenSR Mod
 if ($dirty) { Write-Warning "Uncommitted changes in OpenSR\ or Mod\ are included in the build." }
 
+# Version and description. Checked before the old build is deleted, so an error here keeps it.
+. (Join-Path $PSScriptRoot "changelog.ps1")
+. (Join-Path $PSScriptRoot "description.ps1")
+$changelog = Join-Path $modCfgDir "changelog.md"
+$version = Get-ReleasedVersion $changelog
+if ((Get-UnreleasedLines $changelog).Count) { $version = if ($version) { "$version+dev" } else { "dev" } }
+$desc = Get-WorkshopDescription $modCfgDir $version
+$descLength = ($desc -join "`n").Length
+# Only a warning, because the game also loads a mod with a longer description.
+# publish-mod.ps1 stops on it.
+$problem = Get-DescriptionLengthProblem ($desc -join "`n")
+if ($problem) { Write-Warning $problem }
+
 # Build
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -114,15 +107,6 @@ foreach ($f in $files) {
 	Copy-Item (Join-Path $src $f) $to
 }
 
-. (Join-Path $PSScriptRoot "changelog.ps1")
-$changelog = Join-Path $modCfgDir "changelog.md"
-$version = Get-ReleasedVersion $changelog
-if ((Get-UnreleasedLines $changelog).Count) { $version = if ($version) { "$version+dev" } else { "dev" } }
-$desc = @("[b]Version $version[/b]", "") + (ConvertTo-BBCode (Get-Content (Join-Path $modCfgDir "description.md") -Encoding UTF8))
-if ($desc -match '>>') { throw "description.md must not contain '>>' (it ends the modinfo block)." }
-# Steam keeps at most 8000 characters of a Workshop description (k_cchPublishedDocumentDescriptionMax).
-$descLength = ($desc -join "`n").Length
-if ($descLength -gt 8000) { throw "The description is $descLength characters long; the Steam Workshop keeps only 8000. Shorten Mod\description.md." }
 $modinfo = @("Name: $($cfg.Name)", "Description: <<")
 $modinfo += $desc | ForEach-Object { "`t$_" }
 $modinfo += ">>"
@@ -135,7 +119,7 @@ if ($Standalone) { Copy-Item (Join-Path $repo "COPYING.md") (Join-Path $out "COP
 if ($cfg.WorkshopId) { Set-Content -Path (Join-Path $out ".steam") -Value $cfg.WorkshopId -NoNewline -Encoding ASCII }
 
 $kind = if ($Standalone) { "standalone" } else { "derives from '$($cfg.Parent)' at $($cfg.ParentCommit.Substring(0, 7))" }
-Write-Host "Built $out (version $version, $($files.Count) files, $kind, description $descLength of 8000 characters)"
+Write-Host "Built $out (version $version, $($files.Count) files, $kind, description $descLength of $maxDescriptionLength characters)"
 
 if ($Install) {
 	$target = Join-Path $ProfileModsDir $cfg.Folder

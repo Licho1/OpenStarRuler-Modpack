@@ -6,8 +6,10 @@
 - Every such change also updates `Mod/description.md` in the same PR. It is the Workshop page
   and lists every change of Licho's Edition against the OpenSR Modpack, grouped by topic,
   in a readable form for players: a bold short phrase, then one or two plain sentences on
-  what the player gets. Bug fixes belong there too. Keep it under 8000 characters (Steam limit,
-  the build checks it).
+  what the player gets. Bug fixes belong there too. Keep it under 8000 characters as
+  BBCode (Steam limit). The file itself is about 300 characters shorter than that: look at
+  "description N of 8000" in the output of `tools/build-mod.ps1`. The `Release notes` check
+  fails above the limit.
 - Exceptions go into the PR title (it becomes the commit subject of the squash merge):
   `[no changelog]` when players do not notice the change, `[no description]` when the
   Workshop page needs no change (for example a fix of a feature that was not released yet).

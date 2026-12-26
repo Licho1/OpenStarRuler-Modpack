@@ -13,6 +13,8 @@
      copies it to WorkshopId in Mod\mod.psd1. Commit that change: every later upload
      then updates the same item, so subscribers get the update.
 
+  Stops before the upload when the description is longer than Steam keeps (8000 characters).
+
   -DryRun writes item.vdf and prints it, without SteamCMD.
 
   -Release makes a new version: it renames "# Unreleased" in Mod\changelog.md to the next
@@ -59,6 +61,7 @@ $cfgPath = Join-Path $modCfgDir "mod.psd1"
 $cfg = Import-PowerShellDataFile $cfgPath
 $appId = "282590"
 . (Join-Path $PSScriptRoot "changelog.ps1")
+. (Join-Path $PSScriptRoot "description.ps1")
 $changelog = Join-Path $modCfgDir "changelog.md"
 $changelogBefore = [IO.File]::ReadAllText($changelog)
 $released = $false
@@ -91,6 +94,8 @@ $modinfo = Get-Content (Join-Path $content "modinfo.txt") -Encoding UTF8
 $start = [Array]::IndexOf($modinfo, "Description: <<")
 $end = [Array]::IndexOf($modinfo, ">>")
 $description = ($modinfo[($start + 1)..($end - 1)] | ForEach-Object { $_ -replace "^`t", "" }) -join "`n"
+$problem = Get-DescriptionLengthProblem $description
+if ($problem) { throw $problem }
 
 if (-not $ChangeNote) {
 	$lines = Get-Content (Join-Path $modCfgDir "changelog.md") -Encoding UTF8

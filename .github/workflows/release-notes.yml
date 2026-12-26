@@ -4,7 +4,8 @@
 # Exceptions go into the PR title, which becomes the commit subject of a squash merge:
 #   [no changelog]    players do not notice the change (skips both files)
 #   [no description]  the change does not change what the Workshop page says
-# tools/publish-mod.ps1 -Release runs the same check on master before a release.
+# The Workshop description must also fit into the Steam limit (tools/description.ps1).
+# tools/publish-mod.ps1 -Release runs the same checks on master before a release.
 name: Release notes
 
 on:
@@ -18,6 +19,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check the length of the Workshop description
+        shell: pwsh
+        run: |
+          . ./tools/changelog.ps1
+          . ./tools/description.ps1
+          $version = "$(Get-ReleasedVersion Mod/changelog.md)+dev"
+          $text = (Get-WorkshopDescription Mod $version) -join "`n"
+          $problem = Get-DescriptionLengthProblem $text
+          if ($problem) { Write-Host "::error::$problem"; exit 1 }
+          Write-Host "Description: $($text.Length) of $maxDescriptionLength characters"
       - name: Check changelog and description
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
