@@ -5,6 +5,9 @@ import collections, glob, re, statistics, sys
 rows = collections.defaultdict(dict)  # (file, emp, minute) -> values
 galaxy = collections.defaultdict(dict)
 events = collections.Counter()
+artifacts = collections.Counter()  # (type, minute)
+fleets = []  # one entry per fleet and sample
+reasons = collections.Counter()  # why an enemy system was not attacked
 KINDS = [('research bought', 'Purchase research:'), ('research, second cost', 'Attempt secondary research:'), ('artifact used', 'Activate artifact'),
 	('new fleet ordered', 'Ordering a new fleet'), ('war declared', 'Declar.* war '), ('attack planned', 'PLAN: value'), ('raid planned', 'PLAN RAID'),
 	('nothing to develop', 'Develop ran out'), ('capture', 'BATTLE: Capture')]
@@ -18,12 +21,23 @@ for f in files:
 			if m[2] == 'MAP':
 				galaxy[f, minute] = v
 				continue
+			if m[2] == 'ART':
+				artifacts[m[3].split()[0], minute] += 1
+				continue
+			if m[2] == 'FLT':
+				if minute >= 45 and rows[f, v['emp'], minute].get('ECO.wars', '-') != '-':
+					fleets.append(v)
+				continue
 			row = rows[f, v.pop('emp'), minute]
 			for k, x in v.items():
 				row[m[2] + '.' + k] = x
 			continue
 		m = re.match(r'\s*(\d+):(\d+):(\d+) \[(\d+): .*? AI\]', l)
 		if m:
+			p = re.search(r'NO PLAN: stop (\d) .* supply (\d+) of (\d+) others', l)
+			if p:
+				stop, need, have = map(int, p.groups())
+				reasons['fleets too far away' if stop == 0 and have == 0 else 'not enough supplies' if stop == 0 else 'chance to win too low' if stop == 1 else 'not worth it'] += 1
 			for name, text in KINDS:
 				if re.search(text, l):
 					events[name, (int(m[1]) * 60 + int(m[2])) // 15 * 15] += 1
@@ -59,3 +73,22 @@ empires = max(len({k[:2] for k in rows}), 1)
 print(' ' * 22 + ''.join('%9d' % s for s in starts))
 for name, _ in KINDS:
 	print('%-22s' % name + ''.join('%9.1f' % (events[name, s] / empires) for s in starts))
+
+if fleets:
+	def share(test):
+		return '%4.0f%%' % (100 * statistics.mean([bool(test(v)) for v in fleets]))
+	def filled(v):
+		return (int(v['used']) - int(v['ghost']) - int(v['ordered'])) / max(int(v['slots']), 1)
+	print('\nFleets of empires at war after minute 45: %d samples' % len(fleets))
+	print('without orders         ', share(lambda v: v['orders'] == '0'))
+	print('  and full             ', share(lambda v: v['orders'] == '0' and v['fight'] == '0' and int(v['supply']) >= 95 and filled(v) >= 0.95))
+	print('supplies under 75 %    ', share(lambda v: int(v['supply']) < 75))
+	print('under 90 % of supports ', share(lambda v: filled(v) < 0.9))
+if reasons:
+	print('\nWhy enemy systems were not attacked')
+	for k, n in reasons.most_common():
+		print('%-24s%4.0f%%' % (k, 100 * n / sum(reasons.values())))
+if artifacts:
+	print('\nArtifacts on the map' + ''.join('%9d' % m for m in marks))
+	for k in sorted({k[0] for k in artifacts}, key=lambda k: -artifacts[k, marks[-1]]):
+		print('%-20s' % k + ''.join('%9d' % artifacts[k, m] for m in marks))
