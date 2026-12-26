@@ -176,7 +176,24 @@ bool canOfferStation(Object& builder, const Design@ dsg) {
 }
 // }}}
 
-// {{{ Asteroids and terraforming
+// {{{ Retrofit, asteroids and terraforming
+//Price of a retrofit of the whole fleet at this builder, -1 when there is nothing to retrofit.
+int getRetrofitPrice(Object& builder, Object& leader) {
+	int cost = leader.getRetrofitCost();
+	if(cost >= 0)
+		cost *= builder.constructionCostMod;
+	return cost;
+}
+
+bool canOfferRetrofit(Object& builder, Object& leader) {
+	int price = getRetrofitPrice(builder, leader);
+	if(price < 0 || !canAfford(builder.owner, price) || !hasLaborFor(builder, leader.getRetrofitLabor()))
+		return false;
+	//The special costs of the flagship. The server also takes them for each support ship.
+	Ship@ ship = cast<Ship>(leader);
+	return ship is null || canPayDesignCosts(builder, ship.blueprint.design.mostUpdated().newest().mostUpdated());
+}
+
 bool isBaseQueuedAt(Object@ builder, Asteroid& asteroid) {
 	if(builder is null || !builder.valid || !builder.hasConstruction || builder.constructionCount == 0)
 		return false;

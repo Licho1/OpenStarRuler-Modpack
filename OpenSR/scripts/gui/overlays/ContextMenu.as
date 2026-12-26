@@ -1301,10 +1301,9 @@ bool openContextMenu(Object& clicked, Object@ selected = null) {
 			}
 
 			if(constructAt.hasConstruction && constructAt.canBuildShips) {
-				int cost = selected.getRetrofitCost();
-				double labor = selected.getRetrofitLabor();
-				if(cost >= 0 && canAfford(playerEmpire, double(cost) * constructAt.constructionCostMod)
-						&& hasLaborFor(constructAt, labor)) {
+				if(canOfferRetrofit(constructAt, selected)) {
+					int cost = getRetrofitPrice(constructAt, selected);
+					double labor = selected.getRetrofitLabor();
 					addOption(menu, selected, clicked, format(locale::RETROFIT_OPTION, formatMoney(cost), standardize(labor, true)), RetrofitOption(constructAt, constructFrom));
 				}
 			}

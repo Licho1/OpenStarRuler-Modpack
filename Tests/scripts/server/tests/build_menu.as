@@ -13,6 +13,9 @@ import attributes;
 import systems;
 import object_creation;
 import regions.regions;
+import util.design_export;
+import util.design_resize;
+import design_settings;
 import int getUnlockTag(const string& ident, bool create = true) from "unlock_tags";
 import Asteroid@ createAsteroid(const vec3d&, Region@ region = null, bool delay = false) from "objects.Asteroid";
 
@@ -137,9 +140,18 @@ Orbital@ engine;
 double incomeBefore = 0.0;
 double storedAt = 0.0;
 double storedTime = 0.0;
-double rateWith = 0.0;
 double shownRate = 0.0;
 double shownRaw = 0.0;
+double lastStored = 0.0;
+
+//The empire adds its income in larger steps than one tick of the test. Measuring from one
+//step to another gives the exact rate. True in the first tick after a step.
+bool energyChanged() {
+	double stored = playerEmpire.EnergyStored;
+	bool changed = lastStored > 0 && stored != lastStored;
+	lastStored = stored;
+	return changed;
+}
 array<double> temperatures;
 array<double> amounts;
 uint starIndex = 0;
@@ -238,42 +250,35 @@ bool test_energy_equals_stored(double elapsed) {
 			playerEmpire.modAttribute(EA_EnergyGenerationFactor, AC_Multiply, 1.5);
 			setEnergy(playerEmpire.FreeEnergyStorage + 400.0);
 			@engine = createOrbital(besideHome(), getOrbitalModule(ENGINE), playerEmpire);
-			gameSpeed = 10.0;
+			gameSpeed = 5.0;
 			next(elapsed);
 		break;
 		case 1:
-			if(inStep < 5.0)
+			if(inStep < 5.0) {
+				lastStored = 0.0;
 				return false;
-			setEnergy(playerEmpire.FreeEnergyStorage + 400.0);
-			storedAt = playerEmpire.EnergyStored;
+			}
+			if(!energyChanged())
+				return false;
+			storedAt = lastStored;
 			storedTime = gameTime;
 			shownRaw = getOrbitalEnergy(engine);
 			shownRate = shownRaw * getEnergyFactor(playerEmpire);
 			next(elapsed);
 		break;
-		case 2:
-			if(inStep < 40.0)
+		case 2: {
+			if(!energyChanged() || inStep < 40.0)
 				return false;
-			rateWith = (playerEmpire.EnergyStored - storedAt) / (gameTime - storedTime);
-			engine.destroy();
-			next(elapsed);
-		break;
-		case 3:
-			if(inStep < 5.0)
-				return false;
-			setEnergy(playerEmpire.FreeEnergyStorage + 400.0);
-			storedAt = playerEmpire.EnergyStored;
-			storedTime = gameTime;
-			next(elapsed);
-		break;
-		case 4: {
-			if(inStep < 40.0)
-				return false;
-			double rateWithout = (playerEmpire.EnergyStored - storedAt) / (gameTime - storedTime);
-			double measured = rateWith - rateWithout;
-			testLog("raw " + shownRaw + ", shown " + shownRate + ", measured " + measured);
+			//The homeworld has no other energy income, so everything comes from the engine
+			testCheck(near(playerEmpire.EnergyIncome, shownRaw * playerEmpire.EnergyGenerationFactor, 0.0001) && playerEmpire.EnergyUse == 0, "the engine is the only source of energy");
+			double measured = (lastStored - storedAt) / (gameTime - storedTime);
+			double shownAfter = shownRaw * getEnergyFactor(playerEmpire);
+			testLog("raw " + shownRaw + ", shown " + shownRate + " to " + shownAfter + ", measured " + measured);
 			testCheck(!near(shownRate, shownRaw * 1.5, 0.02), "the storage penalty changes the number");
-			testCheck(near(measured, shownRate, shownRate * 0.05), "stored energy grows by " + measured + ", shown " + shownRate);
+			//The penalty grows a little while the energy is stored
+			testCheck(measured <= shownRate * 1.01 && measured >= shownAfter * 0.99, "stored energy grows by " + measured
+				+ ", shown " + shownRate + " to " + shownAfter);
+			engine.destroy();
 			playerEmpire.modAttribute(EA_EnergyGenerationFactor, AC_Multiply, 1.0 / 1.5);
 			setEnergy(0);
 			return finish();
@@ -609,6 +614,146 @@ bool test_offer_matches_server(double elapsed) {
 				return false;
 			nextOrder(elapsed);
 		break;
+	}
+	return false;
+}
+// }}}
+
+// {{{ Prices of terraforming and retrofits
+Planet@ target;
+const ResourceType@ cheapest;
+int limitPrice = 0;
+
+//Finds the smallest budget that is enough for this price, with everything that the empire can
+//borrow. Sets this budget, or one that is 1 too small.
+void setPayable(int amount, bool enough) {
+	int low = -RICH, high = RICH;
+	while(low < high) {
+		int mid = low + (high - low) / 2;
+		setMoney(mid);
+		if(playerEmpire.canPay(amount))
+			high = mid;
+		else
+			low = mid + 1;
+	}
+	setMoney(enough ? low : low - 1);
+	testCheck(playerEmpire.canPay(amount) == enough, "budget " + playerEmpire.RemainingBudget + " for the price " + amount);
+}
+
+Object@ getFlagship() {
+	for(uint i = 0, cnt = playerEmpire.fleetCount; i < cnt; ++i) {
+		Ship@ ship = cast<Ship>(playerEmpire.fleets[i]);
+		if(ship !is null && ship.valid && ship.region is getHome().region)
+			return ship;
+	}
+	return null;
+}
+
+//The menu and the server draw the line at the same price
+bool test_prices_match_server(double elapsed) {
+	Planet@ home = getHome();
+	if(home is null)
+		return elapsed > 30.0;
+	Region@ region = home.region;
+	double inStep = elapsed - stepAt;
+	switch(step) {
+		case 0: {
+			if(elapsed < 2.0)
+				return false;
+			prepare();
+			clearQueue(home);
+			home.canTerraform = true;
+			home.multConstructionCostMod(0.7);
+			home.modTerraformCostMod(0.3);
+			for(uint i = 0, cnt = region.planetCount; i < cnt && target is null; ++i) {
+				if(region.planets[i] !is home)
+					@target = region.planets[i];
+			}
+			testCheck(target !is null, "a second planet in the home system");
+			if(target is null)
+				return finish();
+			@target.owner = playerEmpire;
+			next(elapsed);
+		} break;
+		case 1:
+			if(inStep < 2.0)
+				return false;
+			for(uint i = 0, cnt = getResourceCount(); i < cnt; ++i) {
+				auto@ type = getResource(i);
+				if(type.terraformLabor <= 0 || !type.canTerraform(home, target))
+					continue;
+				if(cheapest is null || type.terraformCost < cheapest.terraformCost)
+					@cheapest = type;
+			}
+			testCheck(cheapest !is null, "a resource for terraforming");
+			if(cheapest is null)
+				return finish();
+			limitPrice = getTerraformPrice(home, cheapest, 1.0);
+			testLog("terraforming to " + cheapest.name + " costs " + limitPrice + ", the base price is " + cheapest.terraformCost);
+			setPayable(limitPrice, false);
+			testCheck(!canOfferTerraform(home, target, 1.0), "terraforming is not offered with 1 too little");
+			home.startTerraform(target, cheapest.id);
+			next(elapsed);
+		break;
+		case 2:
+			if(inStep < 1.0)
+				return false;
+			testCheck(home.constructionCount == 0, "the server refuses terraforming with 1 too little");
+			clearQueue(home);
+			setPayable(limitPrice, true);
+			testCheck(canOfferTerraform(home, target, 1.0), "terraforming is offered with the exact price");
+			home.startTerraform(target, cheapest.id);
+			next(elapsed);
+		break;
+		case 3: {
+			if(inStep < 1.0)
+				return false;
+			testCheck(home.constructionCount == 1, "the server accepts terraforming with the exact price");
+			clearQueue(home);
+
+			//A larger version of the design of the flagship
+			Object@ fleet = getFlagship();
+			testCheck(fleet !is null, "a flagship in the home system");
+			if(fleet is null)
+				return finish();
+			const Design@ old = cast<Ship>(fleet).blueprint.design.mostUpdated();
+			testCheck(!canOfferRetrofit(home, fleet), "no retrofit without a newer design");
+			DesignDescriptor desc;
+			resizeDesign(old, int(old.size) * 2, desc);
+			desc.name = old.name;
+			testCheck(playerEmpire.changeDesign(old, makeDesign(desc), old.cls), "design " + old.name + " edited");
+			next(elapsed);
+		} break;
+		case 4: {
+			if(inStep < 1.0)
+				return false;
+			Object@ fleet = getFlagship();
+			limitPrice = getRetrofitPrice(home, fleet);
+			testLog("the retrofit costs " + limitPrice + ", without the cost bonus " + fleet.getRetrofitCost());
+			testCheck(limitPrice > 0 && limitPrice != fleet.getRetrofitCost(), "the planet changes the price of a retrofit");
+			setPayable(limitPrice, false);
+			testCheck(!canOfferRetrofit(home, fleet), "a retrofit is not offered with 1 too little");
+			fleet.retrofitFleetAt(home);
+			next(elapsed);
+		} break;
+		case 5: {
+			if(inStep < 1.0)
+				return false;
+			Object@ fleet = getFlagship();
+			testCheck(home.constructionCount == 0, "the server refuses a retrofit with 1 too little");
+			clearQueue(home);
+			setPayable(limitPrice, true);
+			testCheck(canOfferRetrofit(home, fleet), "a retrofit is offered with the exact price");
+			fleet.retrofitFleetAt(home);
+			next(elapsed);
+		} break;
+		case 6:
+			if(inStep < 1.0)
+				return false;
+			testCheck(home.constructionCount == 1, "the server accepts a retrofit with the exact price");
+			clearQueue(home);
+			setMoney(RICH);
+			return finish();
 	}
 	return false;
 }
