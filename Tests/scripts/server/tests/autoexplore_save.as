@@ -1,7 +1,8 @@
-// Auto-explore in a saved game. Needs two runs with the same profile folder:
-//   .\tools\run-tests.ps1 -Filter autoexplore_save.save -ProfileDir <dir>
-//   .\tools\run-tests.ps1 -Filter autoexplore_save.loaded -ProfileDir <dir> -LoadSave autoexplore
-// In a run of all tests both tests do nothing.
+// Auto-explore in a saved game. tools/run-tests.ps1 starts these two games one after another,
+// with the same profile folder:
+// @run save
+// @run loaded -LoadSave autoexplore
+// In one game with other tests (-OneGame) both tests do nothing.
 import systems;
 import orders;
 import saving;

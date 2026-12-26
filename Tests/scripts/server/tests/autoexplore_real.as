@@ -1,12 +1,24 @@
 // Auto-explore in the normal generated galaxy, without test setup in the systems.
 // Every anomaly in a system the scout visited must be scanned, unless the system
-// has hostile armed ships or stations.
+// has hostile armed ships or stations. In a foggy system (a nebula) that is not searched yet,
+// this holds for the anomalies that the empire knows: the others are only seen from close by,
+// and scouts search such a system last (tests/autoexplore_idle.as checks the search).
 import object_creation;
 import systems;
 import orders;
 from empire import Creeps;
+from orders.AutoExploreOrder import isFoggySystem;
+
+// Game seconds in which the scout visits systems.
+const double VISIT_TIME = 900.0;
+// Then it gets time to come back: it can fly through a system on its way to another one, and it
+// stays away from an anomaly for up to 600 s when a guard was there (SKIP_TIME_MAX).
+const double RETURN_TIME = 800.0;
 
 Ship@ realScout;
+bool visiting = true;
+double visitEnd = 0.0;
+double nextCheck = 0.0;
 bool realOrdered = false;
 double realNextLog = 0.0;
 array<Region@> visited;
@@ -42,17 +54,41 @@ array<Anomaly@>@ anomaliesIn(Region& reg) {
 	return result;
 }
 
+// Whether the scout has to scan this anomaly and has not done it yet.
+bool isOpen(Anomaly& anom, Region& reg) {
+	if(anom.getEmpireProgress(playerEmpire) >= 1.f || realHostiles(reg))
+		return false;
+	bool unsearched = isFoggySystem(reg) && reg.SweptMask.value & playerEmpire.mask == 0;
+	return !unsearched || anom.isKnownTo(playerEmpire);
+}
+
+uint countOpen() {
+	uint count = 0;
+	for(uint i = 0, cnt = visited.length; i < cnt; ++i) {
+		array<Anomaly@>@ list = anomaliesIn(visited[i]);
+		for(uint j = 0, jcnt = list.length; j < jcnt; ++j) {
+			if(isOpen(list[j], visited[i]))
+				++count;
+		}
+	}
+	return count;
+}
+
+Ship@ spawnRealScout() {
+	Planet@ planet = playerEmpire.planetList[0];
+	return createShip(planet.position + vec3d(planet.radius + 100.0, 0, 0), playerEmpire.getDesign("Scout"), playerEmpire, free=true);
+}
+
 bool test_scans_anomalies_in_visited_systems(double elapsed) {
 	if(realScout is null) {
 		if(playerEmpire.planetCount == 0)
 			return elapsed > 10.0;
-		Planet@ planet = playerEmpire.planetList[0];
 		const Design@ dsg = playerEmpire.getDesign("Scout");
 		testCheck(dsg !is null, "player has the Scout design");
 		if(dsg is null)
 			return true;
-		@realScout = createShip(planet.position + vec3d(planet.radius + 100.0, 0, 0), dsg, playerEmpire, free=true);
-		gameSpeed = 10.0;
+		@realScout = spawnRealScout();
+		gameSpeed = 20.0;
 		return false;
 	}
 	if(!realOrdered) {
@@ -63,7 +99,7 @@ bool test_scans_anomalies_in_visited_systems(double elapsed) {
 		return false;
 	}
 
-	if(realScout.valid && realScout.region !is null && realScout.region !is lastRegion) {
+	if(visiting && realScout.valid && realScout.region !is null && realScout.region !is lastRegion) {
 		@lastRegion = realScout.region;
 		int index = -1;
 		for(uint i = 0, cnt = visited.length; i < cnt; ++i) {
@@ -98,11 +134,34 @@ bool test_scans_anomalies_in_visited_systems(double elapsed) {
 	}
 	else if(shotState == 1 && elapsed - shotAt > 3.0) {
 		testScreenshot("autoexplore_scanning_debris");
-		gameSpeed = 10.0;
+		gameSpeed = 20.0;
 		shotState = 2;
 	}
-	if(elapsed < 900.0 && realScout.valid)
-		return false;
+	if(visiting) {
+		if(elapsed < VISIT_TIME && realScout.valid)
+			return false;
+		visiting = false;
+		visitEnd = elapsed;
+		// The scout takes the nearest target, so new systems would keep it from coming back
+		for(uint i = 0, cnt = systemCount; i < cnt; ++i)
+			getSystem(i).object.SeenMask |= playerEmpire.mask;
+		testLog("t=" + int(elapsed) + " no new systems from now on, open anomalies: " + countOpen());
+	}
+	if(elapsed < visitEnd + RETURN_TIME) {
+		if(elapsed < nextCheck)
+			return false;
+		nextCheck = elapsed + 5.0;
+		uint open = countOpen();
+		if(open != 0) {
+			if(!realScout.valid) {
+				testLog("t=" + int(elapsed) + " the scout is lost, another one scans the last " + open + " anomalies");
+				@realScout = spawnRealScout();
+				realOrdered = false;
+			}
+			return false;
+		}
+	}
+	testLog("t=" + int(elapsed) + " end, open anomalies: " + countOpen());
 
 	// Report and check every visited system with anomalies
 	uint total = 0, scanned = 0, missed = 0;
@@ -112,6 +171,7 @@ bool test_scans_anomalies_in_visited_systems(double elapsed) {
 		if(list.length == 0)
 			continue;
 		bool hostile = realHostiles(reg);
+		bool unsearched = isFoggySystem(reg) && reg.SweptMask.value & playerEmpire.mask == 0;
 		for(uint j = 0, jcnt = list.length; j < jcnt; ++j) {
 			Anomaly@ anom = list[j];
 			++total;
@@ -119,11 +179,11 @@ bool test_scans_anomalies_in_visited_systems(double elapsed) {
 			if(done)
 				++scanned;
 			string info = reg.name + ": " + anom.name + " scanned=" + done + " known=" + anom.isKnownTo(playerEmpire)
-				+ " hostiles=" + hostile + " fromCenter=" + int(anom.position.distanceTo(reg.position))
+				+ " hostiles=" + hostile + " unsearched nebula=" + unsearched + " fromCenter=" + int(anom.position.distanceTo(reg.position))
 				+ " radius=" + int(reg.radius);
 			testLog(info);
 			// The system the scout is in at the end may still be in progress
-			if(!done && !hostile && reg !is realScout.region) {
+			if(isOpen(anom, reg) && reg !is realScout.region) {
 				++missed;
 				testFail("not scanned: " + info);
 			}

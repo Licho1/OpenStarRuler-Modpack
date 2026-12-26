@@ -114,6 +114,8 @@ bool test_objects_at_one_planet_do_not_overlap(double elapsed) {
 	if(!spacingShot && elapsed - spacingDone > 60.0) {
 		testScreenshot("tow_spacing_planet");
 		spacingShot = true;
+		//From here on nothing happens except that the planet moves on its orbit
+		gameSpeed = 30.0;
 	}
 	//The planet moves several hundred units in this time
 	if(elapsed - spacingDone < 1500.0)

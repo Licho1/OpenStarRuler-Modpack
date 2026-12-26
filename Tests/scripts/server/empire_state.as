@@ -1,6 +1,6 @@
 // A known state of the player's empire for one test.
 //
-// All tests of a run share one game, so money, labor and orbitals of earlier tests are still
+// The tests of one file share one game, so money, labor and orbitals of earlier tests are still
 // there. A test calls takeEmpireState() before it starts and restoreEmpireState() when it ends:
 // then it does not depend on earlier tests and does not change later ones.
 import orbitals;

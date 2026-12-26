@@ -163,8 +163,12 @@ bool stopPlayerTest() {
 	gameSpeed = 1.0;
 	playerEmpire.Homeworld.modLaborIncome(-laborChange);
 	array<Object@> ships;
-	for(uint i = 0, cnt = fleet.supportCount; i < cnt; ++i)
-		ships.insertLast(fleet.supportShip[i]);
+	for(uint i = 0, cnt = fleet.supportCount; i < cnt; ++i) {
+		//A ship can leave the fleet between the two calls
+		Object@ ship = fleet.supportShip[i];
+		if(ship !is null)
+			ships.insertLast(ship);
+	}
 	for(uint i = 0; i < ships.length; ++i)
 		ships[i].destroy();
 	if(fleet.valid)

@@ -14,9 +14,17 @@
   The engine is started with --profile-mods-only, so only these two mods exist.
   This works from any Modpack worktree.
 
-  Test mode (default) starts a new game and runs every "test_*" function in
-  Tests\scripts\server\tests\*.as whose name "<file>.<test>" matches -Filter.
+  Test mode (default) runs every "test_*" function in Tests\scripts\server\tests\*.as
+  whose name "<file>.<test>" matches -Filter. Every file gets its own new game in its own
+  process, so a file does not see what the tests of another file left behind, and the client
+  parts of the GUI tests get only the camera requests of their own file. Up to -Jobs games
+  run at the same time. -OneGame runs all tests in one game instead. The client parts look
+  for their file name in the filter, so GUI tests need a filter with their file name there.
   Compile mode (-CompileOnly) only compiles all scripts.
+
+  A test file can ask for several games one after another with the same profile folder, for
+  example to test a saved game. It has one comment line per game, "// @run <test>" or
+  "// @run <test> -LoadSave <name>", see tests\autoexplore_save.as.
 
   Tests can save screenshots with testScreenshot("name"); they go to
   -ScreenshotDir (default <repo>\.test-output\screenshots) as name.png.
@@ -29,12 +37,17 @@
   .\tools\run-tests.ps1
   .\tools\run-tests.ps1 -Filter movement
   .\tools\run-tests.ps1 -Filter "smoke.*,movement.ship_moves_to_target"
+  .\tools\run-tests.ps1 -Filter "autobuy.*,defense_balance.*" -OneGame
   .\tools\run-tests.ps1 -CompileOnly
 #>
 param(
 	# Comma separated names or wildcards, matched against "<file>.<test>" (without "test_").
 	[string]$Filter = "*",
 	[switch]$CompileOnly,
+	# Run all matching tests in one game, in file and function order.
+	[switch]$OneGame,
+	# How many games run at the same time when the tests are in several files.
+	[int]$Jobs = 2,
 	# Base game data folder (scripts\, data\ of OpenStarRuler-Data). Used as working directory.
 	[string]$DataDir = "C:\work\OpenStarRuler\OpenStarRuler-Data",
 	# Engine with --headless/--test support.
@@ -51,11 +64,12 @@ param(
 	# With -PackageDir: the package is standalone, so do not link -ModpackDir.
 	[switch]$NoModpack,
 	# Profile folder. Default: a new folder in %TEMP%, deleted after a passing run.
+	# When the tests are in several files, each file gets the subfolder <file>.
 	[string]$ProfileDir = "",
 	[switch]$KeepProfile,
 	# Load this save (a name in <ProfileDir>\saves) instead of starting a new game.
 	[string]$LoadSave = "",
-	# Real seconds before the engine stops itself.
+	# Real seconds before one engine process stops itself.
 	[int]$Timeout = 1200,
 	# Real seconds one test may run.
 	[int]$TestTimeout = 120,
@@ -86,6 +100,162 @@ $TestsDir = (Resolve-Path $TestsDir).Path
 if (-not $ScreenshotDir) { $ScreenshotDir = Join-Path $repo ".test-output\screenshots" }
 New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
 $ScreenshotDir = (Resolve-Path $ScreenshotDir).Path
+
+# The test files with a test that matches -Filter: Name, Tests (full names) and Steps (one game each)
+function Get-TestFiles {
+	$patterns = $Filter.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+	foreach ($file in Get-ChildItem (Join-Path $TestsDir "scripts\server\tests") -Filter *.as | Sort-Object Name) {
+		$text = Get-Content $file.FullName
+		$all = @($text | Select-String -CaseSensitive '^\w+\s+test_(\w+)\s*\(' | ForEach-Object { "$($file.BaseName).$($_.Matches[0].Groups[1].Value)" })
+		$names = @($all | Where-Object {
+			$name = $_
+			-not $patterns -or ($patterns | Where-Object { if ($_.Contains('*')) { $name -clike $_ } else { $name.Contains($_) } })
+		})
+		if ($names.Count -eq 0) { continue }
+		$steps = @($text | Select-String -CaseSensitive '^//\s*@run\s+(\w+)(?:\s+-LoadSave\s+(\S+))?\s*$' | ForEach-Object {
+			[pscustomobject]@{ Filter = "$($file.BaseName).$($_.Matches[0].Groups[1].Value)"; LoadSave = $_.Matches[0].Groups[2].Value }
+		})
+		if ($steps.Count -gt 0) {
+			# A later game needs what the earlier ones saved, so all of them run
+			$names = @($steps | ForEach-Object { $_.Filter })
+		} else {
+			# The file name must be in the filter, because the client parts look for it
+			$fileFilter = if ($names.Count -eq $all.Count) { "$($file.BaseName).*" } else { $names -join ',' }
+			$steps = @([pscustomobject]@{ Filter = $fileFilter; LoadSave = '' })
+		}
+		[pscustomobject]@{ Name = $file.BaseName; Tests = $names; Steps = $steps }
+	}
+}
+
+# Starts this script for one game. The output goes to $out.
+function Start-Child([string[]]$extra, [string]$out) {
+	$childArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"", "-OneGame",
+		"-Engine", "`"$Engine`"", "-DataDir", "`"$DataDir`"", "-ModpackDir", "`"$ModpackDir`"", "-TestsDir", "`"$TestsDir`"",
+		"-ScreenshotDir", "`"$ScreenshotDir`"", "-Timeout", "$Timeout", "-TestTimeout", "$TestTimeout")
+	if ($PackageDir) { $childArgs += @("-PackageDir", "`"$((Resolve-Path $PackageDir).Path)`"") }
+	if ($NoModpack) { $childArgs += "-NoModpack" }
+	if ($ShowLog) { $childArgs += "-ShowLog" }
+	if ($CheckWindows) { $childArgs += "-CheckWindows" }
+	$child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList ($childArgs + $extra) -WindowStyle Hidden `
+		-RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru
+	$null = $child.Handle
+	return $child
+}
+
+# Runs every file in its own game and returns the exit code for all of them.
+function Invoke-TestFiles($files) {
+	$temp = -not $ProfileDir
+	$root = if ($temp) { Join-Path ([IO.Path]::GetTempPath()) ("osr-tests-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)) } else { $ProfileDir }
+	New-Item -ItemType Directory -Force $root | Out-Null
+	$root = (Resolve-Path $root).Path
+	$started = Get-Date
+
+	# A compile error fails every file, so look for it once before the games start
+	$out = Join-Path $root "compile.txt"
+	$child = Start-Child @("-CompileOnly", "-ProfileDir", "`"$(Join-Path $root 'compile')`"") $out
+	$child.WaitForExit()
+	if ($child.ExitCode -ne 0) {
+		Get-Content $out, "$out.err" | ForEach-Object { Write-Host $_ }
+		return $child.ExitCode
+	}
+
+	Write-Host "$(($files | ForEach-Object { $_.Tests.Count } | Measure-Object -Sum).Sum) test(s) in $($files.Count) files, $Jobs at the same time, profiles in $root"
+	$waiting = [Collections.Generic.Queue[object]]::new()
+	$files | ForEach-Object { $waiting.Enqueue($_) }
+	$running = @()
+	$done = 0
+	$passed = 0
+	$failures = @()
+	$codes = @()
+	try {
+		while ($waiting.Count -gt 0 -or $running.Count -gt 0) {
+			while ($waiting.Count -gt 0 -and $running.Count -lt [Math]::Max(1, $Jobs)) {
+				$running += [pscustomobject]@{ File = $waiting.Dequeue(); Step = 0; Child = $null; Out = ''; Since = Get-Date; StepSince = $null; Lines = @(); Code = 0 }
+			}
+			foreach ($run in $running) {
+				if ($run.Child) {
+					# The child stops its engine after -Timeout + 60 seconds. This is only for a child that hangs itself
+					if (-not $run.Child.HasExited -and (Get-Date) -gt $run.StepSince.AddSeconds($Timeout + 300)) {
+						Stop-Process -Id $run.Child.Id -Force -Confirm:$false -ErrorAction SilentlyContinue
+					}
+					if (-not $run.Child.HasExited) { continue }
+					$run.Child.WaitForExit()
+					$run.Lines += @(Get-Content $run.Out) + @(Get-Content "$($run.Out).err")
+					if ($run.Code -eq 0) { $run.Code = $run.Child.ExitCode }
+					$run.Child = $null
+					$run.Step += 1
+				}
+				if ($run.Code -eq 0 -and $run.Step -lt $run.File.Steps.Count) {
+					$step = $run.File.Steps[$run.Step]
+					$run.Out = Join-Path $root "$($run.File.Name)-$($run.Step).txt"
+					$extra = @("-Filter", "`"$($step.Filter)`"", "-ProfileDir", "`"$(Join-Path $root $run.File.Name)`"")
+					if ($step.LoadSave) { $extra += @("-LoadSave", "`"$($step.LoadSave)`"") }
+					$run.StepSince = Get-Date
+					$run.Child = Start-Child $extra $run.Out
+				}
+			}
+			foreach ($run in @($running | Where-Object { -not $_.Child })) {
+				$ok = @($run.Lines | Select-String -CaseSensitive '^\[TEST\] PASS (\S+) \(' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique)
+				$bad = @($run.Lines | Select-String -CaseSensitive '^\[TEST\] FAILED (\S+) \(' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique)
+				$fileFailures = @($bad)
+				# A crash or a timeout of the process: the tests without a result count as failed
+				$fileFailures += @($run.File.Tests | Where-Object { $ok -notcontains $_ -and $bad -notcontains $_ } | ForEach-Object { "$_ (no result, exit code $($run.Code))" })
+				if ($run.Code -eq 0 -and $fileFailures.Count -gt 0) { $run.Code = 1 }
+				if ($run.Code -ne 0 -and $fileFailures.Count -eq 0) { $fileFailures += "$($run.File.Name) (exit code $($run.Code))" }
+				$done += 1
+				$passed += $ok.Count
+				$failures += $fileFailures
+				$codes += $run.Code
+				Write-Host ""
+				Write-Host "== [$done/$($files.Count)] $($run.File.Name): $($ok.Count) passed, $($fileFailures.Count) failed, $([int]((Get-Date) - $run.Since).TotalSeconds) s"
+				$run.Lines | Where-Object { $_ -notmatch '^(Engine|Data|Modpack|Package|Tests|Profile):|^Exit code: 0$|^Log: |^\[TEST\] (SUMMARY|Running)' -or $ShowLog } | ForEach-Object { Write-Host $_ }
+				$folder = Join-Path $root $run.File.Name
+				if ($run.Code -ne 0) { Write-Host "Log: $(Join-Path $folder 'log.txt')" }
+				elseif ($temp -and -not $KeepProfile) { Remove-Profile $folder }
+				$running = @($running | Where-Object { $_ -ne $run })
+			}
+			Start-Sleep -Milliseconds 200
+		}
+	} finally {
+		# Only after Ctrl+C or an error: stop the engines of this run. Their scripts then end by themselves
+		foreach ($run in $running) {
+			$idFile = Join-Path (Join-Path $root $run.File.Name) "engine-id.txt"
+			if (-not $run.Child -or $run.Child.HasExited -or -not (Test-Path $idFile)) { continue }
+			$id, $ticks = (Get-Content $idFile -TotalCount 1).Split(' ')
+			$proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+			if ($proc -and "$($proc.StartTime.Ticks)" -eq $ticks) { Stop-Process -Id $id -Force -Confirm:$false -ErrorAction SilentlyContinue }
+		}
+	}
+
+	# Compile errors, then timeouts, then crashes, then failed tests
+	$code = 0
+	if ($failures.Count -gt 0) {
+		$code = 1
+		$crash = @($codes | Where-Object { $_ -notin 0, 1, 2, 3, 4 })
+		if ($crash.Count -gt 0) { $code = $crash[0] }
+		if ($codes -contains 3) { $code = 3 }
+		if ($codes -contains 4) { $code = 4 }
+	}
+	Write-Host ""
+	$failures | ForEach-Object { Write-Host "FAILED $_" }
+	Write-Host "[TEST] SUMMARY passed=$passed failed=$($failures.Count) files=$($files.Count) seconds=$([int]((Get-Date) - $started).TotalSeconds) exit_code=$code"
+	if ($temp -and -not $KeepProfile -and $code -eq 0) { Remove-Profile $root }
+	return $code
+}
+
+# Deletes a profile folder, but not while a mod folder is still linked in it: Remove-Item can delete the files of the link target
+function Remove-Profile([string]$folder) {
+	$links = Get-ChildItem $folder -Recurse -Depth 3 -Force -ErrorAction SilentlyContinue | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }
+	if (-not $links) { Remove-Item -Recurse -Force $folder -ErrorAction SilentlyContinue }
+}
+
+if (-not $OneGame -and -not $CompileOnly -and -not $NoTestMod -and -not $LoadSave) {
+	$files = @(Get-TestFiles)
+	if ($files.Count -gt 1 -or ($files.Count -eq 1 -and $files[0].Steps.Count -gt 1)) {
+		exit (Invoke-TestFiles $files)
+	}
+	if ($files.Count -eq 1) { $Filter = $files[0].Steps[0].Filter }
+}
 
 $tempProfile = $false
 if (-not $ProfileDir) {
@@ -182,6 +352,7 @@ $proc = Start-Process -FilePath $Engine -ArgumentList $argList -WorkingDirectory
 	-WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 # Without an open handle, ExitCode stays empty after the process exits
 $null = $proc.Handle
+Set-Content (Join-Path $ProfileDir "engine-id.txt") "$($proc.Id) $($proc.StartTime.Ticks)"
 
 $visibleSeen = @()
 $maxWindows = 0

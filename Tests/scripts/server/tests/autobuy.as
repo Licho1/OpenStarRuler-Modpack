@@ -53,6 +53,8 @@ class AutoBuyScenario {
 	string label;
 	bool planetLeader = false;
 	double extraLabor = 0;
+	//When set, the planet makes exactly this much labor per second.
+	double fixedLabor = 0;
 	double duration = 300;
 	double maxIdleRatio = 0.05;
 	double maxAvgGap = 0.6;
@@ -147,6 +149,14 @@ class AutoBuyScenario {
 			//A new ship gets its leader data after its first ticks.
 			if(elapsed - startAt < 2.0)
 				return false;
+			//The homeworld gets its labor some seconds after the start of the game.
+			if(fixedLabor > 0) {
+				if(home.laborIncome <= 0 && elapsed - startAt < 30.0)
+					return false;
+				testCheck(home.laborIncome > 0, label + ": the planet has labor");
+				extraLabor = (fixedLabor - home.laborIncome) / home.laborFactor;
+				home.modLaborIncome(+extraLabor);
+			}
 			startSupports = leader.supportCount;
 			leader.autoFillSupports = false;
 			leader.autoBuySupports = true;
@@ -167,7 +177,7 @@ class AutoBuyScenario {
 				wasBuilding = true;
 				startSupports = leader.supportCount;
 				startLabor = supportLabor(leader);
-				testLog(label + ": leader " + leader.name + ", labor/s " + toString(home.laborIncome, 2)
+				testLog(label + ": leader " + leader.name + ", labor/s " + toString(home.laborIncome, 3)
 					+ ", support speed " + home.supportBuildSpeed + "%, smallest support size " + minSize);
 			}
 			else if(elapsed - startAt > 60.0) {
@@ -224,9 +234,12 @@ class AutoBuyScenario {
 	}
 };
 
-//Start of the game: a support takes about 20 s. Game speed 10, so ticks are long.
+//A slow planet: a support needs about 0.35 labor, so it takes about 14 s. Game speed 10, so ticks
+//are long. The slot is empty for one or two ticks (0.15 to 0.3 s) after each support, so the limit
+//of the idle time only fits supports that take this long.
 AutoBuyScenario slowYard("slow yard", false, 0, 10.0, 300, 0.9, true, 0.03, 0.6);
 bool test_autobuy_slow_yard(double elapsed) {
+	slowYard.fixedLabor = 0.025;
 	return slowYard.tick(elapsed);
 }
 

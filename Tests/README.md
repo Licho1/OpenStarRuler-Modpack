@@ -21,6 +21,14 @@ From the repository root (any Modpack worktree):
 .\tools\run-tests.ps1 -CompileOnly -NoTestMod   # compile the Modpack without the tests
 ```
 
+Every test file runs in its own new game, in its own process. Two games run at the same time;
+`-Jobs <n>` changes that. The last lines of the output list the failed tests of all files. A test
+without a result, because its game crashed or ran too long, counts as failed.
+
+`-OneGame` runs all matching tests in one game, in file and function order. Use it to look at how
+tests of different files disturb each other. Tests with a client part (see below) fail or do nothing
+there unless the filter contains their file name.
+
 Each run uses a new profile folder in `%TEMP%` (settings, log, script cache), so runs
 from different worktrees can run at the same time and `Documents\My Games\Star Ruler 2`
 is not touched. The script links `OpenSR\` and `Tests\` of this repository into that
@@ -35,7 +43,7 @@ Modpack) instead of `OpenSR/`, use `.\tools\test-mod.ps1` with the same options.
 runner with `-ModpackDir <parent Modpack> -PackageDir <built mod>`; see `Mod/README.md`.
 
 Useful options: `-ShowLog` (full engine output), `-KeepProfile`, `-CheckWindows`,
-`-TestTimeout <s>`, `-Timeout <s>`, `-ModpackDir`, `-TestsDir`, `-DataDir`, `-Engine`.
+`-TestTimeout <s>`, `-Timeout <s>` (for one game), `-ModpackDir`, `-TestsDir`, `-DataDir`, `-Engine`.
 
 ## Write a test
 
@@ -82,14 +90,34 @@ The client part of these helpers is `Tests/scripts/client/test_camera.as`.
 Notes:
 
 - The game is a quick-start game with default settings (one galaxy, AI empires).
-- Tests run one after another in the same game, in file and function order. A test can
-  change the game state for later tests; keep tests independent where you can.
+- The tests of one file run one after another in the same game, in function order. Other files
+  run in other games. See "Independent tests" below.
 - A test that needs a known budget, energy or labor calls `takeEmpireState()` and
   `restoreEmpireState()` from `Tests/scripts/server/empire_state.as`.
 - Game time follows real time multiplied by `gameSpeed`. To wait for something, raise
   `gameSpeed` and check a condition with a game-time limit, not a fixed number of frames.
   Set `gameSpeed` back to 1 at the end.
 - Only the client can save a game. `tests/autoexplore_save.as` and `client/test_save.as` show how to
-  test a saved game with two runs, a fixed `-ProfileDir` and `-LoadSave`.
+  test a saved game: the lines `// @run <test>` and `// @run <test> -LoadSave <name>` at the top of
+  the file start one game after another with the same profile folder.
 - A script exception fails the test and prints the exception and line.
 - Test functions run on the main thread while the game simulation runs on other threads.
+
+## Independent tests
+
+A test must give the same result alone, after the other tests of its file, and on every map.
+
+- Put tests that need the same kind of start into one file. A test that needs an untouched game
+  gets its own file.
+- A test sets up what it needs and checks that it is there: budget, labor, supports, a free system.
+  Do not expect that an earlier test made it, and do not expect that it is still the start of the game.
+- At the end, also after a failure, a test removes its objects and sets `gameSpeed`, relations,
+  budget and labor back.
+- The map, the AI empires and the anomalies are different in every game. A test makes the
+  objects that it needs, or it searches for a place that fits and does not take the first one.
+- Support ships without a flagship live for only 180 game seconds. A test that needs one for longer
+  makes a new one.
+- A test has to finish well within 120 real seconds on a busy PC. When it only waits for game time
+  to pass, raise `gameSpeed`.
+- The client has only one camera request at a time (`testFocusCamera`). The client part of a GUI test
+  runs when the filter contains the name of its file, so two GUI tests never run in the same game.
