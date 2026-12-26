@@ -6,6 +6,9 @@ import orbitals;
 import orbital_energy;
 import build_options;
 import util.formatting;
+import overlays.PlanetOverlay;
+import overlays.Construction;
+from tabs.tabbar import ActiveTab;
 from obj_selection import selectObject, clearSelection;
 from overlays.StationBuildMenu import openStationBuildMenu;
 from overlays.ContextMenu import openContextMenu;
@@ -20,10 +23,12 @@ const double VIEW_NO_MENU = 203.0;
 const double VIEW_ENERGY = 204.0;
 const double VIEW_BASE_OFFERED = 205.0;
 const double VIEW_BASE_HIDDEN = 206.0;
+const double VIEW_IN_DEBT = 207.0;
+const double VIEW_TAB_IN_DEBT = 208.0;
 
 //Another test in the same run can also move the camera
 bool isBuildMenuView(double distance) {
-	return distance >= VIEW_ENGINE_OFFERED && distance <= VIEW_BASE_HIDDEN && distance == floor(distance);
+	return distance >= VIEW_ENGINE_OFFERED && distance <= VIEW_TAB_IN_DEBT && distance == floor(distance);
 }
 
 Object@ viewed;
@@ -31,6 +36,7 @@ double view = 0;
 double viewAt = 0;
 GuiContextMenu@ menu;
 OrbitalPopup@ popup;
+PlanetOverlay@ overlay;
 
 void startBuildMenuTest(Object@ obj, double distance) {
 	if(menu !is null) {
@@ -40,6 +46,10 @@ void startBuildMenuTest(Object@ obj, double distance) {
 	if(popup !is null) {
 		popup.remove();
 		@popup = null;
+	}
+	if(overlay !is null) {
+		overlay.remove();
+		@overlay = null;
 	}
 	@viewed = obj;
 	view = distance;
@@ -97,6 +107,12 @@ void checkStationMenu() {
 	if(menu is null)
 		return;
 
+	if(view == VIEW_IN_DEBT) {
+		testCheck(playerEmpire.RemainingBudget == -1000, "the empire is in debt: " + playerEmpire.RemainingBudget);
+		testCheck(findItem(getOrbitalModule("Shipyard").name) != -1, "the menu offers a shipyard to an empire in debt");
+		return;
+	}
+
 	auto@ engine = getOrbitalModule("SolarOrbital");
 	int index = findItem(engine.name);
 
@@ -118,6 +134,44 @@ void checkStationMenu() {
 		testCheck(index == -1, "the menu does not offer a second " + engine.name);
 		testCheck(findItem(getOrbitalModule("TradeOutpost").name) != -1, "the menu still offers other orbitals");
 	}
+}
+
+//The tooltip of a row in the construction tab says what is borrowed, or that it is not possible
+void checkTooltip(BuildElement& ele, const string& name, int price, uint& borrowed, uint& refused) {
+	bool canPay = playerEmpire.canPay(price);
+	bool says = ele.ttText.findFirst(locale::CANNOT_BORROW) == -1;
+	testCheck(says == canPay, name + " for " + price + ": can pay " + canPay + ", tooltip: " + ele.ttText);
+	if(canPay) {
+		//The empire has nothing left, so it borrows the whole price
+		string loan = format(locale::NEED_BORROW, formatMoney(price), formatMoney(ceil(double(price) * playerEmpire.BorrowRate)));
+		testCheck(ele.ttText.findFirst(loan) != -1, name + ": the tooltip shows the loan: " + ele.ttText);
+		borrowed += 1;
+	}
+	else
+		refused += 1;
+}
+
+void checkConstructionTab() {
+	Planet@ home = cast<Planet>(viewed);
+	testCheck(playerEmpire.RemainingBudget == -1000, "the empire is in debt: " + playerEmpire.RemainingBudget);
+	@overlay = PlanetOverlay(ActiveTab, home);
+	uint borrowed = 0, refused = 0;
+	for(uint i = 0, cnt = getOrbitalModuleCount(); i < cnt; ++i) {
+		auto@ def = getOrbitalModule(i);
+		int price = getOrbitalPrice(home, def);
+		if(def.isCore && price > 0)
+			checkTooltip(BuildElement(overlay.construction, def, home), def.name, price, borrowed, refused);
+	}
+	for(uint i = 0, cnt = playerEmpire.designCount; i < cnt; ++i) {
+		const Design@ dsg = playerEmpire.designs[i];
+		int price = 0, maintain = 0;
+		double labor = 0;
+		getBuildCost(dsg, price, maintain, labor, -1, home);
+		if(price > 0 && !dsg.hasTag(ST_Support))
+			checkTooltip(BuildElement(overlay.construction, dsg, home), dsg.name, price, borrowed, refused);
+	}
+	testLog("construction tab: " + borrowed + " with a loan, " + refused + " too expensive");
+	testCheck(borrowed > 0 && refused > 0, "the tab has rows with a loan and rows that are too expensive");
 }
 
 void checkEnergy() {
@@ -169,6 +223,8 @@ void tick(double time) {
 		return;
 	if(view == VIEW_ENERGY)
 		checkEnergy();
+	else if(view == VIEW_TAB_IN_DEBT)
+		checkConstructionTab();
 	else if(viewed.isAsteroid)
 		checkAsteroidMenu();
 	else

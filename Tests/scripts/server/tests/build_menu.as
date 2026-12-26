@@ -30,6 +30,8 @@ const double VIEW_NO_MENU = 203.0;
 const double VIEW_ENERGY = 204.0;
 const double VIEW_BASE_OFFERED = 205.0;
 const double VIEW_BASE_HIDDEN = 206.0;
+const double VIEW_IN_DEBT = 207.0;
+const double VIEW_TAB_IN_DEBT = 208.0;
 
 uint step = 0;
 double stepAt = 0.0;
@@ -414,6 +416,72 @@ bool test_second_generator(double elapsed) {
 		case 10:
 			if(inStep < 3.0)
 				return false;
+			return finish();
+	}
+	return false;
+}
+// }}}
+
+// {{{ An empire in debt that can still borrow
+int nextBefore = 0;
+int maintenanceBefore = 0;
+
+bool test_menu_in_debt(double elapsed) {
+	Planet@ home = getHome();
+	if(home is null)
+		return elapsed > 30.0;
+	const OrbitalModule@ yard = getOrbitalModule("Shipyard");
+	double inStep = elapsed - stepAt;
+	switch(step) {
+		case 0:
+			//The income of a new homeworld still grows in the first seconds of the game
+			if(elapsed < 10.0 || !hasBudgetTime(20.0))
+				return false;
+			prepare();
+			//3000 without the debt of 1000 is a next budget of 2000
+			takeEmpireState(3000);
+			setMoney(-1000);
+			testCheck(playerEmpire.EstNextBudget == 2000 && getOrbitalPrice(home, yard) == 500,
+				"next budget " + playerEmpire.EstNextBudget + ", price " + getOrbitalPrice(home, yard));
+			testFocusCamera(home, VIEW_IN_DEBT);
+			next(elapsed);
+		break;
+		case 1:
+			if(inStep < 4.0)
+				return false;
+			testScreenshot("build_menu_in_debt");
+			next(elapsed);
+		break;
+		case 2:
+			if(inStep < 1.0)
+				return false;
+			testFocusCamera(home, VIEW_TAB_IN_DEBT);
+			next(elapsed);
+		break;
+		case 3:
+			if(inStep < 4.0)
+				return false;
+			testScreenshot("build_menu_tab_in_debt");
+			next(elapsed);
+		break;
+		case 4:
+			if(inStep < 1.0)
+				return false;
+			nextBefore = playerEmpire.EstNextBudget;
+			maintenanceBefore = playerEmpire.MaintenanceBudget;
+			home.buildOrbital(yard.id, besideHome());
+			next(elapsed);
+		break;
+		case 5:
+			if(inStep < 2.0)
+				return false;
+			testCheck(home.constructionCount == 1 && playerEmpire.RemainingBudget == -1500,
+				"the server accepts the shipyard: " + home.constructionCount + " in the queue, remaining " + playerEmpire.RemainingBudget);
+			//500 borrowed at the rate 1.5 costs 750. The shipyard also has maintenance.
+			nextBefore -= 750 + playerEmpire.MaintenanceBudget - maintenanceBefore;
+			testCheck(playerEmpire.EstNextBudget == nextBefore,
+				"the next budget pays the new debt and its interest: " + playerEmpire.EstNextBudget + ", expected " + nextBefore);
+			clearQueue(home);
 			return finish();
 	}
 	return false;
