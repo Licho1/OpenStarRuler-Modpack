@@ -350,7 +350,8 @@ bool test_second_generator(double elapsed) {
 			}
 			testCheck(otherSystem !is null && offered(ENGINE, far), "an engine in another system is still offered");
 
-			//The order that the old menu allowed
+			//The server refuses what the menu does not offer
+			moneyBefore = playerEmpire.RemainingBudget;
 			home.buildOrbital(def.id, besideHome() + vec3d(20, 0, 20));
 			testFocusCamera(home, VIEW_ENGINE_HIDDEN);
 			next(elapsed);
@@ -358,20 +359,22 @@ bool test_second_generator(double elapsed) {
 		case 4:
 			if(inStep < 4.0)
 				return false;
-			testCheck(home.constructionCount == 2 && countOrbitals(def) == 2, "the server accepts the second order: " + home.constructionCount);
+			testCheck(home.constructionCount == 1 && countOrbitals(def) == 1, "the server refuses the second order: " + home.constructionCount);
+			testCheck(playerEmpire.RemainingBudget == moneyBefore, "a refused order costs nothing");
 			home.modLaborIncome(+5.0);
 			gameSpeed = 5.0;
 			next(elapsed);
 		break;
 		case 5:
-			if(home.constructionCount != 0) {
+			//A finished engine starts to work a moment later
+			if(home.constructionCount != 0 || findOrbital(def, true) is null) {
 				if(inStep > 60.0) {
-					testFail("the queue is not finished");
+					testFail("the engine is not finished");
 					return finish();
 				}
 				return false;
 			}
-			testCheck(countOrbitals(def) == 1 && findOrbital(def, true) !is null, "one engine is built, the second order disappears");
+			testCheck(countOrbitals(def) == 1 && findOrbital(def, true) !is null, "one engine is built");
 			home.modLaborIncome(-5.0);
 			gameSpeed = 1.0;
 			next(elapsed);

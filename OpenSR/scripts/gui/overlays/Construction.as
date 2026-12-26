@@ -18,6 +18,7 @@ import buildings;
 import constructions;
 import orbitals;
 import orbital_energy;
+import orbital_limits;
 import targeting.PointTarget;
 import targeting.ObjectTarget;
 import systems;
@@ -482,7 +483,7 @@ class ConstructionDisplay : DisplayBox {
 					auto@ def = getOrbitalModule(i);
 					if(def is drydock)
 						continue;
-					if(def.canBuildBy(obj))
+					if(def.canBuildBy(obj) && !isEmpireLimitReached(obj.owner, def))
 						list.addItem(BuildElement(this, def, obj));
 				}
 				list.sortDesc();
@@ -1209,13 +1210,7 @@ class OrbitalTarget : PointTargeting {
 			if(!canBuildOrbital(obj, pos, true))
 				return false;
 		}
-		if(def !is null) {
-			if(!def.canBuildBy(obj))
-				return false;
-			if(!def.canBuildAt(obj, pos))
-				return false;
-		}
-		return true;
+		return def is null || canOrderOrbital(obj, def, pos);
 	}
 
 	void call(const vec3d& pos) override {
@@ -1275,12 +1270,8 @@ class OrbitalTarget : PointTargeting {
 			return locale::OERR_SYSTEM;
 		if(reg.MemoryMask & obj.owner.mask == 0 && reg.VisionMask & obj.owner.visionMask == 0)
 			return locale::OERR_VISION;
-		if(def !is null) {
-			for(uint i = 0, cnt = def.hooks.length; i < cnt; ++i) {
-				if(!def.hooks[i].canBuildBy(obj) || !def.hooks[i].canBuildAt(obj, pos))
-					return def.hooks[i].getBuildError(obj, pos);
-			}
-		}
+		if(def !is null && !canOrderOrbital(obj, def, pos))
+			return getOrderError(obj, def, pos);
 		return locale::OERR_TRADE;
 	}
 };
@@ -1569,7 +1560,7 @@ class BuildElement : GuiListElement {
 			icon = orb.icon;
 			isSupport = false;
 
-			if(!orb.canBuildBy(buildAt, ignoreCost=false))
+			if(!orb.canBuildBy(buildAt, ignoreCost=false) || isEmpireLimitReached(buildAt.owner, orb))
 				hasError = true;
 
 			Sprite exIcon; string exCost;

@@ -2,6 +2,7 @@ import resources;
 import constructions;
 import artifacts;
 import int getOrbitalModuleID(const string&) from "orbitals";
+from orbital_limits import getReachedLimit;
 
 //TODO: This doesn't represent the import request well
 //		Relies on how a given planet will tend to request imports
@@ -950,6 +951,10 @@ class BuildOrbital : Action {
 						return true;
 					
 					vec2d off = random2d(200.0, sys.radius - 200.0);
+					
+					//The server refuses an orbital above its limit. There is nothing to wait for.
+					if(orbID >= 0 && getReachedLimit(ai.empire, getOrbitalModule(orbID), sys.position) != -1)
+						return true;
 					
 					if(orbID >= 0)
 						buildAt.buildOrbital(orbID, sys.position + vec3d(off.x, 0.0, off.y));

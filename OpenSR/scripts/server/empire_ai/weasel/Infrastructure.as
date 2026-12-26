@@ -22,6 +22,7 @@ import ai.events;
 from ai.orbitals import RegisterForTradeUse;
 
 from statuses import getStatusID;
+from orbital_limits import getReachedLimit;
 from traits import getTraitID;
 
 enum ResourcePreference {
@@ -1121,6 +1122,9 @@ final class Infrastructure : AIComponent {
 			return false;
 		//Make sure we are not already building an outpost here
 		if (isBuilding(sys, ai.defs.TradeOutpost))
+			return false;
+		//The server refuses a second one, also while the first is under construction
+		if (ai.defs.TradeOutpost !is null && getReachedLimit(ai.empire, ai.defs.TradeOutpost, sys.ai.obj.position) != -1)
 			return false;
 		//Hostile systems should be ignored until cleared
 		if (presentMask & ai.enemyMask != 0)

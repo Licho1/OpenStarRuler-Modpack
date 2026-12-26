@@ -17,6 +17,7 @@ import saving;
 
 import systems;
 import regions.regions;
+from orbital_limits import getReachedLimit;
 
 import ai.construction;
 
@@ -452,7 +453,25 @@ class BuildOrbital : AllocateConstruction, IOrbitalConstruction {
 	}
 
 	bool tick(AI& ai, Construction& construction, double time) override {
+		if(!_started && isLimitReached(ai)) {
+			construction.drop(this);
+			return false;
+		}
 		return AllocateConstruction::tick(ai, construction, time);
+	}
+
+	//The empire already has this orbital there or builds it now, and may not have a second one
+	bool isLimitReached(AI& ai) {
+		vec3d pos = position;
+		if(local) {
+			if(planet !is null)
+				pos = planet.position;
+			else if(tryFactory !is null)
+				pos = tryFactory.obj.position;
+			else
+				return false;
+		}
+		return _module !is null && getReachedLimit(ai.empire, _module, pos) != -1;
 	}
 
 	bool canBuild(AI& ai, Factory@ f) override {
@@ -1259,6 +1278,19 @@ class Construction : AIComponent {
 		start(f, alloc);
 		allocations.remove(alloc);
 		return alloc;
+	}
+
+	//Ends a request that the server would refuse. Its money is free again, and everything
+	//that waits for the request goes on.
+	void drop(AllocateConstruction@ alloc) {
+		if(alloc.alloc !is null)
+			budget.remove(alloc.alloc);
+		@alloc.alloc = null;
+		@alloc.tryFactory = null;
+		alloc.completed = true;
+		alloc.completedAt = gameTime;
+		if(log)
+			ai.print("Drop construction, limit reached: "+alloc.toString());
 	}
 
 	void cancel(AllocateConstruction@ alloc) {

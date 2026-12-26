@@ -8,11 +8,7 @@ import orbitals;
 import resources;
 import cargo;
 import constructible;
-from orbital_effects import LimitOncePerSystem, LimitInOrbitStatus;
-from requirement_effects import RequireAttributeLT;
-#section server-side
-from regions.regions import getRegion;
-#section all
+import orbital_limits;
 
 //Money the empire can spend now, including what it can borrow.
 bool canAfford(Empire& emp, int amount) {
@@ -36,97 +32,14 @@ double getOrbitalLabor(Object& builder, const OrbitalModule@ def) {
 	return def.laborCost * builder.owner.OrbitalLaborCostFactor;
 }
 
-//Orbitals under construction do not run their hooks yet. So the limits "one per system",
-//"one per planet" and "one per empire" do not see them, and the server accepts a second order.
-//When the first orbital is finished, the server removes the second one. This function
-//finds such orbitals of the same empire.
-bool isLimitReachedByUnfinished(Object& builder, const OrbitalModule@ def, const vec3d& position) {
-	Region@ region = getRegion(position);
-	if(region is null)
-		return false;
-	Empire@ emp = builder.owner;
-
-	for(uint i = 0, cnt = def.hooks.length; i < cnt; ++i) {
-		auto@ perSystem = cast<const LimitOncePerSystem>(def.hooks[i]);
-		auto@ perPlanet = cast<const LimitInOrbitStatus>(def.hooks[i]);
-		auto@ perEmpire = cast<const RequireAttributeLT>(def.hooks[i]);
-		if(perSystem is null && perPlanet is null && perEmpire is null)
-			continue;
-
-		Object@ planet;
-		double used = 0, limit = 1;
-		if(perPlanet !is null) {
-			@planet = region.getOrbitObject(position);
-			if(planet is null)
-				continue;
-			used = planet.getStatusStackCountAny(perPlanet.status.integer);
-			limit = perPlanet.max_stacks.integer;
-		}
-		else if(perEmpire !is null) {
-			used = emp.getAttribute(perEmpire.attribute.integer);
-			limit = perEmpire.value.decimal;
-		}
-
-		DataList@ objs = emp.getOrbitals();
-		Object@ obj;
-		while(receive(objs, obj)) {
-			Orbital@ orb = cast<Orbital>(obj);
-			if(orb is null || !orb.valid || !orb.isDisabled)
-				continue;
-			auto@ other = getOrbitalModule(orb.coreModule);
-			if(other is null)
-				continue;
-
-			if(perSystem !is null) {
-				if(orb.region is region && hasSystemLimit(other, perSystem.flag.integer))
-					used += 1;
-			}
-			else if(perPlanet !is null) {
-				if(orb.region is region && hasPlanetLimit(other, perPlanet.status.integer)
-						&& region.getOrbitObject(orb.position) is planet)
-					used += 1;
-			}
-			else if(other is def)
-				used += 1;
-		}
-		if(used >= limit)
-			return true;
-	}
-	return false;
-}
-
-bool hasSystemLimit(const OrbitalModule@ def, int flag) {
-	for(uint i = 0, cnt = def.hooks.length; i < cnt; ++i) {
-		auto@ hook = cast<const LimitOncePerSystem>(def.hooks[i]);
-		if(hook !is null && hook.flag.integer == flag)
-			return true;
-	}
-	return false;
-}
-
-bool hasPlanetLimit(const OrbitalModule@ def, int status) {
-	for(uint i = 0, cnt = def.hooks.length; i < cnt; ++i) {
-		auto@ hook = cast<const LimitInOrbitStatus>(def.hooks[i]);
-		if(hook !is null && hook.status.integer == status)
-			return true;
-	}
-	return false;
-}
-
 //The builder can build the module at this point and the empire can pay for it now.
 //The caller checks the position itself with canBuildOrbital().
 bool canOfferOrbital(Object& builder, const OrbitalModule@ def, const vec3d& position) {
 	if(!builder.canBuildOrbitals)
 		return false;
-	if(!def.canBuildBy(builder, ignoreCost=false))
-		return false;
-	if(!def.canBuildAt(builder, position))
-		return false;
-	if(!canAfford(builder.owner, getOrbitalPrice(builder, def)))
-		return false;
-	if(!hasLaborFor(builder, getOrbitalLabor(builder, def)))
-		return false;
-	return !isLimitReachedByUnfinished(builder, def, position);
+	return canOrderOrbital(builder, def, position, ignoreCost=false)
+		&& canAfford(builder.owner, getOrbitalPrice(builder, def))
+		&& hasLaborFor(builder, getOrbitalLabor(builder, def));
 }
 // }}}
 

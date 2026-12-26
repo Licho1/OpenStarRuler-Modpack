@@ -2,6 +2,7 @@ import construction.Constructible;
 import orbitals;
 import object_creation;
 import attributes;
+from orbital_limits import getReachedLimit;
 
 tidy class OrbitalConstructible : Constructible {
 	const OrbitalModule@ def;
@@ -19,6 +20,9 @@ tidy class OrbitalConstructible : Constructible {
 		if(!Constructible::repeat(obj))
 			return false;
 		if(!def.canBuild(obj, position))
+			return false;
+		//The orbital that is just finished already uses the limit
+		if(getReachedLimit(obj.owner, def, position) != -1)
 			return false;
 		vec2d offset = random2d(def.size * 2.0, def.size * 4.0);
 		position.x += offset.x;
