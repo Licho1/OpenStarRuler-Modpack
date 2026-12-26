@@ -131,6 +131,12 @@ void ships(Empire@ emp) {
 		if(!ship.isFree) maint += dsg.total(HV_MaintainCost);
 		if(!ship.hasOrders) idle += 1;
 		list += int(dsg.size)+",";
+		//What decides if the AI regards the fleet as ready for a battle
+		if(int(gameTime / 60.0) % 3 == 0)
+			testLog(t("FLT", emp)+" id="+ship.id+" size="+int(dsg.size)+" str="+int(sqrt(max(ship.getFleetStrength(), 0.0)))+" supply="+int(ship.MaxSupply > 0 ? 100.0 * ship.Supply / ship.MaxSupply : 100.0)
+				+" hp="+int(100.0 * ship.blueprint.currentHP / dsg.totalHP)+" slots="+ship.SupplyCapacity+" used="+ship.SupplyUsed+" ghost="+ship.SupplyGhost+" ordered="+ship.SupplyOrdered
+				+" waiting="+(ship.hasOrderedSupports ? 1 : 0)+" moving="+(ship.isMoving ? 1 : 0)+" orders="+ship.orderCount+" fight="+(ship.inCombat ? 1 : 0)
+				+" where="+(ship.region is null ? "space" : (ship.region.PlanetsMask & emp.mask != 0 ? "own" : (ship.region.PlanetsMask & emp.hostileMask != 0 ? "enemy" : "other"))));
 	}
 	testLog(t("MIL", emp)+" fleets="+flags+" idle="+idle+" str="+int(str)+" max="+int(full)+" size="+int(size)+" biggest="+int(most)
 		+" supply="+int(100.0 * sup / max(double(flags), 1.0))+" supports="+int(100.0 * sfill / max(double(flags), 1.0))
