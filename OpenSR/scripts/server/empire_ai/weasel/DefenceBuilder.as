@@ -381,15 +381,13 @@ final class DefenceBuilder {
 		}
 		if(place is null)
 			return;
-		vec3d pos = place.position;
-		vec2d offset = random2d(place.OrbitSize * 0.5, place.OrbitSize * 0.9);
-		pos.x += offset.x;
-		pos.z += offset.y;
+		vec2d offset = random2d(place.OrbitSize * 0.5, place.OrbitSize * 0.8);
 		//The limits are higher than what we expect, so that the AI finds the finished design again and does not make a new one every time
 		auto@ design = designs.design(DP_Defense, choice.size, int(stationCost(rules, choice.size) * 1.3), int(stationUpkeep(rules, choice.size) * 1.3));
 		StationOrder order;
 		@order.region = sys.obj;
-		@order.build = construction.buildStation(design, pos, priority = battle ? 2.0 : 1.0);
+		@order.build = construction.buildStation(design, place.position, priority = battle ? 2.0 : 1.0);
+		order.build.stayAt(place, vec3d(offset.x, 0, offset.y));
 		order.build.maxTime = maxTime;
 		order.strength = stationStrength(rules, choice.size);
 		order.started = gameTime;

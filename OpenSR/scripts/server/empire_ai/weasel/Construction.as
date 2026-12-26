@@ -253,6 +253,9 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 	DesignTarget@ target;
 	vec3d position;
 	bool local = false;
+	//The station stays at this place next to the planet, which moves until the design is ready and the work starts
+	Planet@ planet;
+	vec3d fromPlanet;
 
 	BuildStation() {
 	}
@@ -283,6 +286,8 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 		file << baseLabor;
 		file << position;
 		file << local;
+		file << planet;
+		file << fromPlanet;
 		if(_design !is null) {
 			file.write1();
 			file << _design;
@@ -297,6 +302,10 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 		file >> baseLabor;
 		file >> position;
 		file >> local;
+		if(file >= SV_0170) {
+			file >> planet;
+			file >> fromPlanet;
+		}
 		if(file.readBit())
 			file >> _design;
 		@target = construction.designs.loadDesign(file);
@@ -326,7 +335,19 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 		return labor;
 	}
 
+	void stayAt(Planet@ around, const vec3d& offset) {
+		@planet = around;
+		fromPlanet = offset;
+		followPlanet();
+	}
+
+	void followPlanet() {
+		if(planet !is null && planet.valid)
+			position = planet.position + fromPlanet;
+	}
+
 	bool tick(AI& ai, Construction& construction, double time) override {
+		followPlanet();
 		if(target !is null) {
 			if(target.active !is null) {
 				set(target.active);
@@ -366,6 +387,7 @@ class BuildStation : AllocateConstruction, IStationConstruction {
 	}
 
 	void construct(AI& ai, Factory@ f) {
+		followPlanet();
 		if(local) {
 			position = f.obj.position;
 			vec2d offset = random2d(f.obj.radius + 10.0, f.obj.radius + 100.0);
