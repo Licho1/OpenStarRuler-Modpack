@@ -2,7 +2,7 @@
 
 Runs the decision code of the AI empires without the game, in a small program that contains only the AngelScript engine.
 It uses the files of the mod, not a copy: `CombatRules.as` (all numbers), `BattleJudge.as` (which fleets fight, whether they
-wait for each other, when they leave, how long the AI needs to react), `Interception.as` (where enemy fleets fly to and when we prepare), `CaptureTeam.as` (which fleets take a planet together) and `EmpireEstimate.as` (how strong other empires are, and whether to start a war). `War.as` collects the values for these files and gives the orders.
+wait for each other, when they leave, how long the AI needs to react), `Interception.as` (where enemy fleets fly to and when we prepare), `CaptureTeam.as` (which fleets take a planet together), `AttackChoice.as` (which enemy system we attack or raid, and with how many fleets) and `EmpireEstimate.as` (how strong other empires are, and whether to start a war). `War.as` collects the values for these files and gives the orders.
 
 Check a changed decision here first. Start the games of `Bench/combat` only when the results here are good.
 
@@ -20,6 +20,7 @@ pwsh -NoProfile -File Bench\harness\run.ps1 fights sweep
 | fights regret | The sieges in which another way was much better, with all decisions of the mod | 15 s |
 | fights sweep | The same sieges with one number of `CombatRules.as` changed at a time | 40 s |
 | interception | Where an enemy fleet flies to, with 1000 recorded values from real flights and simulated ones: attack, feint, a fleet that flies past, several systems on one line, a fleet that turns around, no sight for a part of the way. Checks that our fleets do not fly back and forth. Exit code 1 when a check fails | 1 s |
+| attacks | Single attacks and raids with a known right answer, and one attack on each of 3000 random maps with different ways to choose it. `attacks sweep` changes one number at a time. Exit code 1 when a check fails | 2 s |
 | estimate | How strong the fleets of another empire are, and whether to start a war: single cases, and 495 recorded situations from real games with the true strength, compared with the original AI, which knew the exact military. Exit code 1 when a check fails | 1 s |
 
 `build.ps1` compiles `host.cpp` with the AngelScript library of the engine sources (`-EngineSource`, the headless engine worktree by default)

@@ -32,6 +32,9 @@ python Bench\combat\staged.py base
 | hidden | Like travel, but the AI sees nothing outside its own systems | the same as in defend_second, it has no warning |
 | pass | 3 human fleets fly past the system | loses nothing, its fleets go back soon |
 | feint | 3 human fleets fly towards the planet and turn back after 45 seconds, three times | the same, and does not react to every feint |
+| raid_away | The human holds a cheap planet at the border and a valuable one behind it with 1 fleet. The other 7 fleets are far away. The AI has 6 fleets | raids the valuable planet with a part of its fleets |
+| raid_return | The same, but the 7 fleets fly back when the AI arrives | leaves in time, or takes the planet before they come |
+| raid_home | The same, but the 7 fleets are next to the valuable planet | does not raid |
 
 `save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.

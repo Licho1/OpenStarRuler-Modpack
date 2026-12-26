@@ -276,6 +276,18 @@ final class AIBehavior {
 	double mainFactoryValue = 500.0;
 	//What a victory in an attack is worth to us
 	double attackValue = 1000.0;
+	//Whether attacks go for the weak points of the enemy, also behind its border, and count the enemy fleets that can come to help
+	bool plannedAttacks = true;
+	//Whether we also attack weak points of an empire that is stronger than us
+	bool raids = true;
+	//What every enemy planet is worth to us, without its level
+	double attackPlanetValue = 600.0;
+	//How much more an enemy planet is worth that is in one of our own systems
+	double sharedSystemFactor = 2.0;
+	//Acceleration of enemy fleets that we do not see
+	double usualFleetAccel = 3.3;
+	//How often we look for a target (in seconds)
+	double attackPlanInterval = 5.0;
 	//How many battles we can be performing at once
 	uint maxBattles = UINT_MAX;
 	//How much we try to overkill while fighting
@@ -283,7 +295,9 @@ final class AIBehavior {
 	//How many fleets we don't commit to attacks when we're already currently fighting
 	uint battleReserveFleets = 1;
 	//How much extra supply we try to have before starting a capture, to make sure we can actually do it
-	double captureSupplyEstimate = 1.5;
+	double captureSupplyEstimate = 1.2;
+	//The same when we plan an attack. It is more, because the fleets use about 14 % of their supplies in a won fight before the capture
+	double attackSupplyEstimate = 1.4;
 	//Maximum hop distance we use as staging areas for our attacks
 	int stagingMaxHops = 5;
 	//If our fleet fill is less than this, immediately move back to factory from staging

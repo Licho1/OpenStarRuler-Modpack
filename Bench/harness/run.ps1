@@ -9,5 +9,5 @@ if(!(Test-Path $exe) -or (Get-Item $exe).LastWriteTime -lt (Get-Item "$PSScriptR
 }
 $ai = "$ModDir\scripts\server\empire_ai\weasel"
 $data = switch($Script) { 'interception' { "$PSScriptRoot\data\flights.as" } 'estimate' { "$PSScriptRoot\data\military.as" } default { @() } }
-& $exe $Function "$PSScriptRoot\stubs.as" "$ai\CombatRules.as" "$ai\BattleJudge.as" "$ai\CaptureTeam.as" "$ai\Interception.as" "$ai\EmpireEstimate.as" "$PSScriptRoot\$Script.as" $data
+& $exe $Function "$PSScriptRoot\stubs.as" "$ai\CombatRules.as" "$ai\BattleJudge.as" "$ai\CaptureTeam.as" "$ai\Interception.as" "$ai\EmpireEstimate.as" "$ai\AttackChoice.as" "$PSScriptRoot\$Script.as" $data
 exit $LASTEXITCODE

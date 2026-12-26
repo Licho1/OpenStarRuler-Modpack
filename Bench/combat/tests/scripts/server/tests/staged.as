@@ -276,6 +276,25 @@ string siege() {
 	return text;
 }
 
+// Defence stations of the AI in the system: strength, and the distance to the nearest human fleet
+string aiStations() {
+	string text = "";
+	array<Object@>@ objs = findInBox(s.target.position - vec3d(s.target.radius), s.target.position + vec3d(s.target.radius), s.ai.mask);
+	for(uint i = 0, cnt = objs.length; i < cnt; ++i) {
+		Ship@ ship = cast<Ship>(objs[i]);
+		if(ship is null || !ship.valid || !ship.isStation || ship.owner !is s.ai)
+			continue;
+		double near = INFINITY;
+		for(uint n = 0; n < s.humanFleets.length; ++n) {
+			if(s.humanFleets[n].valid)
+				near = min(near, s.humanFleets[n].position.distanceTo(ship.position));
+		}
+		text += " station="+int(sqrt(max(ship.getFleetStrength(), 0.0)))+"/"+int(sqrt(max(ship.getFleetMaxStrength(), 0.0)))+" enemy at "+int(near)
+			+" range "+int(ship.getFormationRadius())+(s.planet is null ? "" : " planet at "+int(s.planet.position.distanceTo(ship.position)));
+	}
+	return text;
+}
+
 // Common frame of all scenarios. Returns true when the fight is over.
 bool watch(double maxTime, double quiet = 60.0) {
 	if(!started())
@@ -321,7 +340,7 @@ bool watch(double maxTime, double quiet = 60.0) {
 	if(gameTime >= s.nextLog) {
 		s.nextLog = gameTime + 10.0;
 		testLog(t()+" STATE ai="+int(strength(s.aiFleets))+" aiN="+alive(s.aiFleets)+" aiThere="+present(s.aiFleets, s.target)
-			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength())+siege());
+			+" human="+int(strength(s.humanFleets))+" humanN="+alive(s.humanFleets)+" guards="+int(guardStrength())+siege()+aiStations());
 	}
 	bool over = gameTime > s.begin + maxTime || (s.contact >= 0 && gameTime > s.lastFight + quiet) || alive(s.aiFleets) == 0;
 	return over;
@@ -972,3 +991,85 @@ bool test_flights(double elapsed) {
 	}
 	return all || gameTime > s.begin + 700.0;
 }
+
+// The human holds a cheap planet next to the AI home without a fleet, and a valuable planet behind it with one fleet.
+// The main force of the human (seven fleets) is far away or next to the valuable planet. The AI has six fleets and sees everything.
+Region@ front, rear, mainBase;
+Planet@ frontPlanet;
+enum MainForce { MF_Away, MF_Home, MF_Return };
+
+bool raid(double elapsed, uint force, const string& name) {
+	if(s.phase < 2) {
+		bool start = ready(elapsed);
+		if(s.phase == 1 && s.planet is null) {
+			@front = s.target;
+			@frontPlanet = settle(front, s.human);
+			// The nearest free system behind the border, seen from the home of the AI
+			double best = INFINITY;
+			for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+				Region@ reg = getSystem(i).object;
+				if(reg is s.home || reg is front || s.bases.find(reg) >= 0 || reg.planetCount == 0 || reg.PlanetsMask != 0)
+					continue;
+				double dist = reg.position.distanceTo(front.position);
+				if(dist < best && reg.position.distanceTo(s.home.position) > front.position.distanceTo(s.home.position) + 3000.0) {
+					best = dist;
+					@rear = reg;
+				}
+			}
+			if(rear is null) {
+				testFail("no system behind the border");
+				s.phase = -1;
+				return true;
+			}
+			@s.planet = settle(rear, s.human);
+			makeValuable(s.planet);
+			best = force == MF_Home ? INFINITY : 0.0;
+			for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+				Region@ reg = getSystem(i).object;
+				if(reg is s.home || reg is front || reg is rear || s.bases.find(reg) >= 0 || reg.PlanetsMask != 0)
+					continue;
+				double dist = reg.position.distanceTo(rear.position);
+				if(force == MF_Home ? dist < best : (dist > best && dist < 90000.0)) {
+					best = dist;
+					@mainBase = reg;
+				}
+			}
+			@s.target = rear;
+			front.grantVision(s.ai);
+			rear.grantVision(s.ai);
+			mainBase.grantVision(s.ai);
+		}
+		if(start) {
+			for(uint i = 0; i < 6; ++i)
+				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.4));
+			s.humanFleets.insertLast(spawn(s.human, rear, 0.0));
+			for(uint i = 0; i < 7; ++i)
+				s.humanFleets.insertLast(spawn(s.human, mainBase, i * 0.3));
+			war();
+			provoke();
+			go();
+			testLog(t()+" RAID level="+s.planet.level+" loyalty="+int(s.planet.baseLoyalty)+" front="+int(front.position.distanceTo(s.home.position))
+				+" rear="+int(rear.position.distanceTo(s.home.position))+" main="+int(mainBase.position.distanceTo(rear.position)));
+		}
+		return s.phase < 0;
+	}
+	// The main force comes back when the first fleet of the AI is at one of the two planets
+	if(force != MF_Away && s.phase == 2 && !s.starting) {
+		bool atRear = present(s.aiFleets, rear) != 0, atFront = present(s.aiFleets, front) != 0;
+		if(atRear || atFront) {
+			s.phase = 3;
+			Region@ to = atRear ? rear : front;
+			for(uint i = 1; i < s.humanFleets.length; ++i)
+				s.humanFleets[i].addMoveOrder(to.position + vec3d_front(to.radius * (0.3 + i * 0.05)));
+			testLog(t()+" RETURN to "+(atRear ? "rear" : "front"));
+		}
+	}
+	bool over = watch(700.0, 200.0);
+	if(!over)
+		return false;
+	testLog(t()+" RAIDED front="+(frontPlanet.owner is s.ai ? "ai" : "human")+" rear="+(s.planet.owner is s.ai ? "ai" : "human"));
+	return finish(name);
+}
+bool test_raid_away(double elapsed) { return raid(elapsed, MF_Away, "raid_away"); }
+bool test_raid_home(double elapsed) { return raid(elapsed, MF_Home, "raid_home"); }
+bool test_raid_return(double elapsed) { return raid(elapsed, MF_Return, "raid_return"); }
