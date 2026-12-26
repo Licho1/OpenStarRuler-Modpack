@@ -109,6 +109,7 @@ class IdleTest {
 	array<Ship@> ships;
 	array<uint> oldSeen;
 	Ship@ guard;
+	vec3d guardPos;
 	Region@ target;
 	Region@ foggy;
 	// Index of a system that is being made, and whether it is the foggy one
@@ -559,10 +560,17 @@ bool test_guarded_foggy_system_is_avoided(double elapsed) {
 		// An unknown guard on the outer ring of the sweep, a quarter of the way around
 		vec3d off = g.ships[0].position - g.foggy.position;
 		off = vec3d(-off.z, 0, off.x).normalized(g.foggy.OuterRadius - 300.0);
-		@g.guard = makeGuard(g.foggy.position + off);
+		g.guardPos = g.foggy.position + off;
+		@g.guard = makeGuard(g.guardPos);
 		g.next(elapsed, "in the nebula, unknown guard added");
 	}
 	else if(g.phase == 5) {
+		// The scout can leave for a while, because it scans an anomaly in another system that
+		// it has just seen. The guard does not live that long, so another one takes its place.
+		if(!g.guard.valid) {
+			testLog("guarded: t=" + int(elapsed) + " the guard is gone, a new one takes its place, " + info(g.ships[0]));
+			@g.guard = makeGuard(g.guardPos);
+		}
 		if(!g.guard.isKnownTo(playerEmpire))
 			return g.late(elapsed, 900.0, "the scout did not meet the guard") ? g.end() : false;
 		testLog("guarded: found the guard at distance " + int(g.guard.position.distanceTo(g.ships[0].position)));

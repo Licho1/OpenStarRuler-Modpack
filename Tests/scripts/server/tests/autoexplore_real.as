@@ -1,10 +1,13 @@
 // Auto-explore in the normal generated galaxy, without test setup in the systems.
 // Every anomaly in a system the scout visited must be scanned, unless the system
-// has hostile armed ships or stations.
+// has hostile armed ships or stations. In a foggy system (a nebula) that is not searched yet,
+// this holds for the anomalies that the empire knows: the others are only seen from close by,
+// and scouts search such a system last (tests/autoexplore_idle.as checks the search).
 import object_creation;
 import systems;
 import orders;
 from empire import Creeps;
+from orders.AutoExploreOrder import isFoggySystem;
 
 Ship@ realScout;
 bool realOrdered = false;
@@ -112,6 +115,7 @@ bool test_scans_anomalies_in_visited_systems(double elapsed) {
 		if(list.length == 0)
 			continue;
 		bool hostile = realHostiles(reg);
+		bool unsearched = isFoggySystem(reg) && reg.SweptMask.value & playerEmpire.mask == 0;
 		for(uint j = 0, jcnt = list.length; j < jcnt; ++j) {
 			Anomaly@ anom = list[j];
 			++total;
@@ -119,11 +123,11 @@ bool test_scans_anomalies_in_visited_systems(double elapsed) {
 			if(done)
 				++scanned;
 			string info = reg.name + ": " + anom.name + " scanned=" + done + " known=" + anom.isKnownTo(playerEmpire)
-				+ " hostiles=" + hostile + " fromCenter=" + int(anom.position.distanceTo(reg.position))
+				+ " hostiles=" + hostile + " unsearched nebula=" + unsearched + " fromCenter=" + int(anom.position.distanceTo(reg.position))
 				+ " radius=" + int(reg.radius);
 			testLog(info);
 			// The system the scout is in at the end may still be in progress
-			if(!done && !hostile && reg !is realScout.region) {
+			if(!done && !hostile && reg !is realScout.region && !(unsearched && !anom.isKnownTo(playerEmpire))) {
 				++missed;
 				testFail("not scanned: " + info);
 			}
