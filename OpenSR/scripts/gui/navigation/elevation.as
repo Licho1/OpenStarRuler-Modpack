@@ -25,6 +25,10 @@ void recalculateElevation() {
 	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 		auto@ sys = getSystem(i);
 		vec3d pos = sys.position;
+		//The engine stores the heights of the grid as float, but starts a line at the exact height of
+		//the highest system. If its float is higher, the line starts under the plane and finds nothing.
+		float height = pos.y;
+		pos.y = height;
 		emap.addPoint(pos, sys.radius);
 
 		minPoint.x = min(minPoint.x, pos.x);
@@ -44,16 +48,38 @@ double getAverageElevation() {
 	return emap.gridStart.y;
 }
 
+//Where the line meets the plane. When it starts under the plane, because the camera is lower than a
+//high system near it, it can miss the plane. Then this is the point at the height of the nearest system.
 bool getElevationIntersect(const line3dd& line, vec3d&out point) {
 	//The lookup of the engine needs a line that moves along z. Without that it finds nothing or a
 	//wrong point. This is the middle column of the screen while the camera is not rotated, or
 	//turned by half a circle. Turn such a line by less than a tenth of a pixel.
+	line3dd turned(line.start, line.end);
 	vec3d dir = line.direction;
 	if(abs(dir.z) < MIN_LINE_Z) {
 		dir.z = dir.z < 0 ? -MIN_LINE_Z : MIN_LINE_Z;
-		return emap.getClosestPoint(line3dd(line.start, line.start + dir * line.length), point);
+		turned.end = line.start + dir * line.length;
 	}
-	return emap.getClosestPoint(line, point);
+	return emap.getClosestPoint(turned, point) || getSystemHeightIntersect(line, point);
+}
+
+//Where the line meets the height of a system, for the system that is nearest to that point.
+//False when the line does not go up or down to any system.
+bool getSystemHeightIntersect(const line3dd& line, vec3d&out point) {
+	vec3d dir = line.direction;
+	double bestDist = INFINITY;
+	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+		vec3d pos = getSystem(i).position;
+		vec3d hit;
+		if(!line.intersectY(hit, pos.y, false) || (hit - line.start).dot(dir) < 0)
+			continue;
+		double dist = hit.distanceToSQ(pos);
+		if(dist < bestDist) {
+			bestDist = dist;
+			point = hit;
+		}
+	}
+	return bestDist != INFINITY;
 }
 
 class GridPowerCommand : ConsoleCommand {

@@ -60,7 +60,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **Auto-explore scans anomalies** that are not guarded. It comes back to guarded ones when the guard is gone.
 - **Scouts stay alive longer.** They do not fly back into a system where they saw an enemy fleet.
 - **Planets tab, Production view:** numbers of 10 and more are shown in full, not cut to "1...".
-- **Clicks in the middle column of the screen** go to the point under the cursor.
+- **Clicks in the middle column of the screen** and in the highest system go to the point under the cursor.
 - **Auto-explore never ends.** Scouts wait for new systems and search nebulas.
 - Guarded debris and derelict stations stay in place when the ship that guards them is destroyed.
 
