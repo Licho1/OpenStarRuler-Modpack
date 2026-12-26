@@ -92,6 +92,8 @@ final class CombatRules {
 	double raidKeep = 0.5;
 	//A bit more than two thirds, because the fleets are never equally strong and two of three may go.
 	double raidFleetPart = 0.7;
+	//Fleets leave an attack when they would be back this long before the planet falls (in seconds), not earlier
+	double recallSpare = 25.0;
 	//We raid only planets whose loss costs the enemy at least this much money
 	double raidMinLoss = 500.0;
 	//How long we do not raid the same empire again after a raid (in seconds), and its random part

@@ -25,6 +25,28 @@ double captureSeconds(Planet& pl) {
 	return config::SIEGE_LOYALTY_TIME * max(ceil(double(pl.baseLoyalty) / 10.0), 1.0) * pl.owner.CaptureTimeDifficulty;
 }
 
+//The enemy fleets that we know, with their flight time to this system
+void addEnemyGroups(AI& ai, Intelligence& intelligence, Region@ region, array<EnemyGroup@>& groups, bool inside = true) {
+	for(uint i = 0, cnt = intelligence.intel.length; i < cnt; ++i) {
+		auto@ intel = intelligence.intel[i];
+		if(intel is null || !ai.empire.isHostile(intel.empire))
+			continue;
+		for(uint n = 0, ncnt = intel.fleets.length; n < ncnt; ++n) {
+			auto@ fleet = intel.fleets[n];
+			if(!fleet.known || fleet.seenStrength < 100.0 || (!inside && fleet.seenRegion is region))
+				continue;
+			EnemyGroup group;
+			group.strength = sqrt(fleet.seenStrength);
+			group.age = fleet.visible ? 0.0 : gameTime - fleet.lastSeen;
+			double accel = ai.behavior.usualFleetAccel;
+			if(fleet.visible && fleet.obj.valid && fleet.obj.maxAcceleration > 0.0001)
+				accel = fleet.obj.maxAcceleration;
+			group.travel = 2.0 * sqrt(fleet.seenPosition.distanceTo(region.position) / accel);
+			groups.insertLast(group);
+		}
+	}
+}
+
 final class PlannedAttack {
 	SystemAI@ system;
 	Empire@ empire;
@@ -87,25 +109,8 @@ final class AttackPlanner {
 			* ai.empire.CaptureSupplyFactor * goal.owner.CaptureSupplyDifficulty * ai.behavior.attackSupplyEstimate;
 		atk.target.defence = defence;
 
-		for(uint i = 0, cnt = intelligence.intel.length; i < cnt; ++i) {
-			auto@ intel = intelligence.intel[i];
-			if(intel is null || !ai.empire.isHostile(intel.empire))
-				continue;
-			for(uint n = 0, ncnt = intel.fleets.length; n < ncnt; ++n) {
-				auto@ fleet = intel.fleets[n];
-				//Fleets in the system belong to its defence
-				if(!fleet.known || fleet.seenStrength < 100.0 || fleet.seenRegion is sys.obj)
-					continue;
-				EnemyGroup group;
-				group.strength = sqrt(fleet.seenStrength);
-				group.age = fleet.visible ? 0.0 : gameTime - fleet.lastSeen;
-				double accel = ai.behavior.usualFleetAccel;
-				if(fleet.visible && fleet.obj.valid && fleet.obj.maxAcceleration > 0.0001)
-					accel = fleet.obj.maxAcceleration;
-				group.travel = 2.0 * sqrt(fleet.seenPosition.distanceTo(sys.obj.position) / accel);
-				atk.target.others.insertLast(group);
-			}
-		}
+		//Fleets in the system belong to its defence
+		addEnemyGroups(ai, intelligence, sys.obj, atk.target.others, inside=false);
 		attacks.insertLast(atk);
 		return atk;
 	}

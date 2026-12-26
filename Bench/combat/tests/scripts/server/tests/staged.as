@@ -126,6 +126,19 @@ uint present(array<Ship@>& fleets, Region@ reg) {
 	return num;
 }
 
+//How many of the fleets are in systems where their own empire has no planet
+uint abroad(array<Ship@>& fleets) {
+	uint num = 0;
+	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+		if(!fleets[i].valid)
+			continue;
+		Region@ reg = fleets[i].region;
+		if(reg !is null && reg.PlanetsMask & fleets[i].owner.mask == 0)
+			num += 1;
+	}
+	return num;
+}
+
 Ship@ spawn(Empire@ emp, Region@ reg, double angle, double dist = 0.5) {
 	vec3d pos = reg.position + quaterniond_fromAxisAngle(vec3d_up(), angle) * vec3d_front(reg.radius * dist);
 	Ship@ ship = createShip(pos, emp.getDesign("Dreadnaught"), emp, free=true);
@@ -1006,11 +1019,33 @@ bool test_flights(double elapsed) {
 // The main force of the human (seven fleets) is far away or next to the valuable planet. The AI has six fleets and sees everything.
 Region@ front, rear, mainBase;
 Planet@ frontPlanet;
-enum MainForce { MF_Away, MF_Home, MF_Return };
+enum MainForce { MF_Away, MF_Home, MF_Return, MF_Strike, MF_Bluff };
+// A valuable planet of the AI that the main force (three fleets) attacks while the fleets of the AI are away
+Region@ treasure;
+Planet@ treasurePlanet;
+double nextBluff = 0;
+uint bluffs = 0;
 
 bool raid(double elapsed, uint force, const string& name) {
 	if(s.phase < 2) {
 		bool start = ready(elapsed);
+		// The game needs a moment to give the planets in the bases to the AI
+		if(s.phase == 1 && force >= MF_Strike) {
+			for(uint n = 0; n < s.bases.length && treasurePlanet is null; ++n) {
+				@treasure = s.bases[n];
+				for(uint i = 0, cnt = treasure.planetCount; i < cnt; ++i) {
+					if(treasure.planets[i] !is null && treasure.planets[i].owner is s.ai)
+						@treasurePlanet = treasure.planets[i];
+				}
+			}
+			if(treasurePlanet is null) {
+				if(start) {
+					testFail("the AI has no second planet");
+					s.phase = -1;
+				}
+				return s.phase < 0;
+			}
+		}
 		if(s.phase == 1 && s.planet is null) {
 			@front = s.target;
 			@frontPlanet = settle(front, s.human);
@@ -1032,14 +1067,22 @@ bool raid(double elapsed, uint force, const string& name) {
 				return true;
 			}
 			@s.planet = settle(rear, s.human);
-			makeValuable(s.planet);
-			best = force == MF_Home ? INFINITY : 0.0;
+			bool strikes = force >= MF_Strike;
+			//A strike has to be worth more than the attack that it interrupts
+			if(force != MF_Strike)
+				makeValuable(s.planet);
+			if(strikes) {
+				makeValuable(treasurePlanet);
+			}
+			best = force == MF_Home || strikes ? INFINITY : 0.0;
 			for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 				Region@ reg = getSystem(i).object;
 				if(reg is s.home || reg is front || reg is rear || s.bases.find(reg) >= 0 || reg.PlanetsMask != 0)
 					continue;
-				double dist = reg.position.distanceTo(rear.position);
-				if(force == MF_Home ? dist < best : (dist > best && dist < 90000.0)) {
+				double dist = reg.position.distanceTo(strikes ? treasure.position : rear.position);
+				if(strikes && (dist < 5000.0 || reg.position.distanceTo(s.home.position) < 5000.0))
+					continue;
+				if(force == MF_Home || strikes ? dist < best : (dist > best && dist < 90000.0)) {
 					best = dist;
 					@mainBase = reg;
 				}
@@ -1053,7 +1096,7 @@ bool raid(double elapsed, uint force, const string& name) {
 			for(uint i = 0; i < 6; ++i)
 				s.aiFleets.insertLast(spawn(s.ai, s.home, i * 0.4));
 			s.humanFleets.insertLast(spawn(s.human, rear, 0.0));
-			for(uint i = 0; i < 7; ++i)
+			for(uint i = 0, cnt = force >= MF_Strike ? 3 : 7; i < cnt; ++i)
 				s.humanFleets.insertLast(spawn(s.human, mainBase, i * 0.3));
 			war();
 			provoke();
@@ -1063,23 +1106,36 @@ bool raid(double elapsed, uint force, const string& name) {
 		}
 		return s.phase < 0;
 	}
-	// The main force comes back when the first fleet of the AI is at one of the two planets
+	// The main force comes back when the first fleet of the AI is at one of the two planets, and strikes when most fleets of the AI are away
 	if(force != MF_Away && s.phase == 2 && !s.starting) {
 		bool atRear = present(s.aiFleets, rear) != 0, atFront = present(s.aiFleets, front) != 0;
-		if(atRear || atFront) {
+		if(atRear || atFront || (force >= MF_Strike && abroad(s.aiFleets) >= 3)) {
 			s.phase = 3;
-			Region@ to = atRear ? rear : front;
+			Region@ to = force >= MF_Strike ? treasure : (atRear ? rear : front);
 			for(uint i = 1; i < s.humanFleets.length; ++i)
 				s.humanFleets[i].addMoveOrder(to.position + vec3d_front(to.radius * (0.3 + i * 0.05)));
-			testLog(t()+" RETURN to "+(atRear ? "rear" : "front"));
+			nextBluff = gameTime + 40.0;
+			testLog(t()+" RETURN to "+(force >= MF_Strike ? "treasure" : (atRear ? "rear" : "front")));
 		}
 	}
-	bool over = watch(700.0, 200.0);
+	// Turns back before it arrives, and comes again, three times
+	if(force == MF_Bluff && s.phase == 3 && bluffs < 5 && gameTime > nextBluff) {
+		nextBluff = gameTime + (bluffs % 2 == 0 ? 90.0 : 40.0);
+		Region@ to = bluffs % 2 == 0 ? mainBase : treasure;
+		bluffs += 1;
+		for(uint i = 1; i < s.humanFleets.length; ++i)
+			s.humanFleets[i].addMoveOrder(to.position + vec3d_front(to.radius * (0.3 + i * 0.05)));
+		testLog(t()+" BLUFF "+(to is mainBase ? "back" : "again"));
+	}
+	bool over = force >= MF_Strike ? watch(1000.0, 400.0) : watch(700.0, 200.0);
 	if(!over)
 		return false;
-	testLog(t()+" RAIDED front="+(frontPlanet.owner is s.ai ? "ai" : "human")+" rear="+(s.planet.owner is s.ai ? "ai" : "human"));
+	testLog(t()+" RAIDED front="+(frontPlanet.owner is s.ai ? "ai" : "human")+" rear="+(s.planet.owner is s.ai ? "ai" : "human")
+		+(treasurePlanet is null ? "" : " treasure="+(treasurePlanet.owner is s.ai ? "ai" : "human")));
 	return finish(name);
 }
 bool test_raid_away(double elapsed) { return raid(elapsed, MF_Away, "raid_away"); }
 bool test_raid_home(double elapsed) { return raid(elapsed, MF_Home, "raid_home"); }
 bool test_raid_return(double elapsed) { return raid(elapsed, MF_Return, "raid_return"); }
+bool test_recall_strike(double elapsed) { return raid(elapsed, MF_Strike, "recall_strike"); }
+bool test_recall_bluff(double elapsed) { return raid(elapsed, MF_Bluff, "recall_bluff"); }

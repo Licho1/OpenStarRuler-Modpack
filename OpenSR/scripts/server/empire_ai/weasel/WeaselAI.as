@@ -261,6 +261,8 @@ final class AIBehavior {
 	double gatherSpacing = 250.0;
 	//How long we wait for the fleets of an attack at most
 	double gatherMaxTime = 240.0;
+	//How long the flight to an enemy system may take
+	double attackMaxTime = 600.0;
 	//How long we do not start a new attack after we called one off
 	double attackAbortPause = 60.0;
 	//Whether battles use only the enemy strength that we see or have seen
@@ -282,6 +284,8 @@ final class AIBehavior {
 	bool raids = true;
 	//Whether we send the free support ships of the empire to attacked planets
 	bool defenceSupply = true;
+	//Whether all fleets may attack, and come back when one of our planets needs them more
+	bool recallFleets = true;
 	//What every enemy planet is worth to us, without its level
 	double attackPlanetValue = 600.0;
 	//How much more an enemy planet is worth that is in one of our own systems

@@ -119,12 +119,12 @@ AttackPlan@ planAttack(const CombatRules& rules, const array<FightOption@>& flee
 			best.stop = max(best.stop, uint(AS_Raid));
 			continue;
 		}
-		best.stop = AS_Score;
 		//In a raid only the damage counts, not that we own the planet for a while
 		double least = (raid ? min(target.loss, target.value) : target.value) * rules.raidValueFactor;
 		double worth = least + (target.value - least) * keep;
 		double score = fightScore(rules, strength, theirs, worth, cost)
 			- cost * (rules.fleetUseCost + rules.fleetTimeCost * done / 60.0);
+		best.stop = max(best.stop, uint(AS_Score));
 		if(score > best.score) {
 			best.count = i + 1;
 			best.score = score;
