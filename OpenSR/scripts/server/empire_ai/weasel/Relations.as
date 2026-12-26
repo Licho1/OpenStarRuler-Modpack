@@ -127,6 +127,9 @@ final class Relation {
 	//How much we've taken from them in this recent war
 	double warTaken = 0.0;
 
+	//Not before this time we raid them again
+	double nextRaid = 0.0;
+
 	void save(Relations& relations, SaveFile& file) {
 		file << contacted;
 		file << atWar;
@@ -148,6 +151,7 @@ final class Relation {
 		file << warTaken;
 		file << warLost;
 		file << lastPeaceTry;
+		file << nextRaid;
 	}
 
 	void load(Relations& relations, SaveFile& file) {
@@ -175,6 +179,8 @@ final class Relation {
 		file >> warTaken;
 		file >> warLost;
 		file >> lastPeaceTry;
+		if(file >= SV_0169)
+			file >> nextRaid;
 	}
 
 	void trackSystem(AI& ai, Relations& relations, SystemAI@ sys) {
@@ -322,6 +328,19 @@ final class Relation {
 	//Whether we want to attack this empire in the current war
 	bool wantsAttack(AI& ai) {
 		return atWar && (aggressive || canCounterattack(ai));
+	}
+
+	//Whether we may attack a weak point of this empire, also when it is stronger than us
+	bool canRaid(AI& ai) {
+		if(!ai.behavior.raids || !ai.behavior.plannedAttacks || !atWar || gameTime < nextRaid)
+			return false;
+		//Give them time to accept our own peace offer
+		return lastPeaceTry <= 0.0 || lastPeaceTry <= gameTime - 600.0;
+	}
+
+	void startRaidPause(AI& ai) {
+		auto@ rules = ai.behavior.combat;
+		nextRaid = gameTime + rules.raidPause * randomd(1.0 - rules.raidPauseSpread, 1.0 + rules.raidPauseSpread);
 	}
 
 	bool canDeclareWar(AI& ai) {
@@ -474,6 +493,15 @@ class Relations : AIComponent {
 				if(!aggressive || relations[i].aggressive)
 					return true;
 			}
+		}
+		return false;
+	}
+
+	//Whether there is an empire that we may raid
+	bool canRaidAny() {
+		for(uint i = 0, cnt = relations.length; i < cnt; ++i) {
+			if(relations[i] !is null && relations[i].canRaid(ai))
+				return true;
 		}
 		return false;
 	}

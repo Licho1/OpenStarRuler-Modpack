@@ -68,6 +68,8 @@ final class FightOption {
 	double flight = 0;
 	double strength = 0;
 	double cost = 0;
+	//Supplies on board, only for AttackChoice.as
+	double supply = 0;
 	//Whether the fleet is already in the battle, is in the system or enters it now, and shoots
 	bool joined = false;
 	bool here = false;

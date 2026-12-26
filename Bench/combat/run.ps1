@@ -3,12 +3,13 @@
 #   staged fights (1 AI against a human stand-in, about one minute):  run.ps1 -Arm base -Count 3 -Scenario piecemeal,fortress
 # -Behavior sets the AI option of the game setup for the staged fights
 # -Difficulty sets the difficulty of the AI: 0 Easy, 1 Normal, 2 Hard
+# -Engine sets the exe of the headless engine. Use the same one for both sides of a comparison
 # -AiLog adds the messages of the AI about war, relations, military and fleets
 # The scenarios save and save_defend also load their save in a second run (scenarios loaded and loaded_defend), with the mod in -LoadModpackDir if it is set
 # Raw output: C:\temp\osr-combat\<run>. The [CB] and [SC] lines go to .cache\combat\<natural|scenario>\<run>.txt
 param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [int]$Max = 4, [int]$Timeout = 1200,
 	[string[]]$Scenario = @(), [switch]$Aggressive, [ValidateSet('Aggressive','Default','Passive')][string]$Behavior = 'Aggressive', [string]$ModpackDir = '', [switch]$AiLog,
-	[ValidateRange(0,3)][int]$Difficulty = 2, [string]$LoadModpackDir = '')
+	[ValidateRange(0,3)][int]$Difficulty = 2, [string]$LoadModpackDir = '', [string]$Engine = '')
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $ModpackDir) { $ModpackDir = "$repo\OpenSR" }
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -54,7 +55,7 @@ $jobs | ForEach-Object -ThrottleLimit $Max -Parallel {
 	$steps = @(@{ Kind = $_.Kind; Filter = $_.Filter; Mod = $using:ModpackDir; Save = '' })
 	if ($_.Kind -like 'save*') { $steps += @{ Kind = $_.Kind.Replace('save', 'loaded'); Filter = 'staged.loaded'; Mod = $using:LoadModpackDir; Save = 'staged' } }
 	foreach ($step in $steps) {
-		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save `
+		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save -Engine $using:Engine `
 			-Filter $step.Filter -ProfileDir $p -KeepProfile -TestTimeout ($using:Timeout - 20) -Timeout $using:Timeout *> "$p\runner.txt"
 		$code = $LASTEXITCODE
 		$out = "$using:repo\.cache\combat\$($step.Kind)"

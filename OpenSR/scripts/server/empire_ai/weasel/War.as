@@ -20,6 +20,8 @@ import empire_ai.weasel.PlanetValue;
 import empire_ai.weasel.Defense;
 import empire_ai.weasel.ThreatMap;
 import empire_ai.weasel.Interception;
+import empire_ai.weasel.AttackChoice;
+import empire_ai.weasel.AttackPlanner;
 
 import regions.regions;
 import saving;
@@ -96,6 +98,10 @@ class Battle {
 	array<BattleMission@> fleets;
 	uint curPriority = MiP_Critical;
 	bool isAttack = false;
+	//What the attack is for
+	double attackValue = 0;
+	//The empire that we raid with this attack
+	Empire@ raidOn;
 
 	double enemyStrength;
 	double ourStrength;
@@ -145,6 +151,8 @@ class Battle {
 		judge.save(file);
 		file << nextWeigh;
 		file << attacked;
+		file << attackValue;
+		file << raidOn;
 	}
 
 	void load(War& war, SaveFile& file) {
@@ -182,6 +190,10 @@ class Battle {
 			file >> attacked;
 		else
 			attacked = true;
+		if(file >= SV_0169) {
+			file >> attackValue;
+			file >> raidOn;
+		}
 	}
 
 	BattleMission@ join(AI& ai, War& war, FleetAI@ flAI) {
@@ -257,7 +269,10 @@ class Battle {
 
 		comingStrength = 0;
 		comesIn = 0;
-		Threat@ threat = isAttack ? null : war.threats.get(system.obj);
+		Threat@ threat = war.threats.get(system.obj);
+		//We have the planet before they are here
+		if(threat !is null && isAttack && gameTime + captureLeft() < threat.arrival)
+			@threat = null;
 		if(threat !is null) {
 			comingStrength = threat.strength;
 			//When there are enemies already, the fight is now
@@ -265,6 +280,17 @@ class Battle {
 				comesIn = max(threat.arrival - gameTime, 0.0);
 			enemyStrength = sqr(sqrt(enemyStrength) + comingStrength);
 		}
+	}
+
+	//Seconds until we have the first planet that we take now
+	double captureLeft() {
+		double left = INFINITY;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			auto@ pl = fleets[i].capturing;
+			if(pl !is null && pl.owner.valid && fleets[i].arrived)
+				left = min(left, captureSeconds(pl) * (1.0 - double(pl.capturePct)));
+		}
+		return left;
 	}
 
 	//Returns false when the attack is called off
@@ -747,7 +773,7 @@ class Battle {
 	//Lets the judge decide which fleets fight here and gives the orders. Returns false when we give the battle up.
 	bool weigh(AI& ai, War& war) {
 		bool mustFight = false;
-		double value = ai.behavior.attackValue, deadline = INFINITY;
+		double value = attackValue > 0 ? attackValue : ai.behavior.attackValue, deadline = INFINITY;
 		if(!isAttack)
 			war.stakes(system, value, deadline, mustFight);
 
@@ -955,6 +981,11 @@ class War : AIComponent {
 
 	//Not before this time we start a new attack
 	double nextAttack = 0;
+	AttackPlanner planner;
+	double nextPlan = 0;
+	double nextPlanLog = 0;
+	//How long we already see a chance for a raid
+	Reaction raidChance;
 
 	void create() {
 		@fleets = cast<Fleets>(ai.fleets);
@@ -978,6 +1009,7 @@ class War : AIComponent {
 		memory.save(file);
 		defenses.save(file);
 		threats.save(file);
+		raidChance.save(file);
 	}
 
 	void load(SaveFile& file) {
@@ -998,6 +1030,8 @@ class War : AIComponent {
 			defenses.load(file);
 		if(file >= SV_0167)
 			threats.load(file);
+		if(file >= SV_0169)
+			raidChance.load(file);
 		ai.behavior.remnantAllowArbitraryClear = false;
 	}
 
@@ -1014,7 +1048,8 @@ class War : AIComponent {
 		return str * str;
 	}
 
-	Battle@ attack(SystemAI@ sys) {
+	//plan: the fleets that we send. Without it the nearest fleets go
+	Battle@ attack(SystemAI@ sys, PlannedAttack@ plan = null) {
 		Battle atk;
 		@atk.system = sys;
 		atk.isAttack = true;
@@ -1027,7 +1062,18 @@ class War : AIComponent {
 			ai.print("Organizing an attack against "+sys.obj.name);
 
 		array<FleetAI@> attackers;
-		selectAttackers(sys, attackers);
+		if(plan is null) {
+			selectAttackers(sys, attackers);
+		}
+		else {
+			atk.attackValue = plan.plan.worth;
+			if(plan.plan.raid) {
+				@atk.raidOn = plan.empire;
+				relations.get(plan.empire).startRaidPause(ai);
+			}
+			for(uint i = 0; i < plan.plan.count; ++i)
+				attackers.insertLast(plan.fleets[plan.options[i].index]);
+		}
 		startGathering(atk, attackers);
 		for(uint i = 0, cnt = attackers.length; i < cnt; ++i)
 			atk.join(ai, this, attackers[i]);
@@ -1281,9 +1327,17 @@ class War : AIComponent {
 			if(fleets.fleets[i].fleetClass == FC_Combat)
 				strength += sqrt(max(fleets.fleets[i].strength, 0.0));
 		}
-		threats.update(ai, intelligence, systems, strength, log);
+		//Also watch who flies to the systems that we attack
+		array<SystemAI@> watched = systems.owned;
+		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
+			if(battles[i].isAttack && watched.find(battles[i].system) < 0)
+				watched.insertLast(battles[i].system);
+		}
+		threats.update(ai, intelligence, watched, strength, log);
 		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
 			if(!battles[i].tick(ai, this, time)) {
+				if(battles[i].raidOn !is null)
+					relations.get(battles[i].raidOn).startRaidPause(ai);
 				battles.removeAt(i);
 				--i; --cnt;
 			}
@@ -1296,6 +1350,97 @@ class War : AIComponent {
 	double totalWeight;
 	SystemAI@ scout;
 	uint scoutCount;
+	//Rates all enemy systems that we know and attacks the best one. Looks at a system again before the fleets leave when that is possible.
+	void planAttacks() {
+		if(gameTime < nextPlan)
+			return;
+		nextPlan = gameTime + ai.behavior.attackPlanInterval;
+		planner.clear();
+		@scout = null;
+		scoutCount = 0;
+		//Our fleets stay at home while somebody attacks us
+		bool defending = false;
+		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
+			if(!battles[i].isAttack)
+				defending = true;
+		}
+		for(uint i = 0, cnt = intelligence.intel.length; i < cnt; ++i) {
+			auto@ intel = intelligence.intel[i];
+			if(intel is null)
+				continue;
+			auto@ relation = relations.get(intel.empire);
+			bool conquest = relation.wantsAttack(ai), raid = !defending && relation.canRaid(ai);
+			if(!conquest && !raid)
+				continue;
+			for(uint n = 0, ncnt = intel.theirOwned.length; n < ncnt; ++n)
+				planAttackOn(intel.theirOwned[n], conquest, raid);
+		}
+		double total = 0, away = 0;
+		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
+			if(fleets.fleets[i].fleetClass == FC_Combat)
+				total += sqrt(fleets.fleets[i].strength);
+		}
+		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
+			for(uint n = 0, ncnt = battles[i].fleets.length; n < ncnt && battles[i].isAttack; ++n)
+				away += sqrt(battles[i].fleets[n].fleet.strength);
+		}
+		auto@ plan = planner.choose(ai.behavior.combat, total, away);
+		if(log && plan is null && gameTime >= nextPlanLog) {
+			nextPlanLog = gameTime + 60.0;
+			for(uint i = 0, cnt = planner.attacks.length; i < cnt; ++i) {
+				auto@ atk = planner.attacks[i];
+				ai.print("NO PLAN: stop "+atk.plan.stop+" value "+int(atk.target.value)+" loss "+int(atk.target.loss)+" defence "+int(atk.target.defence)
+					+" supply "+int(atk.target.supply)+" of "+int(atk.suppliesOf(2))+" others "+atk.target.others.length+" fleets "+atk.fleets.length+" chance "+int(atk.plan.chance * 100)+" %"
+					+(atk.target.conquest ? "" : " raid only")+(atk.target.raidAllowed ? "" : " no raids"), atk.system.obj);
+			}
+		}
+		bool raidNow = raidChance.ready(ai.behavior.combat, planner.anyRaid);
+		if(plan !is null && plan.plan.raid && !raidNow)
+			return;
+		if(plan !is null) {
+			if(log)
+				ai.print((plan.plan.raid ? "PLAN RAID: value " : "PLAN: value ")+int(plan.target.value)+" defence "+int(plan.target.defence)+" capture "+int(plan.target.captureTime)
+					+"s, "+plan.plan.count+" of "+plan.fleets.length+" fleets "+int(plan.plan.strength)+" in "+int(plan.plan.arrival)
+					+"s, theirs until then "+int(plan.plan.theirs)+", keep "+int(plan.plan.keep * 100)+" %, score "+int(plan.plan.score), plan.system.obj);
+			attack(plan.system, plan);
+		}
+		else if(scout !is null && currentScout is null) {
+			if(log)
+				ai.print("War requests scout to flyby "+scout.obj.name);
+			@currentScout = scouting.scout(scout.obj);
+		}
+	}
+
+	void planAttackOn(SystemAI@ sys, bool conquest, bool raid) {
+		if(!sys.explored || isFightingIn(sys.obj))
+			return;
+		sys.strengthCheck(ai, minInterval=5.0);
+		if(sys.lastStrengthCheck < gameTime - 5.0 * 60.0) {
+			//A scout looks at systems near our border first
+			if(sys.outsideBorder || sys.owned) {
+				scoutCount += 1;
+				if(randomd() < 1.0 / double(scoutCount))
+					@scout = sys;
+			}
+			return;
+		}
+		double defence = expectedStrength(sys);
+		if(!sys.visibleNow(ai))
+			defence *= ai.behavior.unseenStrengthFactor;
+		auto@ atk = planner.add(ai, intelligence, sys, sqrt(defence), sys.seenPresent & ai.mask != 0, conquest, raid);
+		if(atk is null)
+			return;
+		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
+			auto@ fleet = fleets.fleets[i];
+			if(fleet.fleetClass != FC_Combat || !fleet.readyForAction)
+				continue;
+			auto@ option = fightOption(fleet, sys, atk.fleets);
+			option.supply = fleet.remainingSupplies;
+			if(option.arrival < ai.behavior.gatherMaxTime)
+				atk.options.insertLast(option);
+		}
+	}
+
 	void check(SystemAI@ sys, double baseWeight) {
 		if(isFightingIn(sys.obj))
 			return;
@@ -1481,8 +1626,12 @@ class War : AIComponent {
 		uint ready = fleets.countCombatReadyFleets();
 		if(ready != 0 && gameTime >= nextAttack) {
 			//See if we can start a new attack
-			if(battles.length < ai.behavior.maxBattles && relations.wantsAnyAttack()
+			if(battles.length < ai.behavior.maxBattles && (relations.wantsAnyAttack() || relations.canRaidAny())
 					&& (battles.length == 0 || ready > ai.behavior.battleReserveFleets)) {
+				if(ai.behavior.plannedAttacks) {
+					planAttacks();
+					return;
+				}
 				//Determine our own strength
 				ourStrength = getCombatReadyStrength();
 

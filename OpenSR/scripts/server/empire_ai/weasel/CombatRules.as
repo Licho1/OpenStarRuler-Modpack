@@ -1,6 +1,6 @@
 // Combat rules
 // ------------
-// All numbers of the decisions in BattleJudge.as and Interception.as. Every AI has its own copy. No engine objects here, so that
+// All numbers of the decisions in BattleJudge.as, Interception.as and AttackChoice.as. Every AI has its own copy. No engine objects here, so that
 // Bench/harness can run the decisions without a game.
 //
 
@@ -74,6 +74,32 @@ final class CombatRules {
 	//How long our fleets still fly to a system after an enemy that did not attack it is gone (in seconds)
 	double threatRelease = 15.0;
 
+	//How long before our fleets arrive the enemy sees them and sends help (in seconds)
+	double attackWarning = 45.0;
+	//An enemy fleet that we do not see counts less and less until this time (in seconds), but never less than this part
+	double unseenFleetTime = 600.0;
+	double unseenFleetPart = 0.5;
+	//Enemy fleets that arrive this long after the planet falls count too, because times are not exact (in seconds)
+	double attackMargin = 15.0;
+	//We attack only with at least this chance to win
+	double attackMinChance = 0.7;
+	//How much of the value of an enemy planet counts when they take it back soon
+	double raidValueFactor = 0.4;
+	//What a minute of a fleet costs, as a part of its price
+	double fleetTimeCost = 0.01;
+	//An attack is a raid when we keep the planet with less than this chance, or when they are stronger than us: we take the planet,
+	//and leave when their main force comes. Only this part of our fleets goes on a raid, so that the others can defend our own planets.
+	double raidKeep = 0.5;
+	//A bit more than two thirds, because the fleets are never equally strong and two of three may go.
+	double raidFleetPart = 0.7;
+	//We raid only planets whose loss costs the enemy at least this much money
+	double raidMinLoss = 500.0;
+	//How long we do not raid the same empire again after a raid (in seconds), and its random part
+	double raidPause = 420.0;
+	double raidPauseSpread = 0.25;
+	//How much luck decides between attacks that are about as good (0 to 1)
+	double attackSpread = 0.3;
+
 	void setDifficulty(int diff) {
 		if(diff <= 0)
 			reactionDelay = 60.0;
@@ -83,5 +109,14 @@ final class CombatRules {
 			reactionDelay = 12.0;
 		else
 			reactionDelay = 4.0;
+
+		if(diff <= 0)
+			raidPause = 1200.0;
+		else if(diff == 1)
+			raidPause = 720.0;
+		else if(diff == 2)
+			raidPause = 420.0;
+		else
+			raidPause = 300.0;
 	}
 };

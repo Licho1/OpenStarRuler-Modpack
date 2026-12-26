@@ -1,5 +1,33 @@
 # Results
 
+## Raids on weak points
+
+The human holds a cheap planet at the border and a valuable planet behind it with one fleet. Its other 7 fleets are far away, or next to the valuable planet.
+The AI has 6 fleets. "Main force" is the distance of the 7 fleets to the valuable planet.
+
+| Scenario | Difficulty | Main force | AI fleets on the raid | Planet taken | AI fleets lost |
+|---|---|---|---|---|---|
+| raid_away | Hard, 2 games | 64000 | 4 | yes, both | 0 |
+| raid_away | Normal | 55400 | 4 | yes | 0 |
+| raid_away | Hard | 56000 | 2 | no | 0 |
+| raid_return | Hard | 58600 | 2 | no | 0 |
+| raid_away | Hard, 4 games | 46700 to 46900 | no raid, or planned in the last minute | | 0 |
+| raid_away | Normal | 46900 | no raid | | 0 |
+| raid_return | Hard | 46800 | no raid | | 0 |
+| raid_home | Hard | 8900 | no raid | | 0 |
+
+At 47000 the main force can be back before the planet falls. In 3 of these 6 games the AI saw a chance of only about 20 % with all its fleets. In the other 3 it had a good
+chance only with more fleets than the limit for raids allows. The two raids with 2 fleets started before the other fleets were ready. The planet was settled at the start of
+the scenario and its loyalty still grew from 10 to 13 on the way, so the supplies of 2 fleets were not enough.
+
+Games between AI empires, 45 game minutes: 1 raid in 5 games with the option Aggressive (3 on Hard, 2 on Normal), 3 raids in 8 games with the default options on Hard.
+An AI at war usually has only one fleet with supplies.
+The pause after a raid is about 7 minutes on Hard, 12 on Normal and 20 on Easy (each up to 25 % shorter or longer), and it starts again when the raid ends.
+So one AI starts at most 2 raids on the same empire in 10 minutes.
+
+Economy on Hard, 8 games against 8 of master, 45 game minutes: planets -1.0 % (p = 0.76), fleet strength -2.5 % (p = 0.74), number of fleets the same.
+At war 2.8 % of the time against 5.2 %, 2.0 wars per game against 2.1.
+
 ## Judging other empires without hidden knowledge
 
 The AI estimates the fleets of another empire from the fleets that it has seen, its points and its military icon. It starts a war when it is

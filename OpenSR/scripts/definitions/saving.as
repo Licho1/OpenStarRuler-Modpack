@@ -212,6 +212,8 @@ enum SaveVersion {
 	SV_0167,
 	//Licho's Edition: the AI does not know where fleets fly to (Intelligence).
 	SV_0168,
+	//Licho's Edition: attacks of the AI have a value (War).
+	SV_0169,
 
 	SV_NEXT,
 	SV_CURRENT = SV_NEXT - 1,

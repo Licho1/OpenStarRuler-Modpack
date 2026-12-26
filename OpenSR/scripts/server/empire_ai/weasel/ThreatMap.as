@@ -124,7 +124,7 @@ final class ThreatMap {
 	}
 
 	//ourStrength: sum of the strengths of our fleets
-	void update(AI& ai, Intelligence& intelligence, Systems& systems, double ourStrength, bool log) {
+	void update(AI& ai, Intelligence& intelligence, const array<SystemAI@>& watched, double ourStrength, bool log) {
 		if(gameTime < nextUpdate)
 			return;
 		nextUpdate = gameTime + 1.0;
@@ -175,9 +175,9 @@ final class ThreatMap {
 		}
 		for(uint i = 0, cnt = flights.length; i < cnt; ++i) {
 			auto@ flight = flights[i];
-			for(uint n = 0, ncnt = systems.owned.length; n < ncnt; ++n) {
-				Region@ region = systems.owned[n].obj;
-				uint index = systems.owned[n].desc.index;
+			for(uint n = 0, ncnt = watched.length; n < ncnt; ++n) {
+				Region@ region = watched[n].obj;
+				uint index = watched[n].desc.index;
 				if(index >= flight.arrivals.length)
 					continue;
 				if(flight.arrivals[index] == INFINITY || flight.track.position.distanceTo(spots[index].position) < spots[index].radius)
