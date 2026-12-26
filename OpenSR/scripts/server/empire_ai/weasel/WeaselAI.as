@@ -280,6 +280,8 @@ final class AIBehavior {
 	bool plannedAttacks = true;
 	//Whether we also attack weak points of an empire that is stronger than us
 	bool raids = true;
+	//Whether we send the free support ships of the empire to attacked planets and to the border
+	bool defenceSupply = true;
 	//What every enemy planet is worth to us, without its level
 	double attackPlanetValue = 600.0;
 	//How much more an enemy planet is worth that is in one of our own systems
