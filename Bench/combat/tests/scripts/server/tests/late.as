@@ -160,7 +160,24 @@ void defences(Empire@ emp) {
 			}
 		}
 	}
-	testLog(t("DEF", emp)+" outposts="+outposts+" platforms="+platforms+" valuable="+valuable+" guardedplanets="+guarded);
+	//Where they stand: level of the nearest own planet, and the distance in percent of the size of its orbit
+	uint inOrbit = 0;
+	string where = "";
+	for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+		Planet@ best;
+		for(uint n = 0, ncnt = emp.planetCount; n < ncnt; ++n) {
+			Planet@ pl = emp.planetList[n];
+			if(pl !is null && (best is null || pl.position.distanceTo(list[i].position) < best.position.distanceTo(list[i].position)))
+				@best = pl;
+		}
+		if(best is null)
+			continue;
+		int part = int(100.0 * best.position.distanceTo(list[i].position) / best.OrbitSize);
+		if(part < 100)
+			inOrbit += 1;
+		where += (list[i].isShip ? "p" : "o")+best.level+":"+part+",";
+	}
+	testLog(t("DEF", emp)+" outposts="+outposts+" platforms="+platforms+" valuable="+valuable+" guardedplanets="+guarded+" inorbit="+inOrbit+" where="+where);
 }
 
 void ships(Empire@ emp) {

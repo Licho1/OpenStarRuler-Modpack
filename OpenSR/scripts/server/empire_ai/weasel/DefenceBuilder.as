@@ -38,8 +38,9 @@ final class OrbitPlace {
 		return planet is null ? offset : planet.position + offset;
 	}
 
-	bool isOurs(AI& ai) {
-		return planet !is null && planet.valid && planet.owner is ai.empire;
+	//The order waits too long for its money or a factory, or the planet is not ours any more
+	bool isOver(AI& ai) {
+		return planet is null || !planet.valid || planet.owner !is ai.empire || gameTime > ordered + ai.behavior.combat.defenceMaxWait;
 	}
 
 	void save(SaveFile& file) {
@@ -87,6 +88,10 @@ class BuildDefencePlatform : BuildStation {
 
 	bool tick(AI& ai, Construction& construction, double time) override {
 		position = place.position;
+		if(!started && place.isOver(ai)) {
+			construction.drop(this);
+			return false;
+		}
 		return BuildStation::tick(ai, construction, time);
 	}
 
@@ -123,6 +128,10 @@ class BuildDefenceOutpost : BuildOrbital {
 
 	bool tick(AI& ai, Construction& construction, double time) override {
 		position = place.position;
+		if(!started && place.isOver(ai)) {
+			construction.drop(this);
+			return false;
+		}
 		return BuildOrbital::tick(ai, construction, time);
 	}
 
@@ -315,20 +324,10 @@ final class DefenceBuilder {
 		}
 		defended = now;
 
-		auto@ build = current;
-		if(build !is null) {
-			auto@ place = defencePlaceOf(build);
-			if(!build.started && (gameTime > place.ordered + rules.defenceMaxWait || !place.isOurs(ai))) {
-				if(log)
-					ai.print("DEFENCE given up: "+build.toString(), place.planet);
-				construction.cancel(build);
-			}
+		if(current !is null || busy || gameTime < nextOrder || rules.defenceMost == 0)
 			return;
-		}
-		if(busy || gameTime < nextOrder || rules.defenceMost == 0)
-			return;
-		//The rest of the money of this cycle
-		if(budget.Progress < 0.5 || othersWait || ai.empire.EstNextBudget < budget.mediumThreshold)
+		//Flagships and colonies come first. The support ships of our fleets would take all that is left, so we do not wait for the end of the cycle
+		if((!budget.checkedMilitarySpending && budget.Progress < 0.33) || othersWait || ai.empire.EstNextBudget < budget.lowThreshold)
 			return;
 
 		DefenceMeans means;

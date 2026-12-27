@@ -62,7 +62,7 @@ void singles() {
 	one[0].platforms = 1;
 	check(planDefence(r, one, purse(600), 0).place == -1, "the second one at 5 % for both");
 	check(planDefence(r, one, purse(1500), 0).place == 1, "with larger fleets");
-	check(planDefence(r, one, purse(3000, 400), 0).place == -1, "not with the last money");
+	check(planDefence(r, one, purse(3000, 340), 0).place == -1, "not with the last money");
 	auto@ none = purse(3000);
 	none.outpostCost = 0;
 	check(planDefence(r, one, none, 0.9).kind == DK_Platform, "without outposts always a platform");

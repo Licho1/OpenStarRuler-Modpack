@@ -127,7 +127,7 @@ final class CombatRules {
 	double defencePart = 0.05;
 	double defenceFirstPart = 0.08;
 	//We need this many times its price
-	double defenceSpareMoney = 1.5;
+	double defenceSpareMoney = 1.2;
 	//How likely an enemy comes, compared with a planet next to another empire: two jumps away, and to our home. What a war and an attack in
 	//the last time change
 	double defenceFarDanger = 0.5;
@@ -137,8 +137,8 @@ final class CombatRules {
 	double defenceAttackMemory = 1200.0;
 	//How often we look, how long an order waits for its money and for a factory, how long we wait after an order, and after we lost one
 	//(in seconds)
-	double defenceInterval = 10.0;
-	double defenceMaxWait = 90.0;
+	double defenceInterval = 5.0;
+	double defenceMaxWait = 180.0;
 	double defencePause = 420.0;
 	double defenceLossPause = 900.0;
 
