@@ -59,7 +59,8 @@ pwsh -NoProfile -File Bench\combat\paired.ps1 -Arms "old=C:\temp\old\OpenSR","ne
 python Bench\combat\multi.py old new
 ```
 
-One pair needs about 2 minutes.
+One pair needs about 2 minutes. Chance still plays a part: the same version played twice from one save lost 0 and 2 fleets. A difference of 10 % of the
+planets needs more than 40 pairs.
 
 ## Late games (110 game minutes, about 11 minutes with 2 games at once)
 
