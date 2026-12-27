@@ -55,6 +55,37 @@ python Bench\combat\late.py .cache\combat\late\base-*.txt
 
 One game says little, because five empires in one game depend on each other. Compare at least three games.
 
+### Mixed games: new and old AI in one galaxy
+
+Random maps and the load of the computer change the results of long games more than most changes of the AI. To compare two versions, let
+them play in the same game. Make two copies of `OpenSR` with the new code, in which some empires switch it off in `AI::init` of `WeaselAI.as`
+(`if(emp.index % 2 == 0) behavior.recallFleets = false;`): the empires 1, 3 and 5 in copy A, the empires 2 and 4 in copy B
+(`emp.index % 2 == 1`). Play the same number of games with both and at least 8 in total.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm A -Count 4 -Max 2 -Late -AiLog -Timeout 3600 -ModpackDir C:\temp\copyA\OpenSR
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm B -Count 4 -Max 2 -Late -AiLog -Timeout 3600 -ModpackDir C:\temp\copyB\OpenSR
+python Bench\combat\mixed.py .cache\combat\late\A .cache\combat\late\B
+```
+
+### Tried, and not used
+
+All numbers are averages per empire at minute 105, new against old, in mixed games on commit 4a0f371.
+
+- **Research by value** (branch `feature/research-choice`): the AI chooses technologies by what they are worth for its planets and fleets, not with
+  fixed weights. 4 games on Hard: 50.2 against 51.0 planets, fleet strength 87k against 76k. 4 games on Normal: 45.1 against 50.4 planets, 87k
+  against 84k. More planets in 1 of 8 games, stronger fleets in 4 of 8.
+- **Spending all money on Normal** (branch `feature/late-money`): the AI pays for its flagships first and spends what is left late in the game.
+  6 games on Normal: 45.5 against 46.6 planets, fleet strength 64k against 82k, stronger in 1 of 6 games, and the same money left (485 against
+  501). Upkeep takes about 90 % of the income then, so the upkeep limits the fleets and not the money. 2 games on Hard: one better, one worse.
+- **Full support ships before a far attack:** in the mixed games of the fleet recall 33 % of the fleets on Hard had less than 90 % of their
+  support ships, against 26 % with the old code (Normal: 18 against 15 %). Fleets that fly or fight are as full as before, only resting fleets
+  are emptier, so a rule for the attack changes little. More support ships also cost upkeep.
+- **Support Station from the artifact** (branch `feature/artifacts`): in staged sieges the AI built it in 5 of 5, and won 2 of 5. Without it
+  the AI won 5 of 5.
+- **Defences ahead of time** (outposts and Defense Platforms at valuable planets): only calculated, see `defences` in
+  [Bench/harness](../harness/README.md).
+
 ## Peace
 
 The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
