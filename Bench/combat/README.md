@@ -10,6 +10,7 @@ One Hard AI against an empire without AI that stands in for a human player. All 
 ```powershell
 pwsh -NoProfile -File Bench\combat\run.ps1 -Arm base -Count 5 -Scenario piecemeal,fortress
 python Bench\combat\staged.py base
+python Bench\combat\multi.py base
 ```
 
 | Scenario | Situation | A good AI |
@@ -38,6 +39,10 @@ python Bench\combat\staged.py base
 | raid_home | The same, but the 7 fleets are next to the valuable planet | does not raid |
 | recall_strike | The human has 3 fleets next to a valuable planet of the AI and attacks it when the fleets of the AI are at the target | comes back in time, or finishes the capture first |
 | recall_bluff | The same, but the 3 fleets turn back after 40 seconds, three times | goes on with its attack |
+| multi_two, multi_three | The human attacks 2 or 3 systems at the same moment with 4 fleets each. The planets have level 3 and 1. The AI has 3 fleets at home and 3 far away | sends its fleets to the most valuable planet and does not change the goal |
+| multi_near | The same with 2 systems, and all AI fleets are near | the same |
+| multi_home | The same, but one of the 2 systems is the home of the AI | saves its home |
+| multi_split | 2 systems with a planet of level 3, 2 fleets each | divides its fleets |
 
 `save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.

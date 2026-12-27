@@ -2,7 +2,7 @@
 
 Runs the decision code of the AI empires without the game, in a small program that contains only the AngelScript engine.
 It uses the files of the mod, not a copy: `CombatRules.as` (all numbers), `BattleJudge.as` (which fleets fight, whether they
-wait for each other, when they leave, how long the AI needs to react), `Interception.as` (where enemy fleets fly to and when we prepare), `CaptureTeam.as` (which fleets take a planet together), `AttackChoice.as` (which enemy system we attack or raid, and with how many fleets), `SupplyPlan.as` (which planets get the free support ships and the reserve), `FlightPlan.as` (which fleets jump with the FTL that we have) `Recall.as` (when the fleets of an attack come back) and `EmpireEstimate.as` (how strong other empires are, and whether to start a war). `War.as` collects the values for these files and gives the orders.
+wait for each other, when they leave, how long the AI needs to react), `Interception.as` (where enemy fleets fly to and when we prepare), `CaptureTeam.as` (which fleets take a planet together), `AttackChoice.as` (which enemy system we attack or raid, and with how many fleets), `SupplyPlan.as` (which planets get the free support ships and the reserve), `FleetSharing.as` (which fleets leave one defence for another), `FlightPlan.as` (which fleets jump with the FTL that we have) `Recall.as` (when the fleets of an attack come back) and `EmpireEstimate.as` (how strong other empires are, and whether to start a war). `War.as` collects the values for these files and gives the orders.
 
 Check a changed decision here first. Start the games of `Bench/combat` only when the results here are good.
 
@@ -25,6 +25,7 @@ pwsh -NoProfile -File Bench\harness\run.ps1 fights sweep
 | recall | Whether the fleets of an attack come back to save one of our planets: single cases with a known right answer. Exit code 1 when a check fails | 10 s |
 | recall best | Wars of 40 minutes on 80 random maps against four kinds of enemies (defends, counterattacks, feints, attacks): a fixed limit for the fleets that attack, and all fleets with a way back, with raids of any size or of 70 % at most. For Normal and Hard | 150 s |
 | recall wars, recall sweep | The same wars with more details, and with one number changed at a time | 60 s |
+| sharing | Which fleets of one defence go to another one when several systems are attacked at the same time: single cases with a known right answer, and 1000 random situations with three rules: never leave a defence, always leave it for the next one, and the code of the mod. `sharing sweep` changes one number at a time. Exit code 1 when a check fails | 6 s |
 | estimate | How strong the fleets of another empire are, and whether to start a war: single cases, and 495 recorded situations from real games with the true strength, compared with the original AI, which knew the exact military. Exit code 1 when a check fails | 1 s |
 
 `build.ps1` compiles `host.cpp` with the AngelScript library of the engine sources (`-EngineSource`, the headless engine worktree by default)

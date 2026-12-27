@@ -1147,11 +1147,14 @@ class Front {
 	Planet@ planet;
 	array<Ship@> fleets;
 	double fell = -1;
+	// Income at the start, and how long the AI owned the planet (in seconds)
+	double income = 0, owned = 0;
 };
 array<Front@> fronts;
 Region@ yard;
 array<int> goals;
 uint goalChanges = 0;
+double lastOwned = -1;
 
 // levels: 0 food planet, 1 a planet of level 1, 3 a planet of level 3
 void upgrade(Planet@ pl, uint level) {
@@ -1220,6 +1223,7 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 			string text;
 			for(uint i = 0; i < fronts.length; ++i) {
 				auto@ f = fronts[i];
+				f.income = f.planet.income;
 				for(uint n = 0; n < each; ++n) {
 					Ship@ ship = spawn(s.human, f.region, n * 0.4, 0.6);
 					f.fleets.insertLast(ship);
@@ -1273,6 +1277,9 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 	}
 	string held;
 	uint count = 0;
+	double income = 0, kept = 0;
+	double step = s.starting || lastOwned < 0 ? 0.0 : gameTime - lastOwned;
+	lastOwned = gameTime;
 	for(uint i = 0; i < fronts.length; ++i) {
 		auto@ f = fronts[i];
 		bool ours = f.planet.valid && f.planet.owner is s.ai;
@@ -1281,11 +1288,16 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 			testLog(t()+" FELL front="+i+" after="+int(f.fell));
 		}
 		count += ours ? 1 : 0;
+		if(ours)
+			f.owned += step;
+		income += f.income * (gameTime - s.begin);
+		kept += f.income * f.owned;
 		held += (i == 0 ? "" : ",") + (ours ? "ai" : "human") + ":" + int(f.fell);
 	}
-	if(!watch(700.0, 200.0))
+	// Always the same length, so that the time of the planets can be compared
+	if(!watch(1000.0, 1000.0))
 		return false;
-	testLog(t()+" MULTI held="+count+"/"+fronts.length+" planets="+held+" changes="+goalChanges+" flown="+int(flown));
+	testLog(t()+" MULTI held="+count+"/"+fronts.length+" planets="+held+" changes="+goalChanges+" flown="+int(flown)+" income="+int(kept / income * 100.0));
 	return finish(name);
 }
 // Two planets of level 3 and 1
