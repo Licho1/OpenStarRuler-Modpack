@@ -327,10 +327,11 @@ final class DefenceBuilder {
 		defended = now;
 
 		if(ordered !is null && (ordered.started || ordered.completed)) {
+			auto@ place = defencePlaceOf(ordered);
 			if(log)
-				ai.print("DEFENCE "+(ordered.started ? "started: " : "given up: ")+ordered.toString(), defencePlaceOf(ordered).planet);
-			//We did not pay for it, so we look for another place soon
-			if(!ordered.started)
+				ai.print("DEFENCE "+(ordered.started ? "started: " : "given up: ")+ordered.toString(), place.planet);
+			//We did not pay for it, so we look for another place soon. The pause after a loss stays.
+			if(!ordered.started && nextOrder <= place.ordered + rules.defencePause)
 				nextOrder = min(nextOrder, gameTime + rules.defenceRetryPause);
 			@ordered = null;
 		}

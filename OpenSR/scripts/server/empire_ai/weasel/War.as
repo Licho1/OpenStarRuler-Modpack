@@ -1409,7 +1409,7 @@ class War : AIComponent {
 		}
 	}
 
-	//Sends free support ships to our planets. Goes on when our fleets gave a system up.
+	//Builds a few outposts and platforms at valuable planets, not while enemies are near
 	void buildDefences() {
 		bool busy = false;
 		for(uint i = 0, cnt = systems.owned.length; i < cnt; ++i) {
@@ -1424,6 +1424,7 @@ class War : AIComponent {
 		builder.tick(ai, busy);
 	}
 
+	//Sends free support ships to our planets. Goes on when our fleets gave a system up.
 	void supplyPlanets() {
 		array<AttackedPlace@> attacked;
 		for(uint i = 0, cnt = systems.owned.length; i < cnt; ++i) {
