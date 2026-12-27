@@ -68,6 +68,11 @@ final class DefenceStage {
 		return l + ", home value " + int(war.planetValue.value(ai, home)) + " defences " + defencesAt(home);
 	}
 
+	//On some maps both valuable planets are next to the enemy
+	bool isRichNextToEnemy(Planet@ pl) {
+		return rich.find(pl) >= 0 && getSystem(pl.region).adjacent.find(foreign.region.SystemId) >= 0;
+	}
+
 	void connect() {
 		@war = cast<War>(ai.war);
 		@construction = cast<Construction>(ai.construction);
@@ -313,19 +318,19 @@ bool tick(DefenceStage@ s, double elapsed) {
 		case 1:
 			if(s.ordered.length == 0)
 				return s.late(elapsed, 400.0, "nothing is ordered");
-			testCheck(s.ordered[0] is s.rich[0], "the first defence is for the valuable planet next to the enemy, not for " + s.ordered[0].name);
+			testCheck(s.isRichNextToEnemy(s.ordered[0]), "the first defence is for the valuable planet next to the enemy, not for " + s.ordered[0].name);
 			s.next(elapsed, "first order");
 		break;
 		case 2:
-			if(s.defencesAt(s.rich[0]) == 0)
+			if(s.defencesAt(s.ordered[0]) == 0)
 				return s.late(elapsed, 300.0, "the first defence is not built");
 			@s.first = s.defence;
-			s.next(elapsed, "first defence, distance " + int(s.first.position.distanceTo(s.rich[0].position)) + " of " + int(s.rich[0].OrbitSize));
+			s.next(elapsed, "first defence, distance " + int(s.first.position.distanceTo(s.ordered[0].position)) + " of " + int(s.ordered[0].OrbitSize));
 		break;
 		case 3:
 			if(s.ordered.length < 2 || s.defencesAt(s.ordered[1]) == 0)
 				return s.late(elapsed, 600.0, "the second defence is not built");
-			testCheck(s.ordered[1] !is s.ordered[0] && s.ordered[1] !is s.cheap, "the second defence is at another valuable planet");
+			testCheck(s.ordered[1] !is s.ordered[0] && (s.rich.find(s.ordered[1]) >= 0 || s.ordered[1] is s.home), "the second defence is at another valuable planet");
 			testCheck(s.platform[0] != s.platform[1], "the two defences are not of the same kind");
 			s.next(elapsed, "second defence, " + s.text());
 		break;
@@ -335,7 +340,7 @@ bool tick(DefenceStage@ s, double elapsed) {
 			if(inPhase < 200.0)
 				return false;
 			testCheck(s.ordered.length == 2, "no third defence: " + s.ordered.length);
-			testCheck(s.first.valid && s.defencesAt(s.rich[0]) == 1 && s.defencesAt(s.ordered[1]) == 1, "the defences are still in the orbits of their planets, " + s.text());
+			testCheck(s.first.valid && s.defencesAt(s.ordered[0]) == 1 && s.defencesAt(s.ordered[1]) == 1, "the defences are still in the orbits of their planets, " + s.text());
 			testCheck(s.defencesAt(s.cheap) == 0, "nothing at the planet without value");
 			s.first.destroy();
 			s.next(elapsed, "one is lost, " + s.text());
