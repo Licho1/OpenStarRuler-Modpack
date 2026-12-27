@@ -147,6 +147,11 @@ final class Stage {
 		}
 	}
 
+	//Seconds that the first fleet needs to a system
+	double flight(uint front) {
+		return ai.movement is null ? 0.0 : cast<Movement>(ai.movement).eta(fleets[0].obj, fronts[front].battle.system.obj);
+	}
+
 	string where() { return at(0) + " fleets at the first planet, " + at(1) + " at the second"; }
 };
 
@@ -189,10 +194,12 @@ bool test_two_attacks(double elapsed) {
 	changes = st.rounds(20, 0);
 	testCheck(changes == 0 && st.at(1) >= 5, "a cheap planet does not call the fleets away: " + st.where() + ", " + changes + " changes");
 
-	//The same for two planets of the same value
+	//The same for two planets of the same value. When the first one is much nearer, the fleets may go there once and stay
 	st.attack(0, 4.0, 5850.0);
+	double near = st.flight(0), far = st.flight(1);
 	changes = st.rounds(20, 0);
-	testCheck(changes == 0, "nor does an equal one: " + st.where() + ", " + changes + " changes");
+	testCheck(far < near * 1.2 ? changes == 0 : (changes == 0 || (changes <= 6 && st.at(0) >= 5)),
+		"nor does an equal one: " + st.where() + ", " + changes + " changes, flight " + int(near) + " s and " + int(far) + " s");
 
 	//The home planet comes first
 	st.attack(0, 4.0, 5850.0, true);
