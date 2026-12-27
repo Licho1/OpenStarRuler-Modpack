@@ -59,7 +59,7 @@ double normal() {
 final class Case {
 	array<Place@> places;
 	array<Fleet@> fleets;
-	double lost = 0, ownLost = 0, theirLost = 0;
+	double lost = 0, ownLost = 0, theirLost = 0, income = 0;
 	uint changes = 0, homes = 0, fell = 0;
 };
 
@@ -91,7 +91,7 @@ Case@ makeCase(uint seed) {
 		p.luck = exp(normal() * 0.177);
 		p.home = i == 0 && randomd() < 0.15;
 		if(p.home)
-			p.owned = p.value = 6000;
+			p.owned = p.value = 1500;
 		c.places.insertLast(p);
 	}
 	return c;
@@ -104,7 +104,8 @@ DefenceTask@ taskOf(Place@ p, const CombatRules& rules) {
 	t.theirs = enemyOf(p);
 	//Like War.stakes()
 	t.value = (p.ours ? p.owned : 0.0) + (p.ours ? 0.0 : p.owned * rules.retakeValueFactor);
-	t.mustFight = p.home && p.ours;
+	if(p.home && p.ours)
+		t.value += rules.supplyHomeValue;
 	t.deadline = p.watch.timeLeft;
 	if(t.deadline == INFINITY && p.ours)
 		t.deadline = 90;
@@ -269,6 +270,9 @@ void world(Case& c, const CombatRules& rules) {
 			p.siege = max(p.siege - STEP / p.hold, 0.0);
 		}
 		p.watch.see(p.ours ? p.siege : 0.0);
+		//A planet that the enemy has costs its value in 700 seconds
+		if(!p.ours)
+			c.income += (p.owned + (p.home ? rules.supplyHomeValue : 0.0)) * STEP / LENGTH;
 	}
 }
 
@@ -292,9 +296,9 @@ Sums@ play(uint rule, const CombatRules& rules, uint count) {
 		for(uint n = 0; n < c.places.length; ++n) {
 			auto@ p = c.places[n];
 			//A planet that fell and came back is worth less
-			lost += p.ours ? 0.0 : p.owned;
+			lost += p.ours ? 0.0 : (p.owned + (p.home ? rules.supplyHomeValue : 0.0)) * 0.5;
 		}
-		lost += c.fell * 100.0;
+		lost += c.income * 0.5;
 		s.score += (c.theirLost * rules.enemyLossWeight - c.ownLost) * FLEET_COST / count - lost / count;
 		s.lost += lost / count;
 		s.ownLost += c.ownLost / count;
@@ -349,11 +353,11 @@ void singles(const CombatRules& rules) {
 	check(count >= 2 && count <= 4, "two weak attacks: the fleets are shared, " + count + " go");
 	here.theirs = there.theirs = 4;
 	here.value = there.value = 5850;
-	here.mustFight = true;
+	//The mod counts it like this
+	here.value += rules.supplyHomeValue;
 	check(fleetsToTake(rules, here, free, busy, there, stay, gain) >= 5, "the home planet comes first");
-	here.mustFight = false;
 	here.value = 5850;
-	there.value = 4000;
+	there.value = 3000;
 	uint before = fleetsToTake(rules, here, free, busy, there, stay, gain);
 	for(uint i = 0; i < stay.length; ++i)
 		stay[i].fighting = true;
@@ -374,13 +378,10 @@ void main() {
 }
 
 void sweep() {
-	array<double> margins = {0.0, 0.05, 0.1, 0.2, 0.3, 0.5};
-	for(uint d = 1; d <= 2; ++d) {
-		for(uint i = 0; i < margins.length; ++i) {
-			CombatRules rules;
-			rules.setDifficulty(d);
-			rules.changeMargin = margins[i];
-			line("difficulty " + d + ", margin " + margins[i], R_Share, rules, 3000);
-		}
+	array<double> margins = {0.0, 0.05, 0.1, 0.15, 0.2, 0.3};
+	for(uint i = 0; i < margins.length; ++i) {
+		CombatRules rules;
+		rules.shareMargin = margins[i];
+		line("margin " + margins[i], R_Share, rules, 2000);
 	}
 }

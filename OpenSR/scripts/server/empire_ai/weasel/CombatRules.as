@@ -33,6 +33,8 @@ final class CombatRules {
 	double fleetUseCost = 0.03;
 	//Part of the cost of our fleets that a new decision has to be better than the current one
 	double changeMargin = 0.1;
+	//Fleets leave one defence for another only when this part of the value of both is won
+	double shareMargin = 0.1;
 
 	//Fleets that arrive further apart than this gather before they fight (in seconds)
 	double gatherSpread = 8.0;

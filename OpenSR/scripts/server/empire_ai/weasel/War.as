@@ -698,6 +698,11 @@ class Battle {
 			release(ai, war);
 			return false;
 		}
+		else if(!inCombat && !isAttack && gather.active && fleets.length != 0) {
+			//The planet can fall before all fleets are there. They still come to take it back
+			curPriority = MiP_High;
+			lastCombat = gameTime;
+		}
 		else if(!inCombat && (anyArrived || !isAttack)) {
 			//TODO: Don't start this countdown until we've actually arrived
 			if(gameTime > lastCombat + 90.0) {
@@ -1711,10 +1716,15 @@ class War : AIComponent {
 		return task;
 	}
 
+	//For the choice between two systems the home planet counts with a higher value. A defence at any price would keep one fleet there for nothing
+	DefenceTask@ sharedTask(Battle@ battle, double value, double deadline, bool isHome) {
+		return defenceTask(battle, isHome ? value + ai.behavior.combat.supplyHomeValue : value, deadline, false);
+	}
+
 	//Asks every other defence whether its fleets are needed more here, and adds the fleets of the one where that is true the most
 	void addShared(Battle@ battle, array<FightOption@>& options, array<FleetAI@>& candidates, double value, double deadline, bool mustFight) {
 		auto@ rules = ai.behavior.combat;
-		DefenceTask@ here = defenceTask(battle, value, deadline, mustFight);
+		DefenceTask@ here = sharedTask(battle, value, deadline, mustFight);
 		array<FleetAI@> best;
 		double bestGain = 0;
 		string from;
@@ -1761,7 +1771,7 @@ class War : AIComponent {
 				thereValue = (def.value - def.owned) * rules.retakeValueFactor;
 				thereMust = false;
 			}
-			uint count = fleetsToTake(rules, here, free, busy, defenceTask(other, thereValue, thereDeadline, thereMust), stay, gain);
+			uint count = fleetsToTake(rules, here, free, busy, sharedTask(other, thereValue, thereDeadline, thereMust), stay, gain);
 			if(count == 0 || gain <= bestGain)
 				continue;
 			bestGain = gain;

@@ -49,10 +49,10 @@ uint fleetsToTake(const CombatRules& rules, const DefenceTask& here, const array
 	busy.sortAsc();
 	array<FightOption@> ours = copyOptions(free), rest = copyOptions(stay);
 	double before = defenceScore(rules, ours, here) + defenceScore(rules, rest, there);
-	double cost = 0;
+	//A new goal has to be clearly better, and a fleet that leaves a fight loses ships
+	double cost = (here.value + there.value) * rules.shareMargin;
 	for(uint i = 0, cnt = busy.length; i < cnt; ++i) {
 		ours.insertLast(busy[i]);
-		//A new goal has to be clearly better, and a fleet that leaves a fight loses ships
 		cost += busy[i].cost * rules.changeMargin;
 		for(uint n = 0, ncnt = rest.length; n < ncnt; ++n) {
 			if(rest[n].index != busy[i].index)

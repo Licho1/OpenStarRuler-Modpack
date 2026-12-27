@@ -1213,6 +1213,8 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 				settle(yard, s.ai);
 		}
 		if(start) {
+			// Loyal planets hold for about 4 minutes, so that the fleets can come in time
+			s.ai.GlobalLoyalty += 15;
 			@s.target = fronts[0].region;
 			@s.planet = fronts[0].planet;
 			for(uint i = 0; i < 3; ++i)
