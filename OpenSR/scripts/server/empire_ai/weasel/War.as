@@ -225,8 +225,11 @@ class Battle {
 		}
 		else {
 			Object@ moveTo = system.obj;
+			Planet@ goal = isAttack || !ai.behavior.straightRelief ? null : war.besieged(system);
 			if(defendPlanet !is null)
 				@moveTo = defendPlanet;
+			else if(goal !is null)
+				@moveTo = goal;
 			else if(eliminate !is null && eliminate.isShip)
 				@moveTo = eliminate;
 			@mission.move = war.movement.move(flAI.obj, moveTo, MP_Critical, spread=true, nearOnly=true);
