@@ -129,6 +129,21 @@ The numbers of the mixed games are averages per empire at minute 105, new agains
   in 20 fights and 27 of 42 in 19 fights with two versions of the rule, 23 of 44 in 20 fights without it. The AI got 75, 71 and 70 % of the income
   of the attacked planets. The fleets changed their goal 8.9, 12.2 and 9.7 times per fight. No difference is larger than chance. The harness of
   this branch (`sharing`) promises a clearly better result also with the measured flight times, so it cannot decide this question.
+- **A straight flight to the planet** (branch `feature/straight-relief`): fleets that gathered stop at the edge of the system and then start again.
+  Only a fleet in orbit of the planet stops the capture, so this costs time. On the branch they fly straight into the orbit, jump with FTL only
+  when all can, and the plan uses the calculated flight time. Paired fights on Hard, both sides on commit 168cc51. The capture stops 92 seconds
+  after the gathering, not 127. The other numbers are totals of all fights, old / new:
+
+  | Attacked systems | Pairs | Planets held | Income kept | AI fleets lost |
+  |---|---|---|---|---|
+  | 1 (multi_any) | 12 | 12 / 12 of 12 | 84 / 86 % | 4 / 7 |
+  | 2, all fleets near (multi_near) | 14 | 15 / 23 of 28 | 68 / 76 % | 6 / 2 |
+  | 2 (multi_two) | 14 | 15 / 15 of 28 | 56 / 66 % | 4 / 2 |
+  | 3 (multi_three) | 14 | 16 / 17 of 42 | 56 / 55 % | 14 / 8 |
+
+  For the 42 pairs with 2 or 3 systems the planets are 46 / 55 of 98 (p = 0.15) and the lost fleets 24 / 12 (p = 0.13). The limit for a use in the mod
+  was p = 0.05, set before the last 24 pairs. 9 pairs with an earlier state of the branch are not in the table. In them single fleets jumped
+  ahead of the group: planets 10 / 12 of 18, lost fleets 4 / 4. In the harness it is almost never better to go in without a gathering when the planet falls first.
 - **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
   played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
   See `defences` in [Bench/harness](../harness/README.md).

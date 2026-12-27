@@ -3,8 +3,13 @@
 // the losses follow the exponent and the luck that were measured in real fights, flights take their time, planets fall after a while.
 // Strength 1 is one fleet, which costs 500.
 const double FLEET_COST = 500;
-//Flight from the gathering into the system
-const double GATHER_FLIGHT = 20;
+//A fleet is at the gathering this long before a straight flight would end in orbit of the planet
+const double GATHER_LEAD = 22;
+//Seconds from the gathering to the fight and to the orbit of the planet, where the capture stops. Fleets that stop at the edge of the system
+//needed 63 and 127 seconds in 53 fights of the game. The plan of the AI uses CombatRules.gatherApproach
+double fightAfter = 63, orbitAfter = 127;
+//How long the planets hold
+double holdMin = 60, holdMax = 200;
 
 enum Policy {
 	P_Never,
@@ -30,6 +35,8 @@ final class SimFleet {
 	//Flies in with the group that gathered
 	bool entering = false;
 	double timer = 0;
+	//Seconds in the system until it is in orbit
+	double orbit = 0;
 };
 
 //What happens in one situation, the same for every policy
@@ -85,7 +92,7 @@ Case@ makeCase(uint seed, bool reinforcements) {
 	}
 	double r = randomd();
 	c.value = r < 0.35 ? 100.0 : pow(10, randomd(2.3, 3.8));
-	c.fallTime = randomd(60, 200);
+	c.fallTime = randomd(holdMin, holdMax);
 	c.luck = exp(randomNormal() * 0.177);
 	return c;
 }
@@ -97,6 +104,21 @@ double total(array<SimFleet@>& fleets, uint where) {
 			s += fleets[i].strength;
 	}
 	return s;
+}
+
+bool inOrbit(array<SimFleet@>& fleets) {
+	for(uint i = 0; i < fleets.length; ++i) {
+		if(fleets[i].where == W_Inside && fleets[i].timer <= 0 && fleets[i].orbit <= 0 && fleets[i].strength > 0)
+			return true;
+	}
+	return false;
+}
+
+//The fleet leaves the gathering
+void enter(SimFleet@ f) {
+	f.where = W_Flying;
+	f.eta = fightAfter - approachTime;
+	f.orbit = orbitAfter - fightAfter;
 }
 
 void damage(array<SimFleet@>& fleets, uint where, double part) {
@@ -146,19 +168,22 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 			if(f.strength <= 0)
 				continue;
 			if(f.where == W_Inside) {
+				if(f.timer <= 0)
+					f.orbit -= 1;
 				f.timer -= 1;
 			}
 			else if(f.where == W_Leaving) {
 				f.timer -= 1;
 				if(f.timer <= 0) {
 					f.where = f.joined ? W_Flying : W_Free;
-					f.eta = f.joined ? GATHER_FLIGHT : 60.0;
+					f.eta = f.joined ? GATHER_LEAD : 60.0;
+					f.orbit = 0;
 				}
 			}
 			else if(f.where == W_Flying) {
 				f.eta -= 1.0 / c.etaError[i];
-				if(f.gathering && f.eta <= GATHER_FLIGHT) {
-					f.eta = GATHER_FLIGHT;
+				if(f.gathering && f.eta <= GATHER_LEAD) {
+					f.eta = GATHER_LEAD;
 					f.where = W_Waiting;
 				}
 				else if(f.eta <= 0) {
@@ -189,8 +214,10 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 		inside = total(fleets, W_Inside);
 
 		//Capture, stops while a defender is there
-		if(enemyHere && enemy > 0 && inside <= 0)
+		if(enemyHere && enemy > 0 && !inOrbit(fleets))
 			captured = min(captured + 1.0 / c.fallTime, 1.0);
+		else if(captured < 1.0)
+			captured = max(captured - 1.0 / c.fallTime, 0.0);
 		if(captured >= 1.0)
 			out_.planetLost = true;
 		if(out_.planetLost && enemy <= 0 && inside > 0)
@@ -235,7 +262,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 				if(here > 0 && allHere && here >= enemy * 1.22) {
 					for(uint i = 0; i < fleets.length; ++i) {
 						if(fleets[i].where == W_Waiting) {
-							fleets[i].where = W_Flying;
+							enter(fleets[i]);
 							fleets[i].gathering = false;
 						}
 					}
@@ -260,7 +287,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 				}
 				else {
 					allHere = false;
-					rest = max(rest, f.where == W_Leaving ? f.timer : f.eta - GATHER_FLIGHT);
+					rest = max(rest, f.where == W_Leaving ? f.timer : f.eta - GATHER_LEAD);
 				}
 			}
 			uint r = decideGathering(rules, here, all, neededStrength(rules, enemy, out_.planetLost ? c.value * rules.retakeValueFactor : c.value, FLEET_COST), allHere, false, gatherDeadline);
@@ -275,8 +302,10 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 					continue;
 				f.gathering = false;
 				if(f.where == W_Waiting) {
-					f.where = r == GR_Go ? W_Flying : W_Free;
+					f.where = W_Free;
 					f.entering = r == GR_Go;
+					if(r == GR_Go)
+						enter(f);
 				}
 				if(r == GR_Abort) {
 					f.joined = false;
