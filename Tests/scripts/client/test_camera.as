@@ -177,7 +177,7 @@ void tick(double time) {
 	}
 
 	// test_save.as uses the request
-	if(testFilter.findFirst("autoexplore_save") >= 0 || testFilter.findFirst("ai_last_seen") >= 0)
+	if(testFilter.findFirst("autoexplore_save") >= 0 || testFilter.findFirst("ai_last_seen") >= 0 || testFilter.findFirst("ai_planned_defences") >= 0)
 		return;
 
 	double distance = 0;

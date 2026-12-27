@@ -118,6 +118,30 @@ final class CombatRules {
 	double reserveLead = 10.0;
 	double reserveMinValue = 300.0;
 
+	//How many outposts and platforms we have at valuable planets at most, before an enemy comes
+	uint defenceMost = 2;
+	//What such a planet is worth at least
+	double defenceMinValue = 1500.0;
+	//The upkeep of all of them is at most this part of the upkeep of our fleets. The first one may cost more, otherwise most empires have
+	//none before minute 60.
+	double defencePart = 0.05;
+	double defenceFirstPart = 0.08;
+	//We need this many times its price
+	double defenceSpareMoney = 1.5;
+	//How likely an enemy comes, compared with a planet next to another empire: two jumps away, and to our home. What a war and an attack in
+	//the last time change
+	double defenceFarDanger = 0.5;
+	double defenceHomeDanger = 0.4;
+	double defenceWarFactor = 2.0;
+	double defenceAttackedDanger = 0.5;
+	double defenceAttackMemory = 1200.0;
+	//How often we look, how long an order waits for its money and for a factory, how long we wait after an order, and after we lost one
+	//(in seconds)
+	double defenceInterval = 10.0;
+	double defenceMaxWait = 90.0;
+	double defencePause = 420.0;
+	double defenceLossPause = 900.0;
+
 	void setDifficulty(int diff) {
 		if(diff <= 0)
 			reactionDelay = 60.0;
@@ -136,5 +160,26 @@ final class CombatRules {
 			raidPause = 420.0;
 		else
 			raidPause = 300.0;
+
+		if(diff <= 0) {
+			defenceMost = 1;
+			defencePause = 900.0;
+			defenceLossPause = 1800.0;
+		}
+		else if(diff == 1) {
+			defenceMost = 2;
+			defencePause = 600.0;
+			defenceLossPause = 1200.0;
+		}
+		else if(diff == 2) {
+			defenceMost = 2;
+			defencePause = 420.0;
+			defenceLossPause = 900.0;
+		}
+		else {
+			defenceMost = 3;
+			defencePause = 300.0;
+			defenceLossPause = 600.0;
+		}
 	}
 };

@@ -1,8 +1,8 @@
 // Saves the game when a test asks for it with testFocusCamera(). Works for the test files that are listed here, each has its own
 // name for the save. Only the client can save, and not in tick(): saving waits until all ticks are finished.
 
-const array<string> SAVE_TESTS = {"autoexplore_save", "ai_last_seen"};
-const array<string> SAVE_NAMES = {"autoexplore", "ai_last_seen"};
+const array<string> SAVE_TESTS = {"autoexplore_save", "ai_last_seen", "ai_planned_defences"};
+const array<string> SAVE_NAMES = {"autoexplore", "ai_last_seen", "ai_planned_defences"};
 
 void draw() {
 	if(!isTestRun)
