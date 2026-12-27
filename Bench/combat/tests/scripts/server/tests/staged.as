@@ -1156,6 +1156,97 @@ array<int> goals;
 uint goalChanges = 0;
 double lastOwned = -1;
 
+// For paired fights: the game is saved when all fleets are there and before the war starts. paired.ps1 loads it once for every version of the AI
+bool saveOnly = false, wasLoaded = false;
+string multiName;
+
+void writeShips(SaveFile& file, array<Ship@>& ships) {
+	uint cnt = ships.length;
+	file << cnt;
+	for(uint i = 0; i < cnt; ++i)
+		file << ships[i];
+}
+
+void readShips(SaveFile& file, array<Ship@>& ships) {
+	uint cnt = 0;
+	file >> cnt;
+	ships.length = cnt;
+	for(uint i = 0; i < cnt; ++i)
+		file >> ships[i];
+}
+
+void save(SaveFile& file) {
+	file << saveOnly;
+	if(!saveOnly)
+		return;
+	file << multiName;
+	file << s.ai;
+	file << s.home;
+	file << yard;
+	for(uint i = 0; i < 3; ++i)
+		file << s.bases[i];
+	writeShips(file, s.aiFleets);
+	writeShips(file, s.humanFleets);
+	uint cnt = fronts.length;
+	file << cnt;
+	for(uint i = 0; i < cnt; ++i) {
+		file << fronts[i].region;
+		file << fronts[i].planet;
+		file << fronts[i].income;
+		writeShips(file, fronts[i].fleets);
+	}
+}
+
+void load(SaveFile& file) {
+	file >> wasLoaded;
+	if(!wasLoaded)
+		return;
+	file >> multiName;
+	file >> s.ai;
+	file >> s.home;
+	file >> yard;
+	s.bases.length = 3;
+	for(uint i = 0; i < 3; ++i)
+		file >> s.bases[i];
+	readShips(file, s.aiFleets);
+	readShips(file, s.humanFleets);
+	uint cnt = 0;
+	file >> cnt;
+	fronts.length = cnt;
+	for(uint i = 0; i < cnt; ++i) {
+		@fronts[i] = Front();
+		file >> fronts[i].region;
+		file >> fronts[i].planet;
+		file >> fronts[i].income;
+		readShips(file, fronts[i].fleets);
+	}
+}
+
+// Continues a game of saveMulti()
+bool test_multi_loaded(double elapsed) {
+	if(s.phase < 2) {
+		if(!wasLoaded) {
+			testFail("no staged fight in the save");
+			return true;
+		}
+		ai_full_speed.value = 1.0;
+		gameSpeed = SPEED;
+		@s.human = playerEmpire;
+		@s.target = fronts[0].region;
+		@s.planet = fronts[0].planet;
+		goals.length = s.aiFleets.length;
+		for(uint i = 0; i < goals.length; ++i)
+			goals[i] = -1;
+		s.phase = 2;
+		s.trigger = 1.0;
+		war();
+		go();
+		testLog(t()+" LOADED "+multiName+" fronts="+fronts.length+" aiFleets="+alive(s.aiFleets)+" humanFleets="+alive(s.humanFleets)+" loyalty="+int(s.ai.GlobalLoyalty.value));
+	}
+	array<uint> none;
+	return multi(elapsed, none, false, 0, multiName);
+}
+
 // levels: 0 food planet, 1 a planet of level 1, 3 a planet of level 3
 void upgrade(Planet@ pl, uint level) {
 	if(level == 0)
@@ -1242,6 +1333,15 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 		}
 		return s.phase < 0;
 	}
+	if(saveOnly) {
+		if(s.phase == 2 && gameTime > s.begin + 15.0) {
+			s.phase = 3;
+			s.trigger = gameTime + 20.0;
+			multiName = name;
+			testFocusCamera(s.target);
+		}
+		return s.phase == 3 && gameTime > s.trigger;
+	}
 	if(!s.starting && s.trigger > 0 && gameTime > s.begin + 3.0) {
 		s.trigger = -1;
 		for(uint i = 0; i < fronts.length; ++i) {
@@ -1312,3 +1412,11 @@ bool test_multi_home(double elapsed) { array<uint> l = {3, 3}; return multi(elap
 bool test_multi_split(double elapsed) { array<uint> l = {3, 3}; return multi(elapsed, l, false, 2, "multi_split"); }
 // A planet of level 1 and one of level 3, with all fleets nearby
 bool test_multi_near(double elapsed) { array<uint> l = {1, 3}; return multi(elapsed, l, false, 4, "multi_near", true); }
+bool test_save_multi_two(double elapsed) { saveOnly = true; return test_multi_two(elapsed); }
+bool test_save_multi_three(double elapsed) { saveOnly = true; return test_multi_three(elapsed); }
+bool test_save_multi_home(double elapsed) { saveOnly = true; return test_multi_home(elapsed); }
+bool test_save_multi_split(double elapsed) { saveOnly = true; return test_multi_split(elapsed); }
+bool test_save_multi_near(double elapsed) { saveOnly = true; return test_multi_near(elapsed); }
+// One attacked planet of level 3
+bool test_multi_one(double elapsed) { array<uint> l = {3}; return multi(elapsed, l, false, 4, "multi_one"); }
+bool test_save_multi_one(double elapsed) { saveOnly = true; return test_multi_one(elapsed); }

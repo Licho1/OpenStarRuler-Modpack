@@ -5,19 +5,25 @@ const double FLEET_COST = 500;
 const double FLIGHT_ACCEL = 3.36;
 const double STEP = 1;
 const double LENGTH = 700;
+//How long the planets hold
+double holdMin = 90, holdMax = 240;
 //The mod knows the flight time to the star. The fight begins earlier, and a fleet inside the system counts as there.
 double starTime = 30;
+//The real flight, measured in 53 fights of the game. Seconds after the arrival at the edge of the system until the fight begins and until a
+//fleet is in orbit of the planet, where the capture stops. With a gathering, and for fleets that fly straight in
+double gatherFight = 71, gatherOrbit = 135, directFight = 0, directOrbit = 60;
+//The times differ by this much from fight to fight
+double flightSpread = 12;
 
-enum Rule { R_Never, R_Always, R_Share, R_COUNT };
-array<string> ruleNames = {"never leave", "always leave", "FleetSharing"};
+//R_Current is the rule of the mod: only a planet under siege calls fleets, and only from systems where nothing of us is under siege
+enum Rule { R_Never, R_Always, R_Current, R_Share, R_COUNT };
+array<string> ruleNames = {"never leave", "always leave", "as in the mod", "FleetSharing"};
 
 final class Place {
 	vec3d position;
 	double value = 0, owned = 0, enemy = 0, enemyStart = 0, hold = 0, siege = 0;
 	bool home = false, ours = true;
 	double nextDecision = 0;
-	//All fleets of the group have to be there before they enter together
-	double enter = 0;
 	double luck = 1;
 	Reaction seen;
 	//What we know about the time until it falls
@@ -30,6 +36,8 @@ final class Fleet {
 	vec3d to;
 	int task = -1;
 	double start = 0, arrival = 0;
+	//When it can fight and when it is in orbit
+	double enter = 0, orbit = 0;
 	uint changes = 0;
 	vec3d where() const {
 		if(gameTime >= arrival)
@@ -44,6 +52,7 @@ final class Fleet {
 		to = target;
 		start = gameTime;
 		arrival = gameTime + flight(from, to);
+		enter = orbit = INFINITY;
 	}
 };
 
@@ -89,7 +98,7 @@ Case@ makeCase(uint seed) {
 		double level = randomd();
 		p.owned = p.value = level < 0.3 ? randomd(100, 600) : (level < 0.7 ? randomd(1000, 3000) : randomd(3000, 6500));
 		p.enemy = p.enemyStart = total * randomd(0.2, 0.9);
-		p.hold = randomd(90, 240);
+		p.hold = randomd(holdMin, holdMax);
 		p.luck = exp(normal() * 0.177);
 		p.home = i == 0 && randomd() < 0.15;
 		if(p.home)
@@ -122,7 +131,7 @@ FightOption@ optionTo(const Case& c, uint fleet, uint place) {
 	o.strength = f.strength;
 	o.cost = f.strength * FLEET_COST;
 	o.joined = f.task == int(place);
-	o.here = o.joined && gameTime >= max(f.arrival, p.enter);
+	o.here = o.joined && gameTime >= f.enter;
 	o.arrival = o.here ? 0.0 : flight(f.where(), p.position);
 	o.entry = o.arrival;
 	if(!o.here)
@@ -131,6 +140,8 @@ FightOption@ optionTo(const Case& c, uint fleet, uint place) {
 	o.fighting = o.here && enemyOf(p) > 0;
 	return o;
 }
+
+bool besieged(const Place@ p) { return p.ours && enemyOf(p) > 0; }
 
 //One decision of one attacked system
 void decide(Case& c, uint at, uint rule, const CombatRules& rules) {
@@ -148,9 +159,9 @@ void decide(Case& c, uint at, uint rule, const CombatRules& rules) {
 		if(f.task >= 0 && f.task != int(at)) {
 			//Nobody holds a fleet after its fight
 			if(enemyOf(c.places[f.task]) > 0 || !c.places[f.task].ours) {
-				if(rule != R_Always)
+				if(rule != R_Always && rule != R_Current)
 					others[f.task].insertLast(optionTo(c, i, f.task));
-				else if(p.ours)
+				else if(p.ours && (rule == R_Always || !besieged(c.places[f.task]) && besieged(p)))
 					options.insertLast(optionTo(c, i, at));
 				continue;
 			}
@@ -167,7 +178,7 @@ void decide(Case& c, uint at, uint rule, const CombatRules& rules) {
 	if(any && waiting)
 		return;
 	//A battle that runs asks nobody else in the old rule
-	if(rule == R_Always && any) {
+	if((rule == R_Always || rule == R_Current) && any) {
 		for(int i = int(options.length) - 1; i >= 0; --i) {
 			if(!options[i].joined && c.fleets[options[i].index].task >= 0)
 				options.removeAt(i);
@@ -217,10 +228,10 @@ void decide(Case& c, uint at, uint rule, const CombatRules& rules) {
 			if(f.task >= 0) {
 				c.changes += 1;
 				auto@ old = c.places[f.task];
-				if(enemyOf(old) > 0 && gameTime >= max(f.arrival, old.enter))
+				if(enemyOf(old) > 0 && gameTime >= f.enter)
 					hit(c, f, f.strength * rules.withdrawLoss);
 				//A defence without fleets is given up, and looks again after a pause
-				if(rule == R_Always)
+				if(rule == R_Always || rule == R_Current)
 					old.nextDecision = gameTime + rules.giveUpPause;
 			}
 			f.task = at;
@@ -228,7 +239,16 @@ void decide(Case& c, uint at, uint rule, const CombatRules& rules) {
 		}
 		arrival = max(arrival, f.arrival);
 	}
-	p.enter = arrival + (plan.gather ? rules.gatherApproach : 0.0);
+	double late = normal() * flightSpread;
+	for(uint i = 0; i < plan.count; ++i) {
+		auto@ f = c.fleets[options[i].index];
+		//Fleets that fight already do not wait
+		if(options[i].here)
+			continue;
+		f.enter = plan.gather ? arrival + max(gatherFight + late, 0.0) : f.arrival + directFight;
+		f.orbit = plan.gather ? arrival + max(gatherOrbit + late, 0.0) : f.arrival + max(directOrbit + late, 0.0);
+		f.orbit = max(f.orbit, f.enter);
+	}
 }
 
 void hit(Case& c, Fleet@ f, double amount) {
@@ -241,10 +261,13 @@ void world(Case& c, const CombatRules& rules) {
 	for(uint i = 0; i < c.places.length; ++i) {
 		auto@ p = c.places[i];
 		double ours = 0;
+		bool orbit = false;
 		for(uint n = 0; n < c.fleets.length; ++n) {
 			auto@ f = c.fleets[n];
-			if(f.task == int(i) && gameTime >= max(f.arrival, p.enter))
+			if(f.task == int(i) && gameTime >= f.enter)
 				ours += f.strength;
+			if(f.task == int(i) && gameTime >= f.orbit && f.strength > 0.05)
+				orbit = true;
 		}
 		double theirs = enemyOf(p);
 		if(ours > 0.05 && theirs > 0) {
@@ -252,14 +275,14 @@ void world(Case& c, const CombatRules& rules) {
 			double a = both * pow(theirs, rules.lossExponent - 1.0) / p.luck, b = both * pow(ours, rules.lossExponent - 1.0) * p.luck;
 			for(uint n = 0; n < c.fleets.length; ++n) {
 				auto@ f = c.fleets[n];
-				if(f.task == int(i) && gameTime >= max(f.arrival, p.enter))
+				if(f.task == int(i) && gameTime >= f.enter)
 					hit(c, f, a * f.strength / ours);
 			}
 			b = min(b, p.enemy);
 			p.enemy -= b;
 			c.theirLost += b;
 		}
-		else if(p.ours ? theirs > 0 : (ours > 0.05 && theirs <= 0)) {
+		if(p.ours ? theirs > 0 && !orbit : (orbit && theirs <= 0)) {
 			p.siege += STEP / p.hold;
 			if(p.siege >= 1) {
 				p.siege = 0;
@@ -395,6 +418,28 @@ void main() {
 		sums.insertLast(line(ruleNames[r], r, rules, 1000));
 	check(sums[R_Share].score > sums[R_Never].score && sums[R_Share].score > sums[R_Always].score, "sharing by value is the best rule");
 	check(sums[R_Share].changes < sums[R_Always].changes, "fleets change their goal less often");
+}
+
+//The rules with the time that the mod assumed, with the measured time, and with a straight flight to the planet
+void approach() {
+	for(uint n = 0; n < 3; ++n) {
+		gatherFight = n == 0 ? 35 : (n == 1 ? 71 : 83);
+		gatherOrbit = n == 0 ? 35 : (n == 1 ? 135 : 83);
+		directOrbit = n == 0 ? 0 : (n == 1 ? 60 : 30);
+		print(n == 0 ? "--- assumed: 35 s" : (n == 1 ? "--- measured: fight after 71 s, orbit after 135 s" : "--- straight flight: orbit after 83 s"));
+		for(uint k = 0; k < 2; ++k) {
+			holdMin = k == 0 ? 90 : 220;
+			holdMax = k == 0 ? 240 : 260;
+			print("planets hold for " + int(holdMin) + " to " + int(holdMax) + " s");
+			for(uint r = 0; r < R_COUNT; ++r) {
+				CombatRules rules;
+				line("  " + ruleNames[r], r, rules, 1500);
+			}
+			CombatRules second;
+			second.shareNearTime = -1;
+			line("  FleetSharing version 2", R_Share, second, 1500);
+		}
+	}
 }
 
 void sweep() {
