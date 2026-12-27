@@ -288,6 +288,8 @@ final class AIBehavior {
 	bool recallFleets = true;
 	//Fleets that gathered fly straight to the planet under siege. Only a fleet in its orbit stops the capture
 	bool straightRelief = true;
+	//Whether we build a few outposts and Defense Platforms at valuable planets before an enemy comes. For the feel of the game, not for strength
+	bool defencesAhead = true;
 	//What every enemy planet is worth to us, without its level
 	double attackPlanetValue = 600.0;
 	//How much more an enemy planet is worth that is in one of our own systems

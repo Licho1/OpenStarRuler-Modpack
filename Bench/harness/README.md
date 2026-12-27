@@ -26,6 +26,7 @@ pwsh -NoProfile -File Bench\harness\run.ps1 fights sweep
 | recall best | Wars of 40 minutes on 80 random maps against four kinds of enemies (defends, counterattacks, feints, attacks): a fixed limit for the fleets that attack, and all fleets with a way back, with raids of any size or of 70 % at most. For Normal and Hard | 150 s |
 | recall wars, recall sweep | The same wars with more details, and with one number changed at a time | 60 s |
 | estimate | How strong the fleets of another empire are, and whether to start a war: single cases, and 495 recorded situations from real games with the true strength, compared with the original AI, which knew the exact military. Exit code 1 when a check fails | 1 s |
+| defence_plan | Where an AI empire builds its few outposts and Defense Platforms ahead of time: single cases with a known right answer, and 2000 random empires that grow, with the limits for number, place and cost. Exit code 1 when a check fails | 1 s |
 | defences | Whether outposts and Defense Platforms that are built ahead of time are worth their price: the military side of one empire for 105 minutes, with attacks, fleets and income from recorded games, and with the missing fleets that the money would have paid for. `defences best` shows how good the conditions have to be before they pay | 100 s |
 
 `build.ps1` compiles `host.cpp` with the AngelScript library of the engine sources (`-EngineSource`, the headless engine worktree by default)
@@ -36,7 +37,7 @@ line, because the AI must not know the true strength.
 
 ## The model in defences.as
 
-This is a calculation, not a measurement in games: no staged sieges and no long games were played with defences that are built ahead of time.
+This is a calculation. The AI builds at most 2 defences (3 above Hard) for the feel of the game, see [Bench/combat](../combat/README.md) for the long games with them.
 
 One empire with 45 planets in 14 systems. How many attacks come, how strong they are, and the fleets and the income of the empire are measured in
 120 empires of recorded long games, for minutes 25 to 105. In a second set of runs a player attacks twice as often, with 60 to 140 % of the strength

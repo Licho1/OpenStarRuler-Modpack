@@ -4,6 +4,7 @@ import artifacts;
 import systems;
 import resources;
 import buildings;
+import orbitals;
 import research;
 import ftl;
 from empire import ai_full_speed;
@@ -125,6 +126,60 @@ void planets(Empire@ emp) {
 	testLog(l);
 }
 
+//Outposts and armed stations, and at how many planets of level 2 or more (or the home planet) one of them is in the orbit
+void defences(Empire@ emp) {
+	const OrbitalModule@ outpost = getOrbitalModule("TradeOutpost");
+	array<Object@> list;
+	uint outposts = 0, platforms = 0;
+	DataList@ objs = emp.getOrbitals();
+	Object@ obj;
+	while(receive(objs, obj)) {
+		Orbital@ orb = cast<Orbital>(obj);
+		if(orb !is null && orb.valid && orb.coreModule == outpost.id) {
+			outposts += 1;
+			list.insertLast(orb);
+		}
+	}
+	for(uint n = 0, ncnt = emp.fleetCount; n < ncnt; ++n) {
+		Ship@ ship = cast<Ship>(emp.fleets[n]);
+		if(ship !is null && ship.valid && ship.isStation && ship.blueprint.design.total(SV_DPS) > 0) {
+			platforms += 1;
+			list.insertLast(ship);
+		}
+	}
+	uint valuable = 0, guarded = 0;
+	for(uint n = 0, ncnt = emp.planetCount; n < ncnt; ++n) {
+		Planet@ pl = emp.planetList[n];
+		if(pl is null || (pl.level < 2 && pl !is emp.Homeworld))
+			continue;
+		valuable += 1;
+		for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+			if(list[i].position.distanceTo(pl.position) < pl.OrbitSize) {
+				guarded += 1;
+				break;
+			}
+		}
+	}
+	//Where they stand: level of the nearest own planet, and the distance in percent of the size of its orbit
+	uint inOrbit = 0;
+	string where = "";
+	for(uint i = 0, cnt = list.length; i < cnt; ++i) {
+		Planet@ best;
+		for(uint n = 0, ncnt = emp.planetCount; n < ncnt; ++n) {
+			Planet@ pl = emp.planetList[n];
+			if(pl !is null && (best is null || pl.position.distanceTo(list[i].position) < best.position.distanceTo(list[i].position)))
+				@best = pl;
+		}
+		if(best is null)
+			continue;
+		int part = int(100.0 * best.position.distanceTo(list[i].position) / best.OrbitSize);
+		if(part < 100)
+			inOrbit += 1;
+		where += (list[i].isShip ? "p" : "o")+best.level+":"+part+",";
+	}
+	testLog(t("DEF", emp)+" outposts="+outposts+" platforms="+platforms+" valuable="+valuable+" guardedplanets="+guarded+" inorbit="+inOrbit+" where="+where);
+}
+
 void ships(Empire@ emp) {
 	uint flags = 0, idle = 0, stations = 0;
 	double size = 0, most = 0, str = 0, full = 0, sup = 0, sfill = 0;
@@ -231,6 +286,7 @@ bool test_late_game(double elapsed) {
 		technology(emp);
 		planets(emp);
 		ships(emp);
+		defences(emp);
 	}
 	return gameTime >= END_TIME;
 }

@@ -26,6 +26,7 @@ import empire_ai.weasel.FlightPlan;
 import empire_ai.weasel.TravelTime;
 import empire_ai.weasel.Recall;
 import empire_ai.weasel.DefenceSupply;
+import empire_ai.weasel.DefenceBuilder;
 
 import regions.regions;
 import saving;
@@ -1030,6 +1031,7 @@ class War : AIComponent {
 	//How long we already see a chance for a raid
 	Reaction raidChance;
 	DefenceSupply supply;
+	DefenceBuilder builder;
 
 	void create() {
 		@fleets = cast<Fleets>(ai.fleets);
@@ -1041,6 +1043,7 @@ class War : AIComponent {
 		@military = cast<Military>(ai.military);
 		planetValue.create(ai);
 		supply.create(ai, planetValue);
+		builder.create(ai, planetValue);
 	}
 
 	void save(SaveFile& file) {
@@ -1055,6 +1058,7 @@ class War : AIComponent {
 		defenses.save(file);
 		threats.save(file);
 		raidChance.save(file);
+		builder.save(file);
 	}
 
 	void load(SaveFile& file) {
@@ -1077,6 +1081,8 @@ class War : AIComponent {
 			threats.load(file);
 		if(file >= SV_0169)
 			raidChance.load(file);
+		if(file >= SV_0170)
+			builder.load(file);
 		ai.behavior.remnantAllowArbitraryClear = false;
 	}
 
@@ -1403,6 +1409,21 @@ class War : AIComponent {
 		}
 	}
 
+	//Builds a few outposts and platforms at valuable planets, not while enemies are near
+	void buildDefences() {
+		bool busy = false;
+		for(uint i = 0, cnt = systems.owned.length; i < cnt; ++i) {
+			auto@ sys = systems.owned[i];
+			if(isUnderAttack(sys)) {
+				builder.attacked(sys.obj);
+				busy = true;
+			}
+			busy = busy || threats.get(sys.obj) !is null;
+		}
+		builder.log = log;
+		builder.tick(ai, busy);
+	}
+
 	//Sends free support ships to our planets. Goes on when our fleets gave a system up.
 	void supplyPlanets() {
 		array<AttackedPlace@> attacked;
@@ -1459,6 +1480,8 @@ class War : AIComponent {
 		}
 		if(ai.behavior.defenceSupply && gameTime >= supply.nextPlan)
 			supplyPlanets();
+		if(ai.behavior.defencesAhead && gameTime >= builder.nextPlan)
+			buildDefences();
 	}
 
 	double ourStrength;

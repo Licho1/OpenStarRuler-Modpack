@@ -134,6 +134,41 @@ The mod uses it because the faster relief itself is certain and the change is ea
 
 In the harness it is almost never better to go in without a gathering when the planet falls first, so the AI does not do that.
 
+### Defences at valuable planets ahead of time
+
+The AI builds a few outposts and Defense Platforms at its most valuable planets before an enemy comes. **This is for the feel of the game, not a proven
+gain:** the calculation `defences` in [Bench/harness](../harness/README.md) says that they do not save planets and cost about 5 % of the fleets.
+`defencesAhead` in `WeaselAI.as` turns this off, the limits are in `CombatRules.as`.
+
+- At most 1 on Easy, 2 on Normal and Hard, 3 above. Their upkeep is at most 5 % of the upkeep of the fleets (8 % for the first one).
+- Outposts for the territory count when they stand at such a place, but they leave room for one platform.
+- Flagships and colonies come first. On Hard the defence comes before the support ships, on Easy and Normal it waits for the second half of the budget
+  cycle, because there it could take the money of the next flagship. With the rule of Hard the fleets on Normal were 18 % weaker (8 mixed games).
+- Nothing is ordered while an enemy is in one of our systems or flies to it.
+
+Mixed games, average per empire, with / without the defences. Hard: 4 games on commit 22ebd82. Normal: 8 games on commit 4680210.
+
+| Minute | Hard, fleet strength | Hard, empires with a defended valuable planet | Normal, fleet strength | Normal, empires with a defended valuable planet | Normal, empires with a platform |
+|---|---|---|---|---|---|
+| 45 | 18k / 14k | 4 / 0 of 10 | 14k / 15k | 4 / 0 of 20 | 1 / 0 of 20 |
+| 60 | 34k / 28k | 8 / 2 of 10 | 31k / 32k | 11 / 5 of 20 | 4 / 0 of 20 |
+| 75 | 55k / 42k | 9 / 4 of 10 | 52k / 52k | 13 / 8 of 20 | 9 / 0 of 20 |
+| 90 | 76k / 53k | 10 / 4 of 10 | 61k / 65k | 15 / 10 of 20 | 13 / 0 of 20 |
+| 105 | 86k / 63k | 10 / 5 of 10 | 73k / 69k | 13 / 11 of 20 | 12 / 0 of 20 |
+
+Defended means an outpost or an armed station in the orbit of a planet of level 2 or more, or of the home planet. Outposts for the territory count on both sides.
+Without the defences no empire has an armed station.
+
+What these games can show:
+
+- Normal: no large loss of fleets. The standard error of the difference at minute 105 is 11k.
+- Hard: only that there is no very large loss, and no gain either. The empires with the defences were already 37 % stronger at minute 25, before the first
+  defence, and the standard error at minute 105 is 28k.
+- The number of defended valuable planets per empire is about the same on Normal with and without the defences from minute 75 on (1.4 / 1.4, at minute 105 2.1 / 1.9).
+  The change is that more empires have at least one, and that there are platforms.
+- An order that found no money or no factory is tried again after a minute. The games on Hard were played without this.
+- Easy, and difficulties above Hard with 3 defences, were not played.
+
 ### Tried, and not used
 
 What the results are based on, and what they cannot show:
@@ -144,7 +179,6 @@ What the results are based on, and what they cannot show:
 | Full support ships before a far attack | counted in the long games of the fleet recall, not built | no fights |
 | Support Station from the artifact | staged sieges | 5 fights per side |
 | Sharing fleets | staged fights, one AI against a scripted enemy with equal fleets of size 64 | the enemy does not react like a human player, only Hard was measured |
-| Defences ahead of time | only a calculation | see below |
 
 The branch `feature/share-defenders` is on GitHub. The other branches named here are only on the PC where the games ran.
 
@@ -164,9 +198,6 @@ The branch `feature/share-defenders` is on GitHub. The other branches named here
   in 20 fights and 27 of 42 in 19 fights with two versions of the rule, 23 of 44 in 20 fights without it. The AI got 75, 71 and 70 % of the income
   of the attacked planets. The fleets changed their goal 8.9, 12.2 and 9.7 times per fight. No difference is larger than chance. The harness of
   this branch (`sharing`) promises a clearly better result also with the measured flight times, so it cannot decide this question.
-- **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
-  played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
-  See `defences` in [Bench/harness](../harness/README.md).
 
 ## Peace
 
