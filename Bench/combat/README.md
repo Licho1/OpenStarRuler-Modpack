@@ -70,7 +70,7 @@ python Bench\combat\mixed.py .cache\combat\late\A .cache\combat\late\B
 
 ### Tried, and not used
 
-All numbers are averages per empire at minute 105, new against old, in mixed games on commit 4a0f371.
+The numbers of the mixed games are averages per empire at minute 105, new against old. Both sides are built on commit 4a0f371.
 
 - **Research by value** (branch `feature/research-choice`): the AI chooses technologies by what they are worth for its planets and fleets, not with
   fixed weights. 4 games on Hard: 50.2 against 51.0 planets, fleet strength 87k against 76k. 4 games on Normal: 45.1 against 50.4 planets, 87k
