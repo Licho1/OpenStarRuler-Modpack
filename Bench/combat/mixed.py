@@ -3,15 +3,17 @@
 import collections, glob, os, re, statistics as st, sys
 
 MARKS = (25, 45, 60, 75, 90, 105)
-KEYS = {'planets': 'planets', 'str': 'fleet strength', 'fleets': 'fleets', 'size': 'size of the flagships', 'total': 'income', 'rem': 'money left'}
-EVENTS = {'attacks': 'Organizing an attack', 'fleets called back': 'RECALL: come'}
+KEYS = {'planets': 'planets', 'str': 'fleet strength', 'fleets': 'fleets', 'size': 'size of the flagships', 'total': 'income', 'rem': 'money left',
+	'outposts': 'outposts', 'platforms': 'armed stations', 'guardedplanets': 'valuable planets with a defence'}
+EVENTS = {'attacks': 'Organizing an attack', 'fleets called back': 'RECALL: come',
+	'defences ordered': 'DEFENCE ordered', 'given up': 'DEFENCE given up', 'lost': 'DEFENCE lost'}
 means = collections.defaultdict(list)
 
 for parity, prefix in enumerate(sys.argv[1:3]):
 	for name in sorted(glob.glob(prefix + '-*.txt')):
 		text = open(name, encoding='utf8', errors='replace').read()
 		rows = collections.defaultdict(dict)
-		for t, emp, rest in re.findall(r'\[LATE\] t=(\d+) (?:ECO|MIL) emp=(\d+) (.*)', text):
+		for t, emp, rest in re.findall(r'\[LATE\] t=(\d+) (?:ECO|MIL|DEF) emp=(\d+) (.*)', text):
 			for k, v in re.findall(r'(\S+)=(-?\d+)(?!\S)', rest):
 				rows[round(int(t) / 60), int(emp)][k] = float(v)
 		last = max(m for m, _ in rows)
@@ -39,7 +41,7 @@ for parity, prefix in enumerate(sys.argv[1:3]):
 			if t < end - 10:
 				counts['fleets lost', e % 2 != parity] += 1
 		n = [sum((e % 2 != parity) == new for e in empires) for new in (False, True)]
-		print('   per empire: ' + ', '.join('%s %.1f / %.1f' % (k, counts[k, True] / n[1], counts[k, False] / n[0]) for k in ('attacks', 'fleets lost', 'fleets called back')))
+		print('   per empire: ' + ', '.join('%s %.1f / %.1f' % (k, counts[k, True] / n[1], counts[k, False] / n[0]) for k in ('attacks', 'fleets lost', 'fleets called back', 'defences ordered', 'given up', 'lost')))
 
 print('\nMean of all games, new / old, and in how many games the new empires have more')
 for m in MARKS:
