@@ -20,7 +20,7 @@ final class ReliefStage {
 	array<Ship@> hostile;
 	// Lowest speed of every fleet between the edge of the system and the planet
 	array<double> slowest;
-	double readyAt = 0, go = -1, expected = 0;
+	double readyAt = 0, nextSiege = 0, go = -1, expected = 0;
 	int phase = 0;
 
 	Ship@ fleet(Empire@ emp, const vec3d& pos, bool full) {
@@ -52,6 +52,12 @@ final class ReliefStage {
 		if(enemy is null || planet is null)
 			return false;
 		Region@ reg = planet.region;
+		// Remnants would join the fight
+		array<Object@>@ guards = findInBox(reg.position - vec3d(reg.radius), reg.position + vec3d(reg.radius), ~0);
+		for(uint i = 0, cnt = guards.length; i < cnt; ++i) {
+			if(guards[i].valid && guards[i].isShip && !guards[i].owner.major)
+				guards[i].destroy();
+		}
 		playerEmpire.setHostile(enemy, true);
 		enemy.setHostile(playerEmpire, true);
 		planet.takeoverPlanet(playerEmpire, 0.0);
@@ -73,6 +79,17 @@ final class ReliefStage {
 		}
 		hostile.insertLast(fleet(enemy, planet.position + vec3d(planet.OrbitSize * 0.8, 0, 0), false));
 		return true;
+	}
+
+	// The AI of the enemy also gives orders to its new fleet, so the siege order is repeated
+	void siege() {
+		if(hostile[0].orderCount != 0 && hostile[0].position.distanceTo(planet.position) < planet.OrbitSize * 1.1)
+			return;
+		if(gameTime < nextSiege)
+			return;
+		nextSiege = gameTime + 2.0;
+		hostile[0].clearOrders();
+		hostile[0].addCaptureOrder(planet);
 	}
 
 	bool ready() {
@@ -132,8 +149,7 @@ bool test_flies_to_the_planet(double elapsed) {
 		return false;
 	}
 	if(relief.phase == 1) {
-		if(relief.hostile[0].orderCount == 0)
-			relief.hostile[0].addCaptureOrder(relief.planet);
+		relief.siege();
 		if(relief.ready()) {
 			relief.gathered();
 			relief.phase = 2;
@@ -141,12 +157,16 @@ bool test_flies_to_the_planet(double elapsed) {
 			relief.readyAt = gameTime;
 		}
 		else if(elapsed > 60.0) {
-			testFail("the fleets do not get ready, enemies in orbit: " + relief.planet.enemiesInOrbit);
+			Ship@ ship = relief.hostile[0];
+			testFail("the fleets do not get ready, enemies in orbit: " + relief.planet.enemiesInOrbit + ", enemy fleet alive: " + ship.valid
+				+ ", distance " + int(ship.position.distanceTo(relief.planet.position)) + " of " + int(relief.planet.OrbitSize) + ", orders " + ship.orderCount);
 			return true;
 		}
 		return false;
 	}
 	int first = relief.watch(0.1);
+	if(relief.hostile[0].valid)
+		relief.siege();
 	if(first < 0 && gameTime < relief.readyAt + 250.0)
 		return false;
 	gameSpeed = 1.0;
