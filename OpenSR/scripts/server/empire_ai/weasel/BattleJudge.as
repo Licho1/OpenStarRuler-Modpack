@@ -66,6 +66,8 @@ final class FightOption {
 	double entry = 0;
 	//The whole flight, also the part before the enemy arrives
 	double flight = 0;
+	//How many seconds later it stops a capture when the group gathers outside first. Negative: use CombatRules.gatherApproach
+	double gatherExtra = -1;
 	//The time with an FTL jump and what the jump costs. FlightPlan.as decides who jumps
 	double jump = INFINITY;
 	double jumpCost = 0;
@@ -104,7 +106,7 @@ final class FightPlan {
 //The fleets have to be sorted by arrival. The value counts fully only for a group that arrives before the deadline.
 FightPlan@ planFight(const CombatRules& rules, array<FightOption@>& fleets, double theirs, double value, double deadline, bool mustFight) {
 	FightPlan best;
-	double strength = 0, cost = 0, firstEntry = INFINITY, lastEntry = 0;
+	double strength = 0, cost = 0, firstEntry = INFINITY, lastEntry = 0, extra = 0;
 	best.score = mustFight ? -INFINITY : 0.0;
 	for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 		strength += fleets[i].strength;
@@ -113,8 +115,9 @@ FightPlan@ planFight(const CombatRules& rules, array<FightOption@>& fleets, doub
 		firstEntry = min(firstEntry, fleets[i].entry);
 		lastEntry = max(lastEntry, fleets[i].entry);
 		bool gather = lastEntry - firstEntry > rules.gatherSpread;
+		extra = max(extra, fleets[i].gatherExtra < 0 ? rules.gatherApproach : fleets[i].gatherExtra);
 		double worth = value;
-		if(arrival + (gather ? rules.gatherApproach : 0.0) > deadline)
+		if(arrival + (gather ? extra : 0.0) > deadline)
 			worth *= rules.retakeValueFactor;
 		//A fleet that we do not need stays free for other tasks
 		double score = fightScore(rules, strength, theirs, worth, cost) - cost * rules.fleetUseCost;
@@ -337,11 +340,12 @@ double neededStrength(const CombatRules& rules, double theirs, double value, dou
 }
 
 //Whether the fleets that wait should save the planet now, without the fleets that are still on the way.
-//rest: seconds until the last fleet is there, fallTime: seconds until the planet falls
-bool goesEarly(const CombatRules& rules, double here, double hereCost, double total, double totalCost, double rest, double theirs, double value, double fallTime) {
-	if(here <= 0 || rules.gatherApproach > fallTime)
+//rest: seconds until the last fleet is there, approach: seconds from the gathering until the capture stops, fallTime: seconds until the planet falls
+bool goesEarly(const CombatRules& rules, double here, double hereCost, double total, double totalCost, double rest, double approach, double theirs,
+		double value, double fallTime) {
+	if(here <= 0 || approach > fallTime)
 		return false;
-	double later = rest + rules.gatherApproach > fallTime ? value * rules.retakeValueFactor : value;
+	double later = rest + approach > fallTime ? value * rules.retakeValueFactor : value;
 	double now = fightScore(rules, here, theirs, value, hereCost);
 	return now > 0 && now >= fightScore(rules, total, theirs, later, totalCost);
 }

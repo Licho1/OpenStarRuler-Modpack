@@ -36,7 +36,7 @@ final class CombatRules {
 
 	//Fleets that arrive further apart than this gather before they fight (in seconds)
 	double gatherSpread = 8.0;
-	//How long it takes from the gathering until the fleets stop a capture (in seconds)
+	//How long it takes from the gathering until the fleets stop a capture (in seconds), when the flight is not known
 	double gatherApproach = 35.0;
 	//How long a gathering waits when all fleets are there but too weak (in seconds)
 	double gatherExtraTime = 20.0;

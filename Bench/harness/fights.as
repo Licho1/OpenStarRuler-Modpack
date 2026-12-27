@@ -6,8 +6,10 @@ const double FLEET_COST = 500;
 //A fleet is at the gathering this long before a straight flight would end in orbit of the planet
 const double GATHER_LEAD = 22;
 //Seconds from the gathering to the fight and to the orbit of the planet, where the capture stops. Fleets that stop at the edge of the system
-//needed 63 and 127 seconds in 53 fights of the game. The plan of the AI uses CombatRules.gatherApproach
-double fightAfter = 63, orbitAfter = 127;
+//needed 63 and 127 seconds in 53 fights of the game. A straight flight ends in orbit.
+double fightAfter = 75, orbitAfter = 75;
+//Whether the AI calculates this time. Without it the plan uses CombatRules.gatherApproach
+bool knowsFlight = true;
 //How long the planets hold
 double holdMin = 60, holdMax = 200;
 
@@ -291,7 +293,7 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 				}
 			}
 			uint r = decideGathering(rules, here, all, neededStrength(rules, enemy, out_.planetLost ? c.value * rules.retakeValueFactor : c.value, FLEET_COST), allHere, false, gatherDeadline);
-			if(r == GR_Wait && !out_.planetLost && goesEarly(rules, here, hereCost, all, allCost, rest, enemy, c.value, fallTime))
+			if(r == GR_Wait && !out_.planetLost && goesEarly(rules, here, hereCost, all, allCost, rest, knowsFlight ? orbitAfter : rules.gatherApproach, enemy, c.value, fallTime))
 				r = GR_Go;
 			if(r == GR_Wait)
 				continue;
@@ -339,6 +341,8 @@ Outcome@ simulate(Case@ c, uint policy, CombatRules@ rules, bool verbose = false
 			o.fighting = f.where == W_Inside && f.timer <= 0;
 			o.arrival = o.here ? 0.0 : f.eta;
 			o.entry = o.flight = o.arrival;
+			if(knowsFlight)
+				o.gatherExtra = orbitAfter - GATHER_LEAD;
 			options.insertLast(o);
 		}
 		double comesIn = inside_ ? max(warning - tick, 0.0) : 0.0;
@@ -556,4 +560,24 @@ void sweep() {
 		}
 		row(names[i], r, P_Judge, true);
 	}
+}
+
+//What the straight flight and the calculated time are worth
+void approach() {
+	array<string> names = {"stops at the edge, plan with 35 s", "stops at the edge, real time", "straight flight, plan with 35 s", "straight flight, real time"};
+	for(uint n = 0; n < 3; ++n) {
+		holdMin = n == 0 ? 60 : (n == 1 ? 180 : 240);
+		holdMax = n == 0 ? 200 : (n == 1 ? 240 : 360);
+		print("--- planets that hold for " + int(holdMin) + " to " + int(holdMax) + " s, a second enemy group can arrive");
+		for(uint i = 0; i < names.length; ++i) {
+			CombatRules rules;
+			fightAfter = i < 2 ? 63 : 75;
+			orbitAfter = i < 2 ? 127 : 75;
+			knowsFlight = i % 2 == 1;
+			row(names[i], rules, P_Judge, true);
+			row("     better odds (1.2-3)", rules, P_Judge, true, 1.2, 3);
+		}
+	}
+	holdMin = 60;
+	holdMax = 200;
 }
