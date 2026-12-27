@@ -1,5 +1,5 @@
 // The point under the cursor in the galaxy view (gui/navigation/elevation.as): build menu, move
-// orders and "Tow to..." go to the clicked point, also in the middle column of the screen.
+// orders and "Tow to..." go to the clicked point, everywhere on the screen and in every system.
 // Run it with: .\tools\run-tests.ps1 -Filter "grid_point.*"
 // The clicks and the checks are in Tests/scripts/client/test_grid_point.as. This part makes the
 // ships and waits for the client part.
@@ -41,6 +41,26 @@ bool test_points(double elapsed) {
 	if(elapsed < 3.0)
 		return false;
 	return runView(elapsed, getHome().region.stars[0], 1);
+}
+
+//Pixels all over the screen with the camera at every system of the galaxy
+bool test_every_system(double elapsed) {
+	return runView(elapsed, getHome().region.stars[0], 5);
+}
+
+//The same at the highest system, with a height that the grid of the engine rounds up
+bool test_rounded_height(double elapsed) {
+	return runView(elapsed, getHome().region.stars[0], 6);
+}
+
+//Lines that start under the plane and go down
+bool test_under_the_plane(double elapsed) {
+	return runView(elapsed, getHome().region.stars[0], 7);
+}
+
+//Lines to the sky have no point, so a click or a zoom there does not go to a far system
+bool test_sky(double elapsed) {
+	return runView(elapsed, getHome().region.stars[0], 8);
 }
 
 bool test_move_order(double elapsed) {
