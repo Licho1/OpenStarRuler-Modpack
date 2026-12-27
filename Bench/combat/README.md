@@ -157,8 +157,17 @@ Mixed games, average per empire, with / without the defences. Hard: 4 games on c
 | 105 | 86k / 63k | 10 / 5 of 10 | 73k / 69k | 13 / 11 of 20 | 12 / 0 of 20 |
 
 Defended means an outpost or an armed station in the orbit of a planet of level 2 or more, or of the home planet. Outposts for the territory count on both sides.
-The fleets differ more between games than between the two sides (standard error of the difference at minute 105: 28k on Hard, 11k on Normal), so this shows only that
-the defences do not cost a large part of the fleets.
+Without the defences no empire has an armed station.
+
+What these games can show:
+
+- Normal: no large loss of fleets. The standard error of the difference at minute 105 is 11k.
+- Hard: only that there is no very large loss, and no gain either. The empires with the defences were already 37 % stronger at minute 25, before the first
+  defence, and the standard error at minute 105 is 28k.
+- The number of defended valuable planets per empire is about the same on Normal with and without the defences from minute 75 on (1.4 / 1.4, at minute 105 2.1 / 1.9).
+  The change is that more empires have at least one, and that there are platforms.
+- An order that found no money or no factory is tried again after a minute. The games on Hard were played without this.
+- Easy, and difficulties above Hard with 3 defences, were not played.
 
 ### Tried, and not used
 
