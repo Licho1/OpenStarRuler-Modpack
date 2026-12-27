@@ -1159,6 +1159,7 @@ double lastOwned = -1;
 // For paired fights: the game is saved when all fleets are there and before the war starts. paired.ps1 loads it once for every version of the AI
 bool saveOnly = false, wasLoaded = false;
 string multiName;
+double multiLoyalty = 15;
 
 void writeShips(SaveFile& file, array<Ship@>& ships) {
 	uint cnt = ships.length;
@@ -1305,7 +1306,7 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 		}
 		if(start) {
 			// Loyal planets hold for about 4 minutes, so that the fleets can come in time
-			s.ai.GlobalLoyalty += 15;
+			s.ai.GlobalLoyalty += multiLoyalty;
 			@s.target = fronts[0].region;
 			@s.planet = fronts[0].planet;
 			for(uint i = 0; i < 3; ++i)
@@ -1419,4 +1420,12 @@ bool test_save_multi_split(double elapsed) { saveOnly = true; return test_multi_
 bool test_save_multi_near(double elapsed) { saveOnly = true; return test_multi_near(elapsed); }
 // One attacked planet of level 3
 bool test_multi_one(double elapsed) { array<uint> l = {3}; return multi(elapsed, l, false, 4, "multi_one"); }
+// One attacked planet of level 1 or 3 that holds for a short or a long time
+bool test_multi_any(double elapsed) {
+	if(s.phase == 0)
+		multiLoyalty = int(randomd(5.0, 19.0));
+	array<uint> l = {randomd() < 0.5 ? 1 : 3};
+	return multi(elapsed, l, false, 4, "multi_any");
+}
+bool test_save_multi_any(double elapsed) { saveOnly = true; return test_multi_any(elapsed); }
 bool test_save_multi_one(double elapsed) { saveOnly = true; return test_multi_one(elapsed); }
