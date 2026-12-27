@@ -1,10 +1,13 @@
-// The AI plans its attacks with the planet level that it saw last. A level that changes out of sight changes nothing until the
+// The AI plans its attacks with the planet level and owner that it saw last. What changes out of sight changes nothing until the
 // planet is seen again, also after loading a saved game.
 // The test runs its own AI for the empire of the player, so it can look inside.
 // @run save
 // @run loaded -LoadSave ai_last_seen
 import empire_ai.weasel.WeaselAI;
 import empire_ai.weasel.AttackPlanner;
+import empire_ai.weasel.Intelligence;
+import empire_ai.weasel.Systems;
+import systems;
 import settings.game_settings;
 
 import planet_levels;
@@ -18,6 +21,22 @@ final class Look {
 	double value = 0, loss = 0, capture = 0;
 	int facing = 0;
 
+	//The enemy at the start, and an empire that is at peace with us and gets its planet
+	Empire@ enemy;
+	Empire@ friend;
+
+	//Whom the planner wants to attack at the planet (null: nobody), and how long the capture takes
+	Empire@ planned() {
+		SystemAI sys(getSystem(target.region));
+		sys.planets.insertLast(target);
+		AttackPlanner planner;
+		auto@ atk = planner.add(ai, cast<Intelligence>(ai.intelligence), sys, 0.0, false, true, true);
+		if(atk is null)
+			return null;
+		testCheck(atk.target.captureTime == captureSeconds(atk.empire, seenBaseLoyalty(playerEmpire, target)), "the plan uses the last seen loyalty");
+		return atk.empire;
+	}
+
 	void begin() {
 		@ai = AI();
 		EmpireSettings settings;
@@ -25,8 +44,26 @@ final class Look {
 		ai.init(playerEmpire);
 		for(uint i = 0, cnt = getEmpireCount(); i < cnt && target is null; ++i) {
 			Empire@ emp = getEmpire(i);
-			if(emp.valid && emp.major && emp !is playerEmpire && emp.planetCount > 0)
-				@target = emp.planetList[0];
+			if(!emp.valid || !emp.major || emp is playerEmpire || emp.planetCount == 0)
+				continue;
+			if(isLoadedSave) {
+				//The planet that we remember with another owner
+				for(uint n = 0, ncnt = emp.planetCount; n < ncnt; ++n) {
+					Planet@ pl = emp.planetList[n];
+					Empire@ seen = pl.visibleOwnerToEmp(playerEmpire);
+					if(seen.valid && seen !is emp) {
+						@target = pl;
+						@enemy = seen;
+						@friend = emp;
+					}
+				}
+			}
+			else if(enemy is null)
+				@enemy = emp;
+			else {
+				@friend = emp;
+				@target = enemy.planetList[0];
+			}
 		}
 	}
 
@@ -43,7 +80,7 @@ final class Look {
 	}
 
 	double seconds() {
-		return captureSeconds(target, seenBaseLoyalty(playerEmpire, target));
+		return captureSeconds(target.owner, seenBaseLoyalty(playerEmpire, target));
 	}
 
 	void remember() {
@@ -81,6 +118,10 @@ bool test_save(double elapsed) {
 				return true;
 			}
 			testCheck(sv.target.level > 0, "the enemy home planet has a level");
+			playerEmpire.setHostile(sv.enemy, true);
+			sv.enemy.setHostile(playerEmpire, true);
+			playerEmpire.setHostile(sv.friend, false);
+			sv.friend.setHostile(playerEmpire, false);
 			sv.next(elapsed, "begin");
 		break;
 		case 1:
@@ -90,6 +131,7 @@ bool test_save(double elapsed) {
 			sv.remember();
 			testCheck(sv.level == sv.target.level, "in sight the level is the real one");
 			testCheck(sv.capture == captureSeconds(sv.target), "in sight the capture time is the real one");
+			testCheck(sv.planned() is sv.enemy, "the planner can attack the planet that it sees");
 			sv.next(elapsed, "seen");
 		break;
 		case 2:
@@ -113,10 +155,19 @@ bool test_save(double elapsed) {
 				return false;
 			testCheck(!sv.target.isVisibleTo(playerEmpire), "the planet is still out of sight");
 			testCheck(sv.isSame(), "a level that drops out of sight is not known: " + sv.text());
+			testCheck(sv.planned() is sv.enemy, "the planner still wants to attack it");
+			@sv.target.owner = sv.friend;
+			sv.next(elapsed, "new owner");
+		break;
+		case 4:
+			if(elapsed - sv.phaseAt < 5.0)
+				return false;
+			testCheck(sv.target.owner is sv.friend && !sv.target.isVisibleTo(playerEmpire), "the planet has a new owner out of sight");
+			testCheck(sv.planned() is sv.enemy, "the planner does not know the new owner");
 			testFocusCamera(sv.target);
 			sv.next(elapsed, "saving");
 		break;
-		case 4:
+		case 5:
 			return elapsed - sv.phaseAt > 5.0;
 	}
 	return false;
@@ -135,7 +186,12 @@ bool test_loaded(double elapsed) {
 	switch(ld.phase) {
 		case 0:
 			ld.begin();
+			if(ld.target is null) {
+				testFail("loaded: no planet with a remembered owner");
+				return true;
+			}
 			ld.remember();
+			testCheck(ld.planned() is ld.enemy, "loaded: the planner does not know the new owner");
 			testCheck(ld.target.level == 0 && !ld.target.isVisibleTo(playerEmpire), "loaded: the level is 0 and out of sight");
 			testCheck(ld.level > 0, "loaded: the last seen level is remembered");
 			testCheck(ld.loss > 0, "loaded: the planet counts with the last seen level");
@@ -147,6 +203,8 @@ bool test_loaded(double elapsed) {
 				return ld.late(elapsed, 20.0, "loaded: the planet does not become visible");
 			testCheck(ld.target.visibleLevelToEmp(playerEmpire) == 0, "loaded: the new level is known when the planet is seen");
 			testCheck(enemyPlanetLoss(ld.ai, ld.target) < ld.loss, "loaded: the planet is worth less now");
+			testCheck(ld.target.visibleOwnerToEmp(playerEmpire) is ld.friend, "loaded: the new owner is known when the planet is seen");
+			testCheck(ld.planned() is null, "loaded: the planner leaves the planet of a peaceful empire alone");
 			ld.next(elapsed, "seen again");
 		break;
 		case 2:

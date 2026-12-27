@@ -1531,7 +1531,7 @@ class War : AIComponent {
 		uint capturable = 0;
 		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
 			Planet@ pl = sys.planets[i];
-			if(!ai.empire.isHostile(pl.owner))
+			if(!ai.empire.isHostile(pl.visibleOwnerToEmp(ai.empire)))
 				continue;
 			if(pl.isProtected(ai.empire))
 				continue;

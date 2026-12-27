@@ -753,6 +753,9 @@ tidy class SurfaceComponent : Component_SurfaceComponent, Savable {
 		if(obj.isVisibleTo(emp))
 			return obj.owner;
 		if(obj.isKnownTo(emp) && emp.valid) {
+			//Out of sight for less than one tick
+			if(iconMemory[emp.index] == -1)
+				return obj.owner;
 			Empire@ ownerEmp = getEmpireByID((iconMemory[emp.index] & 0xff00) >> 8);
 			if(ownerEmp is null)
 				return defaultEmpire;
