@@ -1139,3 +1139,293 @@ bool test_raid_home(double elapsed) { return raid(elapsed, MF_Home, "raid_home")
 bool test_raid_return(double elapsed) { return raid(elapsed, MF_Return, "raid_return"); }
 bool test_recall_strike(double elapsed) { return raid(elapsed, MF_Strike, "recall_strike"); }
 bool test_recall_bluff(double elapsed) { return raid(elapsed, MF_Bluff, "recall_bluff"); }
+
+// The human attacks several systems of the AI at the same moment, each with a group that is weaker than all six fleets of the AI together
+// but stronger than half of them. Three fleets of the AI wait at home, three in a system far away. Counts how often every fleet gets another goal.
+class Front {
+	Region@ region;
+	Planet@ planet;
+	array<Ship@> fleets;
+	double fell = -1;
+	// Income at the start, and how long the AI owned the planet (in seconds)
+	double income = 0, owned = 0;
+};
+array<Front@> fronts;
+Region@ yard;
+array<int> goals;
+uint goalChanges = 0;
+double lastOwned = -1;
+
+// For paired fights: the game is saved when all fleets are there and before the war starts. paired.ps1 loads it once for every version of the AI
+bool saveOnly = false, wasLoaded = false;
+string multiName;
+double multiLoyalty = 15;
+
+void writeShips(SaveFile& file, array<Ship@>& ships) {
+	uint cnt = ships.length;
+	file << cnt;
+	for(uint i = 0; i < cnt; ++i)
+		file << ships[i];
+}
+
+void readShips(SaveFile& file, array<Ship@>& ships) {
+	uint cnt = 0;
+	file >> cnt;
+	ships.length = cnt;
+	for(uint i = 0; i < cnt; ++i)
+		file >> ships[i];
+}
+
+void save(SaveFile& file) {
+	file << saveOnly;
+	if(!saveOnly)
+		return;
+	file << multiName;
+	file << s.ai;
+	file << s.home;
+	file << yard;
+	for(uint i = 0; i < 3; ++i)
+		file << s.bases[i];
+	writeShips(file, s.aiFleets);
+	writeShips(file, s.humanFleets);
+	uint cnt = fronts.length;
+	file << cnt;
+	for(uint i = 0; i < cnt; ++i) {
+		file << fronts[i].region;
+		file << fronts[i].planet;
+		file << fronts[i].income;
+		writeShips(file, fronts[i].fleets);
+	}
+}
+
+void load(SaveFile& file) {
+	file >> wasLoaded;
+	if(!wasLoaded)
+		return;
+	file >> multiName;
+	file >> s.ai;
+	file >> s.home;
+	file >> yard;
+	s.bases.length = 3;
+	for(uint i = 0; i < 3; ++i)
+		file >> s.bases[i];
+	readShips(file, s.aiFleets);
+	readShips(file, s.humanFleets);
+	uint cnt = 0;
+	file >> cnt;
+	fronts.length = cnt;
+	for(uint i = 0; i < cnt; ++i) {
+		@fronts[i] = Front();
+		file >> fronts[i].region;
+		file >> fronts[i].planet;
+		file >> fronts[i].income;
+		readShips(file, fronts[i].fleets);
+	}
+}
+
+// Continues a game of saveMulti()
+bool test_multi_loaded(double elapsed) {
+	if(s.phase < 2) {
+		if(!wasLoaded) {
+			testFail("no staged fight in the save");
+			return true;
+		}
+		ai_full_speed.value = 1.0;
+		gameSpeed = SPEED;
+		@s.human = playerEmpire;
+		@s.target = fronts[0].region;
+		@s.planet = fronts[0].planet;
+		goals.length = s.aiFleets.length;
+		for(uint i = 0; i < goals.length; ++i)
+			goals[i] = -1;
+		s.phase = 2;
+		s.trigger = 1.0;
+		war();
+		go();
+		testLog(t()+" LOADED "+multiName+" fronts="+fronts.length+" aiFleets="+alive(s.aiFleets)+" humanFleets="+alive(s.humanFleets)+" loyalty="+int(s.ai.GlobalLoyalty.value));
+	}
+	array<uint> none;
+	return multi(elapsed, none, false, 0, multiName);
+}
+
+// levels: 0 food planet, 1 a planet of level 1, 3 a planet of level 3
+void upgrade(Planet@ pl, uint level) {
+	if(level == 0)
+		makeFood(pl);
+	else if(level == 3)
+		makeValuable(pl);
+	else {
+		setResource(pl, "Supercarbons");
+		pl.setResourceLocked(pl.addResource(getResourceID("Grain")), true);
+		pl.setResourceLocked(pl.addResource(getResourceID("Water")), true);
+		pl.addPopulation(4.0);
+	}
+}
+
+// near: the other three fleets are not far away, so all six can save a planet before it falls
+bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, const string& name, bool near = false) {
+	if(s.phase < 2) {
+		bool start = ready(elapsed);
+		if(s.phase == 1 && fronts.length == 0) {
+			for(uint i = 0; i < levels.length; ++i) {
+				Front f;
+				@f.region = atHome && i == 0 ? s.home : s.bases[i];
+				if(f.region is s.home)
+					@f.planet = s.ai.Homeworld;
+				for(uint n = 0, cnt = f.region.planetCount; n < cnt && f.planet is null; ++n) {
+					if(f.region.planets[n].owner is s.ai)
+						@f.planet = f.region.planets[n];
+				}
+				if(f.planet is null) {
+					// The game needs a moment to give the planets in the bases to the AI
+					fronts.length = 0;
+					return false;
+				}
+				if(f.region !is s.home)
+					upgrade(f.planet, levels[i]);
+				fronts.insertLast(f);
+			}
+			double best = INFINITY;
+			if(near)
+				@yard = s.bases[2];
+			for(uint i = 0, cnt = near ? 0 : systemCount; i < cnt; ++i) {
+				Region@ reg = getSystem(i).object;
+				double dist = reg.position.distanceTo(s.home.position);
+				if(reg is s.home || s.bases.find(reg) >= 0 || reg.planetCount == 0 || reg.PlanetsMask != 0 || dist < 14000.0 || dist > best)
+					continue;
+				best = dist;
+				@yard = reg;
+			}
+			if(yard is null) {
+				testFail("no system for the other fleets");
+				s.phase = -1;
+				return true;
+			}
+			if(!near)
+				settle(yard, s.ai);
+		}
+		if(start) {
+			// Loyal planets hold for about 4 minutes, so that the fleets can come in time
+			s.ai.GlobalLoyalty += multiLoyalty;
+			@s.target = fronts[0].region;
+			@s.planet = fronts[0].planet;
+			for(uint i = 0; i < 3; ++i)
+				s.aiFleets.insertLast(spawn(s.ai, atHome ? s.bases[2] : s.home, i * 0.5));
+			for(uint i = 0; i < 3; ++i)
+				s.aiFleets.insertLast(spawn(s.ai, yard, i * 0.5));
+			goals.length = s.aiFleets.length;
+			string text;
+			for(uint i = 0; i < fronts.length; ++i) {
+				auto@ f = fronts[i];
+				f.income = f.planet.income;
+				for(uint n = 0; n < each; ++n) {
+					Ship@ ship = spawn(s.human, f.region, n * 0.4, 0.6);
+					f.fleets.insertLast(ship);
+					s.humanFleets.insertLast(ship);
+				}
+				text += " "+f.region.name+" level="+f.planet.level+" income="+f.planet.income+" home="+int(f.region.position.distanceTo(s.home.position))
+					+" yard="+int(f.region.position.distanceTo(yard.position));
+			}
+			for(uint i = 0; i < goals.length; ++i)
+				goals[i] = -1;
+			war();
+			go();
+			testLog(t()+" FRONTS"+text);
+		}
+		return s.phase < 0;
+	}
+	if(saveOnly) {
+		if(s.phase == 2 && gameTime > s.begin + 15.0) {
+			s.phase = 3;
+			s.trigger = gameTime + 20.0;
+			multiName = name;
+			testFocusCamera(s.target);
+		}
+		return s.phase == 3 && gameTime > s.trigger;
+	}
+	if(!s.starting && s.trigger > 0 && gameTime > s.begin + 3.0) {
+		s.trigger = -1;
+		for(uint i = 0; i < fronts.length; ++i) {
+			for(uint n = 0; n < fronts[i].fleets.length; ++n)
+				fronts[i].fleets[n].addCaptureOrder(fronts[i].planet);
+		}
+	}
+	while(lastPlace.length < s.aiFleets.length)
+		lastPlace.insertLast(s.aiFleets[lastPlace.length].position);
+	for(uint i = 0; i < s.aiFleets.length; ++i) {
+		Ship@ ship = s.aiFleets[i];
+		if(!ship.valid)
+			continue;
+		flown += ship.position.distanceTo(lastPlace[i]);
+		lastPlace[i] = ship.position;
+		if(s.starting || !ship.isMoving)
+			continue;
+		// The attacked system that the fleet flies to. It also gathers near this system
+		int goal = -1;
+		double best = 9000.0;
+		for(uint n = 0; n < fronts.length; ++n) {
+			double dist = ship.computedDestination.distanceTo(fronts[n].region.position);
+			if(dist < best) {
+				best = dist;
+				goal = n;
+			}
+		}
+		if(goal < 0 || goal == goals[i])
+			continue;
+		if(goals[i] >= 0) {
+			goalChanges += 1;
+			testLog(t()+" GOAL fleet="+i+" from="+goals[i]+" to="+goal);
+		}
+		goals[i] = goal;
+	}
+	string held;
+	uint count = 0;
+	double income = 0, kept = 0;
+	double step = s.starting || lastOwned < 0 ? 0.0 : gameTime - lastOwned;
+	lastOwned = gameTime;
+	for(uint i = 0; i < fronts.length; ++i) {
+		auto@ f = fronts[i];
+		bool ours = f.planet.valid && f.planet.owner is s.ai;
+		if(!ours && f.fell < 0) {
+			f.fell = gameTime - s.begin;
+			testLog(t()+" FELL front="+i+" after="+int(f.fell));
+		}
+		count += ours ? 1 : 0;
+		if(ours)
+			f.owned += step;
+		income += f.income * (gameTime - s.begin);
+		kept += f.income * f.owned;
+		held += (i == 0 ? "" : ",") + (ours ? "ai" : "human") + ":" + int(f.fell);
+	}
+	// Always the same length, so that the time of the planets can be compared
+	if(!watch(1000.0, 1000.0))
+		return false;
+	testLog(t()+" MULTI held="+count+"/"+fronts.length+" planets="+held+" changes="+goalChanges+" flown="+int(flown)+" income="+int(kept / income * 100.0));
+	return finish(name);
+}
+// Two planets of level 3 and 1
+bool test_multi_two(double elapsed) { array<uint> l = {3, 1}; return multi(elapsed, l, false, 4, "multi_two"); }
+// Three planets of level 1, 3 and 1
+bool test_multi_three(double elapsed) { array<uint> l = {1, 3, 1}; return multi(elapsed, l, false, 4, "multi_three"); }
+// The home planet and a planet of level 3
+bool test_multi_home(double elapsed) { array<uint> l = {3, 3}; return multi(elapsed, l, true, 4, "multi_home"); }
+// Two weak groups: half of the fleets are enough for each of them
+bool test_multi_split(double elapsed) { array<uint> l = {3, 3}; return multi(elapsed, l, false, 2, "multi_split"); }
+// A planet of level 1 and one of level 3, with all fleets nearby
+bool test_multi_near(double elapsed) { array<uint> l = {1, 3}; return multi(elapsed, l, false, 4, "multi_near", true); }
+bool test_save_multi_two(double elapsed) { saveOnly = true; return test_multi_two(elapsed); }
+bool test_save_multi_three(double elapsed) { saveOnly = true; return test_multi_three(elapsed); }
+bool test_save_multi_home(double elapsed) { saveOnly = true; return test_multi_home(elapsed); }
+bool test_save_multi_split(double elapsed) { saveOnly = true; return test_multi_split(elapsed); }
+bool test_save_multi_near(double elapsed) { saveOnly = true; return test_multi_near(elapsed); }
+// One attacked planet of level 3
+bool test_multi_one(double elapsed) { array<uint> l = {3}; return multi(elapsed, l, false, 4, "multi_one"); }
+// One attacked planet of level 1 or 3 that holds for a short or a long time
+bool test_multi_any(double elapsed) {
+	if(s.phase == 0)
+		multiLoyalty = int(randomd(5.0, 19.0));
+	array<uint> l = {randomd() < 0.5 ? 1 : 3};
+	return multi(elapsed, l, false, 4, "multi_any");
+}
+bool test_save_multi_any(double elapsed) { saveOnly = true; return test_multi_any(elapsed); }
+bool test_save_multi_one(double elapsed) { saveOnly = true; return test_multi_one(elapsed); }

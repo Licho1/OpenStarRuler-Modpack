@@ -26,12 +26,38 @@ pwsh -NoProfile -File Bench\harness\run.ps1 fights sweep
 | recall best | Wars of 40 minutes on 80 random maps against four kinds of enemies (defends, counterattacks, feints, attacks): a fixed limit for the fleets that attack, and all fleets with a way back, with raids of any size or of 70 % at most. For Normal and Hard | 150 s |
 | recall wars, recall sweep | The same wars with more details, and with one number changed at a time | 60 s |
 | estimate | How strong the fleets of another empire are, and whether to start a war: single cases, and 495 recorded situations from real games with the true strength, compared with the original AI, which knew the exact military. Exit code 1 when a check fails | 1 s |
+| defences | Whether outposts and Defense Platforms that are built ahead of time are worth their price: the military side of one empire for 105 minutes, with attacks, fleets and income from recorded games, and with the missing fleets that the money would have paid for. `defences best` shows how good the conditions have to be before they pay | 100 s |
 
 `build.ps1` compiles `host.cpp` with the AngelScript library of the engine sources (`-EngineSource`, the headless engine worktree by default)
 to `.cache\harness\harness.exe`. `run.ps1` does this when it is needed. `-ModDir` tests another copy of `OpenSR`.
 
 `data/military.as` is made by `intel2data.py` from games with a log line for every neighbour (known fleets, icon, points, true strength). The mod does not write this
 line, because the AI must not know the true strength.
+
+## The model in defences.as
+
+This is a calculation, not a measurement in games: no staged sieges and no long games were played with defences that are built ahead of time.
+
+One empire with 45 planets in 14 systems. How many attacks come, how strong they are, and the fleets and the income of the empire are measured in
+120 empires of recorded long games, for minutes 25 to 105. In a second set of runs a player attacks twice as often, with 60 to 140 % of the strength
+of all our fleets. The attacker sees the defences and chooses the best target. Money for a defence is missing in the fleets, but fleets that we do
+not have also cost no upkeep.
+
+| Hard, minute 25 to 105, 3000 games | Planets lost, AI attacks | Fleets at the end | Planets lost, player attacks | Fleets at the end |
+|---|---|---|---|---|
+| no defences | 8.0 | 70k | 17.8 | 67k |
+| 2 outposts with support ships (540 money, upkeep 30) | 8.0 | 66k | 18.3 | 63k |
+| 2 platforms of size 128 (320 money, upkeep 42) | 8.0 | 66k | 18.1 | 64k |
+| 2 platforms of size 512 (1280 money, upkeep 84) | 7.9 | 62k | 18.0 | 59k |
+| 2 platforms of size 1024 (2560 money, upkeep 118) | 8.0 | 57k | 17.8 | 52k |
+
+More than 2 at a time are worse. For free, 2 platforms of size 512 would still save only 0.6 of 8.0 planets, because an attack at minute 60 has a
+strength of about 16000 (size 128: 2000 to 3000) and comes to one of many systems. They pay only when the attacks have half of the strength and
+always come to the same system.
+
+Not in the model: the support ships of the planet itself, and a Defense Grid in a fight. A grid costs 340 money and 130 upkeep per budget cycle, as much as a
+small fleet, for 250 damage per second, and it does not shoot at a siege without support ships. Only an outpost and a platform of size 128 were measured
+in fights, with the technology of the start of the game. The model assumes that larger ones grow in proportion, and later ones like the ships of the fleets.
 
 ## The model in fights.as
 
@@ -43,7 +69,8 @@ Strength is sqrt(HP * DPS), so the strengths of fleets can be added. These value
 
 Almost all of these fights were between 1.7 to 1 and 3 to 1 and the AI won them. How even fights end is an assumption that follows from the same formula.
 
-One own fleet in the orbit of a planet stops its capture, as in the game.
+One own fleet in the orbit of a planet stops its capture, as in the game. After the gathering a fight begins after 63 seconds and a fleet is in orbit
+after 127 seconds. These are the medians of 53 fights of the game. The plan of the AI uses 35 seconds (`gatherApproach`), the time to the edge of the system.
 
 Not in the model: supplies, planets and stations that shoot, the time until a flight speeds up, enemies that move to another system.
 The results compare ways to lead the fleets. They do not predict the result of one fight in the game.

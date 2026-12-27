@@ -38,10 +38,126 @@ python Bench\combat\staged.py base
 | raid_home | The same, but the 7 fleets are next to the valuable planet | does not raid |
 | recall_strike | The human has 3 fleets next to a valuable planet of the AI and attacks it when the fleets of the AI are at the target | comes back in time, or finishes the capture first |
 | recall_bluff | The same, but the 3 fleets turn back after 40 seconds, three times | goes on with its attack |
+| multi_one | The human attacks a planet of level 3 with 4 fleets. The AI has 3 fleets at home and 3 far away. The planet holds for about 4 minutes | saves the planet |
+| multi_any | The same with a planet of level 1 or 3 that holds for a random time | saves it, or takes it back |
+| multi_two, multi_three | 2 or 3 systems are attacked at the same moment with 4 fleets each. The planets have level 3 and 1 | sends its fleets to the most valuable planet and does not change the goal |
+| multi_near | The same with 2 systems, and all AI fleets are near | the same |
+| multi_home | The same, but one of the 2 systems is the home of the AI | saves its home |
+| multi_split | 2 systems with a planet of level 3, 2 fleets each | divides its fleets |
 
 `save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
 `-Difficulty 0..3` sets the difficulty of the AI (default 2, Hard).
+
+### Two versions on the same map
+
+Maps are random, and they change the result of a fight more than most changes of the AI. `paired.ps1` plays the start once, saves the game before
+the war begins, and lets every version continue from this save. It works with the `multi_` scenarios, which always last 1000 seconds.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\paired.ps1 -Arms "old=C:\temp\old\OpenSR","new=C:\temp\new\OpenSR" -Scenario multi_any,multi_two -Count 5 -Engine <headless exe>
+python Bench\combat\multi.py old new
+```
+
+One pair needs about 2 minutes. Chance still plays a part: the same version played twice from one save lost 0 and 2 fleets. A difference of 10 % of the
+planets needs more than 40 pairs.
+
+## Late games (110 game minutes, about 11 minutes with 2 games at once)
+
+Five AI empires play against each other. `late.as` writes `[LATE]` lines about every empire once a minute: economy, research, planets, fleets,
+buildings, artifacts. `late.py` makes tables from them, one column per 15 game minutes. Results are in `.cache/combat/late`.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm base -Count 3 -Late -AiLog -Timeout 3600
+python Bench\combat\late.py .cache\combat\late\base-*.txt
+```
+
+One game says little, because five empires in one game depend on each other. Compare at least three games.
+
+### Mixed games: new and old AI in one galaxy
+
+Random maps and the load of the computer change the results of long games more than most changes of the AI. To compare two versions, let
+them play in the same game. Make two copies of `OpenSR` with the new code, in which some empires switch it off in `AI::init` of `WeaselAI.as`
+(`if(emp.index % 2 == 0) behavior.recallFleets = false;`): the empires 1, 3 and 5 in copy A, the empires 2 and 4 in copy B
+(`emp.index % 2 == 1`). Play the same number of games with both and at least 8 in total.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm A -Count 4 -Max 2 -Late -AiLog -Timeout 3600 -ModpackDir C:\temp\copyA\OpenSR
+pwsh -NoProfile -File Bench\combat\run.ps1 -Arm B -Count 4 -Max 2 -Late -AiLog -Timeout 3600 -ModpackDir C:\temp\copyB\OpenSR
+python Bench\combat\mixed.py .cache\combat\late\A .cache\combat\late\B
+```
+
+### The late game changes together
+
+Mixed games on commit 455abcf. New: supply of attacked planets (#66), attacks with all fleets, a longer reach and the recall (#70). Old: all
+of this switched off. Average per empire at minute 105, new / old:
+
+| Game | Planets | Fleet strength | Attacks | Fleets lost |
+|---|---|---|---|---|
+| Hard A-1 | 52 / 46 | 84k / 97k | 2.5 / 4.7 | 1.5 / 1.0 |
+| Hard A-2 | 43 / 52 | 33k / 87k | 1.0 / 3.3 | 0.5 / 0.3 |
+| Hard B-1 | 50 / 50 | 52k / 76k | 6.3 / 3.0 | 1.7 / 1.0 |
+| Hard B-2 | 58 / 27 | 114k / 19k | 12.0 / 2.5 | 1.3 / 2.0 |
+| Normal A-1 | 42 / 47 | 38k / 87k | 2.5 / 3.7 | 3.5 / 1.0 |
+| Normal A-2 | 50 / 41 | 107k / 68k | 6.0 / 2.3 | 0.5 / 2.0 |
+| Normal B-1 | 45 / 44 | 27k / 67k | 3.3 / 3.0 | 3.7 / 0.5 |
+| Normal B-2 | 61 / 29 | 95k / 34k | 5.0 / 0.5 | 0.3 / 2.0 |
+| Mean | 50 / 42 | 69k / 67k | 4.8 / 2.9 | 1.6 / 1.2 |
+
+The new empires attack more. For each attack they lose about as many fleets as the old ones (0.34 / 0.43). In B-2 on Hard and Normal they are far ahead at the end. In most other games they have weaker
+fleets than the old ones: stronger fleets in only 3 of 8 games. So the changes are not a proven gain in games between AI empires. What they do
+against a player is measured in the staged fights.
+
+### Tried, and not used
+
+What the results are based on, and what they cannot show:
+
+| Idea | Measured in | Limits |
+|---|---|---|
+| Research by value, spending all money on Normal | long games between AI empires (110 game minutes, mixed) | 8 games or fewer, no human player. Averages per empire at minute 105, new against old, both sides on commit 4a0f371 |
+| Full support ships before a far attack | counted in the long games of the fleet recall, not built | no fights |
+| Support Station from the artifact | staged sieges | 5 fights per side |
+| Sharing fleets, straight flight to the planet | staged fights, one AI against a scripted enemy with equal fleets of size 64 | the enemy does not react like a human player, only Hard was measured |
+| Defences ahead of time | only a calculation | see below |
+
+The branches `feature/share-defenders` and `feature/straight-relief` are on GitHub. The other branches named here are only on the PC where the games ran.
+
+- **Research by value** (branch `feature/research-choice`): the AI chooses technologies by what they are worth for its planets and fleets, not with
+  fixed weights. 4 games on Hard: 50.2 against 51.0 planets, fleet strength 87k against 76k. 4 games on Normal: 45.1 against 50.4 planets, 87k
+  against 84k. More planets in 1 of 8 games, stronger fleets in 4 of 8.
+- **Spending all money on Normal** (branch `feature/late-money`): the AI pays for its flagships first and spends what is left late in the game.
+  6 games on Normal: 45.5 against 46.6 planets, fleet strength 64k against 82k, stronger in 1 of 6 games, and the same money left (485 against
+  501). Upkeep takes about 90 % of the income then, so the upkeep limits the fleets and not the money. 2 games on Hard: one better, one worse.
+- **Full support ships before a far attack:** in the mixed games of the fleet recall 33 % of the fleets on Hard had less than 90 % of their
+  support ships, against 26 % with the old code (Normal: 18 against 15 %). Fleets that fly or fight are as full as before, only resting fleets
+  are emptier, so a rule for the attack changes little. More support ships also cost upkeep.
+- **Support Station from the artifact** (branch `feature/artifacts`): in staged sieges the AI built it in 5 of 5, and won 2 of 5. Without it
+  the AI won 5 of 5.
+- **Sharing fleets between two attacked systems** (branch `feature/share-defenders`): fleets leave one defence for another only when that is
+  worth more in total. Staged fights on Hard with 2 or 3 attacked systems, both sides on commit 99f1317, on different maps: 27 of 44 planets held
+  in 20 fights and 27 of 42 in 19 fights with two versions of the rule, 23 of 44 in 20 fights without it. The AI got 75, 71 and 70 % of the income
+  of the attacked planets. The fleets changed their goal 8.9, 12.2 and 9.7 times per fight. No difference is larger than chance. The harness of
+  this branch (`sharing`) promises a clearly better result also with the measured flight times, so it cannot decide this question.
+- **A straight flight to the planet** (branch `feature/straight-relief`): fleets that gathered stop at the edge of the system and then start again.
+  Only a fleet in orbit of the planet stops the capture, so this costs time. On the branch they fly straight into the orbit, jump with FTL only
+  when all can, and the plan uses the calculated flight time. Paired fights on Hard, both sides on commit 168cc51. The capture stops 92 seconds
+  after the gathering, not 127. The other numbers are totals of all fights, old / new:
+
+  | Attacked systems | Pairs | Planets held | Income kept | AI fleets lost |
+  |---|---|---|---|---|
+  | 1 (multi_any) | 12 | 12 / 12 of 12 | 84 / 86 % | 4 / 7 |
+  | 2, all fleets near (multi_near) | 14 | 15 / 23 of 28 | 68 / 76 % | 6 / 2 |
+  | 2 (multi_two) | 14 | 15 / 15 of 28 | 56 / 66 % | 4 / 2 |
+  | 3 (multi_three) | 14 | 16 / 17 of 42 | 56 / 55 % | 14 / 8 |
+
+  For the 42 pairs with 2 or 3 systems the planets are 46 / 55 of 98 (p = 0.15) and the lost fleets 24 / 12 (p = 0.13). The limit for a use in the mod
+  was p = 0.05, set after the first 18 of these pairs and before the last 24. 9 pairs with an earlier state of the branch are not in the table. In them single fleets jumped
+  ahead of the group: planets 10 / 12 of 18, lost fleets 4 / 4. In the harness it is almost never better to go in without a gathering when the planet falls first.
+- **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
+  played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
+  See `defences` in [Bench/harness](../harness/README.md).
+
+## Peace
 
 The peace scenarios print one `PEACE` line instead of a fight result. Run them with `-Behavior Default`:
 
