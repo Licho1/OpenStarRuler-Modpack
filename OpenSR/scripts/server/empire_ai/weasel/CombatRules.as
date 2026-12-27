@@ -135,10 +135,11 @@ final class CombatRules {
 	double defenceWarFactor = 2.0;
 	double defenceAttackedDanger = 0.5;
 	double defenceAttackMemory = 1200.0;
-	//How often we look, how long an order waits for its money and for a factory, how long we wait after an order, and after we lost one
-	//(in seconds)
+	//How often we look, how long an order waits for its money and for a factory, how long we wait after an order that did not get them, after
+	//every other order, and after we lost a defence (in seconds)
 	double defenceInterval = 5.0;
 	double defenceMaxWait = 180.0;
+	double defenceRetryPause = 60.0;
 	double defencePause = 420.0;
 	double defenceLossPause = 900.0;
 

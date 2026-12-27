@@ -171,6 +171,8 @@ final class DefenceBuilder {
 	//Where enemies attacked us, and where our defences stood when we looked for the last time
 	array<AttackedRegion@> attacks;
 	array<Region@> defended;
+	//Our last order, until it is started or given up. Not saved.
+	AllocateConstruction@ ordered;
 
 	void create(AI& ai, PlanetValue@ value) {
 		@budget = cast<Budget>(ai.budget);
@@ -324,6 +326,14 @@ final class DefenceBuilder {
 		}
 		defended = now;
 
+		if(ordered !is null && (ordered.started || ordered.completed)) {
+			if(log)
+				ai.print("DEFENCE "+(ordered.started ? "started: " : "given up: ")+ordered.toString(), defencePlaceOf(ordered).planet);
+			//We did not pay for it, so we look for another place soon
+			if(!ordered.started)
+				nextOrder = min(nextOrder, gameTime + rules.defenceRetryPause);
+			@ordered = null;
+		}
 		if(current !is null || busy || gameTime < nextOrder || rules.defenceMost == 0)
 			return;
 		//Flagships and colonies come first. The support ships of our fleets would take all that is left, so we do not wait for the end of the cycle
@@ -390,6 +400,7 @@ final class DefenceBuilder {
 		//Another factory than the one for the flagships builds it when we have one
 		order.moneyType = BT_Infrastructure;
 		construction.build(order);
+		@ordered = order;
 		nextOrder = gameTime + rules.defencePause;
 		if(log)
 			ai.print("DEFENCE ordered: "+order.toString()+" value "+int(places[choice.place].value)+" border "+places[choice.place].border+(places[choice.place].war ? " war" : "")
