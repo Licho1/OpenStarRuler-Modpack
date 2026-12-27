@@ -48,6 +48,10 @@ uint fleetsToTake(const CombatRules& rules, const DefenceTask& here, const array
 	uint best = 0;
 	busy.sortAsc();
 	array<FightOption@> ours = copyOptions(free), rest = copyOptions(stay);
+	for(uint i = 0, cnt = rest.length; i < cnt; ++i) {
+		if(rest[i].entry <= rules.shareNearTime)
+			rest[i].arrival = min(rest[i].arrival, rest[i].entry);
+	}
 	double before = defenceScore(rules, ours, here) + defenceScore(rules, rest, there);
 	//A new goal has to be clearly better, and a fleet that leaves a fight loses ships
 	double cost = (here.value + there.value) * rules.shareMargin;

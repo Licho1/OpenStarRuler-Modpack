@@ -35,6 +35,8 @@ final class CombatRules {
 	double changeMargin = 0.1;
 	//Fleets leave one defence for another only when this part of the value of both is won
 	double shareMargin = 0.1;
+	//A fleet that enters the system in this time counts as there. The flight time to the star is longer than the time to the fight.
+	double shareNearTime = 30.0;
 
 	//Fleets that arrive further apart than this gather before they fight (in seconds)
 	double gatherSpread = 8.0;

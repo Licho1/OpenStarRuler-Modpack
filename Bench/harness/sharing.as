@@ -5,6 +5,8 @@ const double FLEET_COST = 500;
 const double FLIGHT_ACCEL = 3.36;
 const double STEP = 1;
 const double LENGTH = 700;
+//The mod knows the flight time to the star. The fight begins earlier, and a fleet inside the system counts as there.
+double starTime = 30;
 
 enum Rule { R_Never, R_Always, R_Share, R_COUNT };
 array<string> ruleNames = {"never leave", "always leave", "FleetSharing"};
@@ -122,7 +124,10 @@ FightOption@ optionTo(const Case& c, uint fleet, uint place) {
 	o.joined = f.task == int(place);
 	o.here = o.joined && gameTime >= max(f.arrival, p.enter);
 	o.arrival = o.here ? 0.0 : flight(f.where(), p.position);
-	o.entry = o.flight = o.arrival;
+	o.entry = o.arrival;
+	if(!o.here)
+		o.arrival += starTime;
+	o.flight = o.arrival;
 	o.fighting = o.here && enemyOf(p) > 0;
 	return o;
 }
@@ -362,6 +367,21 @@ void singles(const CombatRules& rules) {
 	for(uint i = 0; i < stay.length; ++i)
 		stay[i].fighting = true;
 	check(before > 0 && fleetsToTake(rules, here, free, busy, there, stay, gain) <= before, "a fight that runs holds the fleets longer");
+	//The fleets enter the system of the home planet now, and the flight time to the star is longer than the planet holds
+	there.value = 1250 + rules.supplyHomeValue;
+	there.deadline = 56;
+	here.value = 5750;
+	here.deadline = 131;
+	for(uint i = 0; i < stay.length; ++i) {
+		stay[i].fighting = false;
+		stay[i].arrival = 60;
+		stay[i].entry = 2;
+		busy[i].arrival = busy[i].entry = 102;
+	}
+	check(fleetsToTake(rules, here, free, busy, there, stay, gain) == 0, "fleets that arrive now stay to save the home planet");
+	for(uint i = 0; i < stay.length; ++i)
+		stay[i].entry = stay[i].arrival;
+	check(fleetsToTake(rules, here, free, busy, there, stay, gain) >= 5, "fleets that cannot arrive in time go");
 	there.theirs = 0;
 	there.value = 0;
 	check(fleetsToTake(rules, here, free, busy, there, stay, gain) >= 5, "nobody stays where nothing is left to do");
@@ -384,4 +404,7 @@ void sweep() {
 		rules.shareMargin = margins[i];
 		line("margin " + margins[i], R_Share, rules, 2000);
 	}
+	CombatRules rules;
+	line("never leave", R_Never, rules, 2000);
+	line("always leave", R_Always, rules, 2000);
 }
