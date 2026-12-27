@@ -171,8 +171,9 @@ final class DefenceBuilder {
 	//Where enemies attacked us, and where our defences stood when we looked for the last time
 	array<AttackedRegion@> attacks;
 	array<Region@> defended;
-	//Our last order, until it is started or given up. Not saved.
+	//Our last order, until it is started or given up, and the pause that it set. Not saved.
 	AllocateConstruction@ ordered;
+	double orderPause = 0;
 
 	void create(AI& ai, PlanetValue@ value) {
 		@budget = cast<Budget>(ai.budget);
@@ -331,7 +332,7 @@ final class DefenceBuilder {
 			if(log)
 				ai.print("DEFENCE "+(ordered.started ? "started: " : "given up: ")+ordered.toString(), place.planet);
 			//We did not pay for it, so we look for another place soon. The pause after a loss stays.
-			if(!ordered.started && nextOrder <= place.ordered + rules.defencePause)
+			if(!ordered.started && nextOrder == orderPause)
 				nextOrder = min(nextOrder, gameTime + rules.defenceRetryPause);
 			@ordered = null;
 		}
@@ -403,6 +404,7 @@ final class DefenceBuilder {
 		construction.build(order);
 		@ordered = order;
 		nextOrder = gameTime + rules.defencePause;
+		orderPause = nextOrder;
 		if(log)
 			ai.print("DEFENCE ordered: "+order.toString()+" value "+int(places[choice.place].value)+" border "+places[choice.place].border+(places[choice.place].war ? " war" : "")
 				+(places[choice.place].attacked ? " attacked" : "")+" money "+int(means.money)+" fleet upkeep "+int(means.fleetUpkeep), pl);
