@@ -32,7 +32,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **AI attacks as a group:** before an attack, AI empires check the odds and gather their fleets outside your system, also far from their own space. They turn back when you bring in too many fleets, or when a planet of theirs needs them more.
 - **AI sees you coming:** when a strong fleet of yours flies towards an AI system, the AI gathers its fleets there first.
 - **AI plays fair:** AIs do not know hidden ships, where your fleets go, or fleet strengths, planet levels and owners out of sight. They scout before a war if they know too little.
-- **AI knows when to fight and when to leave:** AI empires send fleets, new support ships and their support reserve to a valuable planet that you attack. They give up a cheap one, and leave a lost fight together. Easier AIs react later.
+- **AI knows when to fight and when to leave:** AI empires send fleets straight to a valuable planet that you attack, and support ships too. They give up a cheap one, and leave a lost fight together. Easier AIs react later.
 - **AI finds your weak points:** when your main force is far away, a part of the AI fleets raids a valuable planet behind your border. Then it waits for some minutes.
 - **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment, or when they read the orders of a ship that just finished one.
 - The AI uses tractor ships with Auto-collect too.

@@ -108,6 +108,32 @@ The new empires attack more. For each attack they lose about as many fleets as t
 fleets than the old ones: stronger fleets in only 3 of 8 games. So the changes are not a proven gain in games between AI empires. What they do
 against a player is measured in the staged fights.
 
+### The straight flight to an attacked planet
+
+Fleets that gathered to defend fly straight into the orbit of the planet, because only a fleet in orbit stops the capture. They jump with FTL only when all
+of them can, and the plan uses the calculated flight time. `straightRelief` in `WeaselAI.as` turns this off; then the fleets stop at the edge of the system first.
+
+Paired staged fights on Hard, off / on, both sides on commit 168cc51. The enemy is scripted and does not react like a human player.
+
+**Measured:** the capture stops 92 seconds after the gathering, not 127 (medians).
+
+**Not proven:** that the AI holds more planets or loses fewer fleets. The numbers are totals of all fights:
+
+| Attacked systems | Pairs | Planets held | Income kept | AI fleets lost |
+|---|---|---|---|---|
+| 1 (multi_any) | 12 | 12 / 12 of 12 | 84 / 86 % | 4 / 7 |
+| 2, all fleets near (multi_near) | 14 | 15 / 23 of 28 | 68 / 76 % | 6 / 2 |
+| 2 (multi_two) | 14 | 15 / 15 of 28 | 56 / 66 % | 4 / 2 |
+| 3 (multi_three) | 14 | 16 / 17 of 42 | 56 / 55 % | 14 / 8 |
+
+For the 42 pairs with 2 or 3 attacked systems the planets are 46 / 55 of 98 (p = 0.15) and the lost fleets 24 / 12 (p = 0.13). The limit for a use in the mod
+was p = 0.05, set after the first 18 of these pairs and before the last 24. It was not met. With one attacked system the AI lost more fleets, 4 / 7.
+9 pairs with an earlier state of the code, where single fleets jumped ahead of the group, are not in the table: planets 10 / 12 of 18, lost fleets 4 / 4.
+
+The mod uses it because the faster relief itself is certain and the change is easy to take back.
+
+In the harness it is almost never better to go in without a gathering when the planet falls first, so the AI does not do that.
+
 ### Tried, and not used
 
 What the results are based on, and what they cannot show:
@@ -117,10 +143,10 @@ What the results are based on, and what they cannot show:
 | Research by value, spending all money on Normal | long games between AI empires (110 game minutes, mixed) | 8 games or fewer, no human player. Averages per empire at minute 105, new against old, both sides on commit 4a0f371 |
 | Full support ships before a far attack | counted in the long games of the fleet recall, not built | no fights |
 | Support Station from the artifact | staged sieges | 5 fights per side |
-| Sharing fleets, straight flight to the planet | staged fights, one AI against a scripted enemy with equal fleets of size 64 | the enemy does not react like a human player, only Hard was measured |
+| Sharing fleets | staged fights, one AI against a scripted enemy with equal fleets of size 64 | the enemy does not react like a human player, only Hard was measured |
 | Defences ahead of time | only a calculation | see below |
 
-The branches `feature/share-defenders` and `feature/straight-relief` are on GitHub. The other branches named here are only on the PC where the games ran.
+The branch `feature/share-defenders` is on GitHub. The other branches named here are only on the PC where the games ran.
 
 - **Research by value** (branch `feature/research-choice`): the AI chooses technologies by what they are worth for its planets and fleets, not with
   fixed weights. 4 games on Hard: 50.2 against 51.0 planets, fleet strength 87k against 76k. 4 games on Normal: 45.1 against 50.4 planets, 87k
@@ -138,21 +164,6 @@ The branches `feature/share-defenders` and `feature/straight-relief` are on GitH
   in 20 fights and 27 of 42 in 19 fights with two versions of the rule, 23 of 44 in 20 fights without it. The AI got 75, 71 and 70 % of the income
   of the attacked planets. The fleets changed their goal 8.9, 12.2 and 9.7 times per fight. No difference is larger than chance. The harness of
   this branch (`sharing`) promises a clearly better result also with the measured flight times, so it cannot decide this question.
-- **A straight flight to the planet** (branch `feature/straight-relief`): fleets that gathered stop at the edge of the system and then start again.
-  Only a fleet in orbit of the planet stops the capture, so this costs time. On the branch they fly straight into the orbit, jump with FTL only
-  when all can, and the plan uses the calculated flight time. Paired fights on Hard, both sides on commit 168cc51. The capture stops 92 seconds
-  after the gathering, not 127. The other numbers are totals of all fights, old / new:
-
-  | Attacked systems | Pairs | Planets held | Income kept | AI fleets lost |
-  |---|---|---|---|---|
-  | 1 (multi_any) | 12 | 12 / 12 of 12 | 84 / 86 % | 4 / 7 |
-  | 2, all fleets near (multi_near) | 14 | 15 / 23 of 28 | 68 / 76 % | 6 / 2 |
-  | 2 (multi_two) | 14 | 15 / 15 of 28 | 56 / 66 % | 4 / 2 |
-  | 3 (multi_three) | 14 | 16 / 17 of 42 | 56 / 55 % | 14 / 8 |
-
-  For the 42 pairs with 2 or 3 systems the planets are 46 / 55 of 98 (p = 0.15) and the lost fleets 24 / 12 (p = 0.13). The limit for a use in the mod
-  was p = 0.05, set after the first 18 of these pairs and before the last 24. 9 pairs with an earlier state of the branch are not in the table. In them single fleets jumped
-  ahead of the group: planets 10 / 12 of 18, lost fleets 4 / 4. In the harness it is almost never better to go in without a gathering when the planet falls first.
 - **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
   played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
   See `defences` in [Bench/harness](../harness/README.md).

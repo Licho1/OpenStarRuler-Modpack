@@ -20,7 +20,7 @@ final class ReliefStage {
 	array<Ship@> hostile;
 	// Lowest speed of every fleet between the edge of the system and the planet
 	array<double> slowest;
-	double readyAt = 0, nextSiege = 0, go = -1, expected = 0;
+	double readyAt = 0, go = -1, expected = 0;
 	int phase = 0;
 
 	Ship@ fleet(Empire@ emp, const vec3d& pos, bool full) {
@@ -75,21 +75,27 @@ final class ReliefStage {
 		battle.gather.place(ai, reg, home.position, 0.0);
 		for(uint i = 0; i < 4; ++i) {
 			ships.insertLast(fleet(playerEmpire, battle.gather.waitPosition(ai, i), true));
+			// Fleets turn before they fly off, up to 15 seconds. Real fleets come to the gathering from outside, so they mostly look at the system already
+			ships[i].rotation = quaterniond_fromVecToVec(vec3d_front(), planet.position - ships[i].position);
 			slowest.insertLast(INFINITY);
 		}
 		hostile.insertLast(fleet(enemy, planet.position + vec3d(planet.OrbitSize * 0.8, 0, 0), false));
 		return true;
 	}
 
-	// The AI of the enemy also gives orders to its new fleet, so the siege order is repeated
+	// The AI of the enemy also gives orders to its new fleet and would call it away, so it is held in the orbit of the planet
 	void siege() {
-		if(hostile[0].orderCount != 0 && hostile[0].position.distanceTo(planet.position) < planet.OrbitSize * 1.1)
+		Ship@ ship = hostile[0];
+		if(!ship.valid)
 			return;
-		if(gameTime < nextSiege)
-			return;
-		nextSiege = gameTime + 2.0;
-		hostile[0].clearOrders();
-		hostile[0].addCaptureOrder(planet);
+		if(ship.orderCount == 0 || ship.orderType[0] != OT_Capture) {
+			ship.clearOrders();
+			ship.addCaptureOrder(planet);
+		}
+		if(ship.position.distanceTo(planet.position) > planet.OrbitSize * 0.95) {
+			ship.position = planet.position + vec3d(planet.OrbitSize * 0.8, 0, 0);
+			ship.velocity = planet.velocity;
+		}
 	}
 
 	bool ready() {
@@ -165,8 +171,7 @@ bool test_flies_to_the_planet(double elapsed) {
 		return false;
 	}
 	int first = relief.watch(0.1);
-	if(relief.hostile[0].valid)
-		relief.siege();
+	relief.siege();
 	if(first < 0 && gameTime < relief.readyAt + 250.0)
 		return false;
 	gameSpeed = 1.0;
@@ -176,6 +181,7 @@ bool test_flies_to_the_planet(double elapsed) {
 		return true;
 	}
 	double took = gameTime - relief.go;
+	testLog("in orbit after " + int(took) + " s, expected " + int(relief.expected) + " s, slowest speed " + int(relief.slowest[first]));
 	testCheck(relief.slowest[first] > 15.0, "the fleet does not stop on the way, slowest speed " + relief.slowest[first]);
 	testCheck(took < relief.expected * 1.25 && took > relief.expected * 0.6, "it needs the time that the AI expects: " + int(took) + " s, expected " + int(relief.expected) + " s");
 	return true;

@@ -5,9 +5,9 @@
 const double FLEET_COST = 500;
 //A fleet is at the gathering this long before a straight flight would end in orbit of the planet
 const double GATHER_LEAD = 22;
-//Seconds from the gathering to the fight and to the orbit of the planet, where the capture stops. Fleets that stop at the edge of the system
-//needed 63 and 127 seconds in 53 fights of the game. A straight flight ends in orbit.
-double fightAfter = 75, orbitAfter = 75;
+//Seconds from the gathering to the fight and to the orbit of the planet, where the capture stops: medians of 49 fights of the game with the
+//straight flight. Fleets that stop at the edge of the system first need 63 and 127 seconds
+double fightAfter = 44, orbitAfter = 92;
 //Whether the AI calculates this time. Without it the plan uses CombatRules.gatherApproach
 bool knowsFlight = true;
 //How long the planets hold
@@ -571,8 +571,8 @@ void approach() {
 		print("--- planets that hold for " + int(holdMin) + " to " + int(holdMax) + " s, a second enemy group can arrive");
 		for(uint i = 0; i < names.length; ++i) {
 			CombatRules rules;
-			fightAfter = i < 2 ? 63 : 75;
-			orbitAfter = i < 2 ? 127 : 75;
+			fightAfter = i < 2 ? 63 : 44;
+			orbitAfter = i < 2 ? 127 : 92;
 			knowsFlight = i % 2 == 1;
 			row(names[i], rules, P_Judge, true);
 			row("     better odds (1.2-3)", rules, P_Judge, true, 1.2, 3);
