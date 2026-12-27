@@ -4,7 +4,7 @@ import collections, glob, os, re, statistics as st, sys
 
 MARKS = (25, 45, 60, 75, 90, 105)
 KEYS = {'planets': 'planets', 'str': 'fleet strength', 'fleets': 'fleets', 'size': 'size of the flagships', 'total': 'income', 'rem': 'money left'}
-EVENTS = {'attacks': 'Organizing an attack', 'fleets lost': 'lost fleet', 'fleets called back': 'RECALL: come'}
+EVENTS = {'attacks': 'Organizing an attack', 'fleets called back': 'RECALL: come'}
 means = collections.defaultdict(list)
 
 for parity, prefix in enumerate(sys.argv[1:3]):
@@ -29,8 +29,17 @@ for parity, prefix in enumerate(sys.argv[1:3]):
 			for k, start in EVENTS.items():
 				if start in message:
 					counts[k, (int(number) - 1) % 2 != parity] += 1
+		#A fleet is lost when it is missing in the later lists of all fleets. The log line 'lost fleet' also means that a fleet goes to another battle
+		seen = {}
+		for t, rest in re.findall(r'\[LATE\] t=(\d+) FLT (.*)', text):
+			fleet = dict(re.findall(r'(\S+)=(\S+)', rest))
+			seen[fleet['id']] = int(t), int(fleet['emp'])
+		end = max((t for t, _ in seen.values()), default=0)
+		for t, e in seen.values():
+			if t < end - 10:
+				counts['fleets lost', e % 2 != parity] += 1
 		n = [sum((e % 2 != parity) == new for e in empires) for new in (False, True)]
-		print('   per empire: ' + ', '.join('%s %.1f / %.1f' % (k, counts[k, True] / n[1], counts[k, False] / n[0]) for k in EVENTS))
+		print('   per empire: ' + ', '.join('%s %.1f / %.1f' % (k, counts[k, True] / n[1], counts[k, False] / n[0]) for k in ('attacks', 'fleets lost', 'fleets called back')))
 
 print('\nMean of all games, new / old, and in how many games the new empires have more')
 for m in MARKS:
