@@ -126,8 +126,10 @@ final class CombatRules {
 	//none before minute 60.
 	double defencePart = 0.05;
 	double defenceFirstPart = 0.08;
-	//We need this many times its price
+	//We need this many times its price, and wait for this part of the budget cycle. From Hard on the AI orders its flagships at the start of the
+	//cycle, before everything else. Below that a defence at the start would take the money of the next flagship.
 	double defenceSpareMoney = 1.2;
+	double defenceCyclePart = 0.0;
 	//How likely an enemy comes, compared with a planet next to another empire: two jumps away, and to our home. What a war and an attack in
 	//the last time change
 	double defenceFarDanger = 0.5;
@@ -162,6 +164,8 @@ final class CombatRules {
 		else
 			raidPause = 300.0;
 
+		defenceSpareMoney = diff >= 2 ? 1.2 : 1.5;
+		defenceCyclePart = diff >= 2 ? 0.0 : 0.5;
 		if(diff <= 0) {
 			defenceMost = 1;
 			defencePause = 900.0;

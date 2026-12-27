@@ -336,8 +336,8 @@ final class DefenceBuilder {
 		}
 		if(current !is null || busy || gameTime < nextOrder || rules.defenceMost == 0)
 			return;
-		//Flagships and colonies come first. The support ships of our fleets would take all that is left, so we do not wait for the end of the cycle
-		if((!budget.checkedMilitarySpending && budget.Progress < 0.33) || othersWait || ai.empire.EstNextBudget < budget.lowThreshold)
+		//Flagships and colonies come first. From Hard on the support ships would take all that is left, so there we do not wait longer
+		if(budget.Progress < rules.defenceCyclePart || (!budget.checkedMilitarySpending && budget.Progress < 0.33) || othersWait || ai.empire.EstNextBudget < budget.lowThreshold)
 			return;
 
 		DefenceMeans means;
