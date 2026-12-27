@@ -37,7 +37,7 @@ line, because the AI must not know the true strength.
 
 ## The model in defences.as
 
-This is a calculation, not a measurement in games: no staged sieges and no long games were played with defences that are built ahead of time.
+This is a calculation. The AI builds at most 2 defences (3 above Hard) for the feel of the game, see [Bench/combat](../combat/README.md) for the long games with them.
 
 One empire with 45 planets in 14 systems. How many attacks come, how strong they are, and the fleets and the income of the empire are measured in
 120 empires of recorded long games, for minutes 25 to 105. In a second set of runs a player attacks twice as often, with 60 to 140 % of the strength
