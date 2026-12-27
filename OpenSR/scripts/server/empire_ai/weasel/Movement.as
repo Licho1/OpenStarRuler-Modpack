@@ -90,6 +90,8 @@ class MoveOrder {
 	Object@ obj;
 	Object@ target;
 	vec3d position;
+	//Only for the first order. Groups fly together, so nobody may jump when the others cannot
+	bool allowFTL = true;
 	bool completed = false;
 	bool failed = false;
 
@@ -271,7 +273,7 @@ class Movement : AIComponent {
 
 		bool madeOrder = false;
 
-		if(ftl !is null) {
+		if(ftl !is null && ord.allowFTL) {
 			uint mode = ftl.order(ord);
 			if(mode == F_Kill || mode == F_Done)
 				return;
@@ -299,7 +301,7 @@ class Movement : AIComponent {
 		order(ord);
 	}
 
-	MoveOrder@ move(Object& obj, Object& toObject, uint priority = MP_Normal, bool spread = false, bool nearOnly = false) {
+	MoveOrder@ move(Object& obj, Object& toObject, uint priority = MP_Normal, bool spread = false, bool nearOnly = false, bool allowFTL = true) {
 		if(toObject.isRegion) {
 			if(obj.region is toObject)
 				nearOnly = false;
@@ -310,7 +312,7 @@ class Movement : AIComponent {
 			vec3d pos;
 			bool canNear = getNearPosition(obj, toObject, pos, spread);
 			if(canNear)
-				return move(obj, pos, priority);
+				return move(obj, pos, priority, allowFTL=allowFTL);
 		}
 
 		MoveOrder ord;
@@ -318,17 +320,19 @@ class Movement : AIComponent {
 		@ord.obj = obj;
 		@ord.target = toObject;
 		ord.priority = priority;
+		ord.allowFTL = allowFTL;
 
 		add(ord);
 		return ord;
 	}
 
-	MoveOrder@ move(Object& obj, const vec3d& position, uint priority = MP_Normal, bool spread = false) {
+	MoveOrder@ move(Object& obj, const vec3d& position, uint priority = MP_Normal, bool spread = false, bool allowFTL = true) {
 		MoveOrder ord;
 		ord.id = nextMoveOrderId++;
 		@ord.obj = obj;
 		ord.position = position;
 		ord.priority = priority;
+		ord.allowFTL = allowFTL;
 
 		add(ord);
 		return ord;

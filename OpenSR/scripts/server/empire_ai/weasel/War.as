@@ -311,6 +311,18 @@ class Battle {
 		return time;
 	}
 
+	//A fleet that jumps alone is there long before the others
+	bool canJumpTogether(AI& ai, War& war, Planet@ goal) {
+		double all = 0, cost = 0;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			Object@ obj = fleets[i].fleet.obj;
+			if(obj.position.distanceTo(goal.position) < JUMP_MIN_DISTANCE + goal.OrbitSize || jumpTime(war.movement, obj, goal.position, cost) == INFINITY)
+				return false;
+			all += cost;
+		}
+		return all <= ai.empire.FTLStored;
+	}
+
 	//Returns false when the attack is called off
 	bool tickGathering(AI& ai, War& war) {
 		if(fleets.length == 0) {
@@ -363,10 +375,11 @@ class Battle {
 
 		if(result == GR_Go) {
 			Planet@ goal = isAttack || !ai.behavior.straightRelief ? null : war.besieged(system);
+			bool jump = goal is null || canJumpTogether(ai, war, goal);
 			for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 				fleets[i].detour = false;
 				if(goal !is null)
-					@fleets[i].move = war.movement.move(fleets[i].fleet.obj, goal, MP_Critical, spread=true, nearOnly=true);
+					@fleets[i].move = war.movement.move(fleets[i].fleet.obj, goal, MP_Critical, spread=true, nearOnly=true, allowFTL=jump);
 				else
 					@fleets[i].move = war.movement.move(fleets[i].fleet.obj, gather.attackPosition(ai, fleets[i].slot), MP_Critical);
 			}
