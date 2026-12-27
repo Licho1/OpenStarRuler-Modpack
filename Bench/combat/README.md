@@ -83,8 +83,9 @@ The numbers of the mixed games are averages per empire at minute 105, new agains
   are emptier, so a rule for the attack changes little. More support ships also cost upkeep.
 - **Support Station from the artifact** (branch `feature/artifacts`): in staged sieges the AI built it in 5 of 5, and won 2 of 5. Without it
   the AI won 5 of 5.
-- **Defences ahead of time** (outposts and Defense Platforms at valuable planets): only calculated, see `defences` in
-  [Bench/harness](../harness/README.md).
+- **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
+  played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
+  See `defences` in [Bench/harness](../harness/README.md).
 
 ## Peace
 

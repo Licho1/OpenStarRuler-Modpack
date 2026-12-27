@@ -36,6 +36,8 @@ line, because the AI must not know the true strength.
 
 ## The model in defences.as
 
+This is a calculation, not a measurement in games: no staged sieges and no long games were played with defences that are built ahead of time.
+
 One empire with 45 planets in 14 systems. How many attacks come, how strong they are, and the fleets and the income of the empire are measured in
 120 empires of recorded long games, for minutes 25 to 105. In a second set of runs a player attacks twice as often, with 60 to 140 % of the strength
 of all our fleets. The attacker sees the defences and chooses the best target. Money for a defence is missing in the fleets, but fleets that we do
@@ -53,9 +55,9 @@ More than 2 at a time are worse. For free, 2 platforms of size 512 would still s
 strength of about 16000 (size 128: 2000 to 3000) and comes to one of many systems. They pay only when the attacks have half of the strength and
 always come to the same system.
 
-Not in the model: the support ships of the planet itself, and Defense Grids. A grid costs 340 money and 130 upkeep per budget cycle, as much as a
-small fleet, for 250 damage per second, and it does not shoot at a siege without support ships. The strength of an outpost and of a platform of size
-128 is measured at the start of the game. The model assumes that larger ones grow in proportion, and later ones like the ships of the fleets.
+Not in the model: the support ships of the planet itself, and a Defense Grid in a fight. A grid costs 340 money and 130 upkeep per budget cycle, as much as a
+small fleet, for 250 damage per second, and it does not shoot at a siege without support ships. Only an outpost and a platform of size 128 were measured
+in fights, with the technology of the start of the game. The model assumes that larger ones grow in proportion, and later ones like the ships of the fleets.
 
 ## The model in fights.as
 
