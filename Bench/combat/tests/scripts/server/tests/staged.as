@@ -1167,7 +1167,8 @@ void upgrade(Planet@ pl, uint level) {
 	}
 }
 
-bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, const string& name) {
+// near: the other three fleets are not far away, so all six can save a planet before it falls
+bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, const string& name, bool near = false) {
 	if(s.phase < 2) {
 		bool start = ready(elapsed);
 		if(s.phase == 1 && fronts.length == 0) {
@@ -1190,7 +1191,9 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 				fronts.insertLast(f);
 			}
 			double best = INFINITY;
-			for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+			if(near)
+				@yard = s.bases[2];
+			for(uint i = 0, cnt = near ? 0 : systemCount; i < cnt; ++i) {
 				Region@ reg = getSystem(i).object;
 				double dist = reg.position.distanceTo(s.home.position);
 				if(reg is s.home || s.bases.find(reg) >= 0 || reg.planetCount == 0 || reg.PlanetsMask != 0 || dist < 14000.0 || dist > best)
@@ -1203,7 +1206,8 @@ bool multi(double elapsed, const array<uint>& levels, bool atHome, uint each, co
 				s.phase = -1;
 				return true;
 			}
-			settle(yard, s.ai);
+			if(!near)
+				settle(yard, s.ai);
 		}
 		if(start) {
 			@s.target = fronts[0].region;
@@ -1292,3 +1296,5 @@ bool test_multi_three(double elapsed) { array<uint> l = {1, 3, 1}; return multi(
 bool test_multi_home(double elapsed) { array<uint> l = {3, 3}; return multi(elapsed, l, true, 4, "multi_home"); }
 // Two weak groups: half of the fleets are enough for each of them
 bool test_multi_split(double elapsed) { array<uint> l = {3, 3}; return multi(elapsed, l, false, 2, "multi_split"); }
+// A planet of level 1 and one of level 3, with all fleets nearby
+bool test_multi_near(double elapsed) { array<uint> l = {1, 3}; return multi(elapsed, l, false, 4, "multi_near", true); }
