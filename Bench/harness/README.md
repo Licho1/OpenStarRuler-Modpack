@@ -69,8 +69,10 @@ Strength is sqrt(HP * DPS), so the strengths of fleets can be added. These value
 
 Almost all of these fights were between 1.7 to 1 and 3 to 1 and the AI won them. How even fights end is an assumption that follows from the same formula.
 
-One own fleet in the orbit of a planet stops its capture, as in the game. After the gathering a fight begins after 63 seconds and a fleet is in orbit
-after 127 seconds. These are the medians of 53 fights of the game. The plan of the AI uses 35 seconds (`gatherApproach`), the time to the edge of the system.
+One own fleet in the orbit of a planet stops its capture, as in the game. After the gathering a fight begins after 44 seconds and a fleet is in orbit
+after 92 seconds. These are the medians of the fights of the game with the straight flight. `run.ps1 fights approach` compares this with fleets that stop at
+the edge of the system first (63 and 127 seconds) and with a plan that uses the constant `gatherApproach`. In the model the plan knows the 92 seconds. In the game
+the AI calculates its time from the distance and the acceleration of its fleets.
 
 Not in the model: supplies, planets and stations that shoot, the time until a flight speeds up, enemies that move to another system.
 The results compare ways to lead the fleets. They do not predict the result of one fight in the game.

@@ -225,8 +225,11 @@ class Battle {
 		}
 		else {
 			Object@ moveTo = system.obj;
+			Planet@ goal = isAttack || !ai.behavior.straightRelief ? null : war.besieged(system);
 			if(defendPlanet !is null)
 				@moveTo = defendPlanet;
+			else if(goal !is null)
+				@moveTo = goal;
 			else if(eliminate !is null && eliminate.isShip)
 				@moveTo = eliminate;
 			@mission.move = war.movement.move(flAI.obj, moveTo, MP_Critical, spread=true, nearOnly=true);
@@ -297,6 +300,29 @@ class Battle {
 		return left;
 	}
 
+	//Seconds from the gathering until the slowest fleet stops the capture
+	double approachTime(AI& ai, War& war) {
+		if(isAttack || !ai.behavior.straightRelief)
+			return ai.behavior.combat.gatherApproach;
+		double time = 0;
+		vec3d goal = war.reliefPoint(system);
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i)
+			time = max(time, newtonArrivalTime(fleets[i].fleet.obj.maxAcceleration, goal - gather.waitPosition(ai, fleets[i].slot), vec3d()));
+		return time;
+	}
+
+	//A fleet that jumps alone is there long before the others
+	bool canJumpTogether(AI& ai, War& war, Planet@ goal) {
+		double all = 0, cost = 0;
+		for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
+			Object@ obj = fleets[i].fleet.obj;
+			if(obj.position.distanceTo(goal.position) < JUMP_MIN_DISTANCE + goal.OrbitSize || jumpTime(war.movement, obj, goal.position, cost) == INFINITY)
+				return false;
+			all += cost;
+		}
+		return all <= ai.empire.FTLStored;
+	}
+
 	//Returns false when the attack is called off
 	bool tickGathering(AI& ai, War& war) {
 		if(fleets.length == 0) {
@@ -335,7 +361,7 @@ class Battle {
 		}
 		uint result = decideGathering(ai.behavior.combat, here, total, needed, allHere, attacked, gather.deadline);
 		if(result == GR_Wait && !isAttack) {
-			if(goesEarly(ai.behavior.combat, here, hereCost, total, totalCost, rest, theirs, value, deadline))
+			if(goesEarly(ai.behavior.combat, here, hereCost, total, totalCost, rest, approachTime(ai, war), theirs, value, deadline))
 				result = GR_Go;
 		}
 		if(result == GR_Wait)
@@ -348,9 +374,14 @@ class Battle {
 				+" vs their "+standardize(enemyStrength * 0.001, true), system.obj);
 
 		if(result == GR_Go) {
+			Planet@ goal = isAttack || !ai.behavior.straightRelief ? null : war.besieged(system);
+			bool jump = goal is null || canJumpTogether(ai, war, goal);
 			for(uint i = 0, cnt = fleets.length; i < cnt; ++i) {
 				fleets[i].detour = false;
-				@fleets[i].move = war.movement.move(fleets[i].fleet.obj, gather.attackPosition(ai, fleets[i].slot), MP_Critical);
+				if(goal !is null)
+					@fleets[i].move = war.movement.move(fleets[i].fleet.obj, goal, MP_Critical, spread=true, nearOnly=true, allowFTL=jump);
+				else
+					@fleets[i].move = war.movement.move(fleets[i].fleet.obj, gather.attackPosition(ai, fleets[i].slot), MP_Critical);
 			}
 			return true;
 		}
@@ -439,7 +470,9 @@ class Battle {
 					//The enemy came to us while we flew in, so fight here
 					miss.arrived = true;
 					@miss.move = null;
-					miss.fleet.obj.clearOrders();
+					//The capture stops only when we are in orbit
+					if(defendPlanet is null || !ai.behavior.straightRelief)
+						miss.fleet.obj.clearOrders();
 				}
 			}
 			if(miss.arrived) {
@@ -1110,6 +1143,23 @@ class War : AIComponent {
 		return def;
 	}
 
+	//Our planet in this system that falls first, or null
+	Planet@ besieged(SystemAI@ sys) {
+		Planet@ best;
+		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
+			Planet@ pl = sys.planets[i];
+			if(pl.valid && pl.owner is ai.empire && pl.enemiesInOrbit && (best is null || pl.capturePct > best.capturePct))
+				@best = pl;
+		}
+		return best;
+	}
+
+	//Where fleets have to be to help this system
+	vec3d reliefPoint(SystemAI@ sys) {
+		Planet@ pl = besieged(sys);
+		return pl is null ? sys.obj.position : pl.position;
+	}
+
 	//The index of the option is the place of the fleet in the list
 	FightOption@ fightOption(FleetAI@ fleet, SystemAI@ sys, array<FleetAI@>& list) {
 		FightOption option;
@@ -1119,7 +1169,15 @@ class War : AIComponent {
 		if(fleet.obj.region !is sys.obj) {
 			vec3d edge;
 			getNearPosition(fleet.obj, sys.obj, edge);
-			option.arrival = movement.eta(fleet.obj, sys.obj);
+			if(ai.behavior.straightRelief) {
+				vec3d goal = reliefPoint(sys), out_ = fleet.obj.position - sys.obj.position;
+				option.arrival = movement.eta(fleet.obj, goal);
+				double line = cast<Region>(sys.obj).radius + ai.behavior.gatherDistance;
+				vec3d wait = sys.obj.position + out_.normalized(min(line, out_.length));
+				option.gatherExtra = max(movement.eta(fleet.obj, wait) + newtonArrivalTime(fleet.obj.maxAcceleration, goal - wait, vec3d()) - option.arrival, 0.0);
+			}
+			else
+				option.arrival = movement.eta(fleet.obj, sys.obj);
 			option.entry = min(movement.eta(fleet.obj, edge), option.arrival);
 			option.flight = option.arrival;
 			option.jump = jumpTime(movement, fleet.obj, edge, option.jumpCost);
