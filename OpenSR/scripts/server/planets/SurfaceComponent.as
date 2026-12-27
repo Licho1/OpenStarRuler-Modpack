@@ -729,6 +729,24 @@ tidy class SurfaceComponent : Component_SurfaceComponent, Savable {
 		return grid.buildings[index].type.id;
 	}
 
+	//The level that this empire sees, or the one that it saw last
+	uint visibleLevelToEmp(const Object& obj, Empire@ emp) const {
+		if(emp is null || !emp.valid)
+			return 0;
+		if(obj.isVisibleTo(emp))
+			return Level;
+		if(!obj.isKnownTo(emp))
+			return 0;
+		int mem = iconMemory[emp.index];
+		//Out of sight for less than one tick
+		if(mem == -1)
+			return Level;
+		//Only its resource is known
+		if(mem & 0xffff == 0xffff)
+			return 0;
+		return mem & 0xff;
+	}
+
 	Empire@ visibleOwnerToEmp(const Object& obj, Empire@ emp) const {
 		if(emp is null)
 			return defaultEmpire;
