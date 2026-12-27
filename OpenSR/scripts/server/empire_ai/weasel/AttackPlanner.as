@@ -1,8 +1,8 @@
 // Attack planner
 // --------------
 // Collects what we know about the enemy systems and lets AttackChoice.as decide which one we attack, and with which fleets.
-// Uses only what a player can know too: fleets where we saw them last, systems that we have seen, and the last level of a planet that
-// we saw.
+// Uses only what a player can know too: fleets where we saw them last, systems that we have seen, and the last level and owner
+// of a planet that we saw. Known limit: whether a planet is protected is also known when we do not see it.
 //
 
 import empire_ai.weasel.WeaselAI;
@@ -37,12 +37,12 @@ double enemyPlanetValue(AI& ai, Planet& pl) {
 }
 
 //How long a capture takes from the start to the end
-double captureSeconds(Planet& pl, int loyalty) {
-	return config::SIEGE_LOYALTY_TIME * max(ceil(double(loyalty) / 10.0), 1.0) * pl.owner.CaptureTimeDifficulty;
+double captureSeconds(Empire& owner, int loyalty) {
+	return config::SIEGE_LOYALTY_TIME * max(ceil(double(loyalty) / 10.0), 1.0) * owner.CaptureTimeDifficulty;
 }
 
 double captureSeconds(Planet& pl) {
-	return captureSeconds(pl, pl.baseLoyalty);
+	return captureSeconds(pl.owner, pl.baseLoyalty);
 }
 
 //The enemy fleets that we know, with their flight time to this system
@@ -99,16 +99,19 @@ final class AttackPlanner {
 				return null;
 		}
 		Planet@ goal;
+		Empire@ owner;
 		double best = 0, all = 0;
 		for(uint i = 0, cnt = sys.planets.length; i < cnt; ++i) {
 			Planet@ pl = sys.planets[i];
-			if(!ai.empire.isHostile(pl.owner) || pl.isProtected(ai.empire))
+			Empire@ seenOwner = pl.visibleOwnerToEmp(ai.empire);
+			if(!ai.empire.isHostile(seenOwner) || pl.isProtected(ai.empire))
 				continue;
 			double value = enemyPlanetValue(ai, pl);
 			all += value;
 			if(value > best) {
 				best = value;
 				@goal = pl;
+				@owner = seenOwner;
 			}
 		}
 		if(goal is null)
@@ -116,7 +119,7 @@ final class AttackPlanner {
 
 		PlannedAttack atk;
 		@atk.system = sys;
-		@atk.empire = goal.owner;
+		@atk.empire = owner;
 		atk.target.conquest = conquest;
 		atk.target.raidAllowed = raidAllowed;
 		atk.target.loss = enemyPlanetLoss(ai, goal);
@@ -124,9 +127,9 @@ final class AttackPlanner {
 		atk.target.value = best + (all - best) * 0.5;
 		if(shared)
 			atk.target.value *= ai.behavior.sharedSystemFactor;
-		atk.target.captureTime = captureSeconds(goal, seenBaseLoyalty(ai.empire, goal));
+		atk.target.captureTime = captureSeconds(owner, seenBaseLoyalty(ai.empire, goal));
 		atk.target.supply = config::SIEGE_LOYALTY_SUPPLY_COST * seenLoyaltyFacing(ai.empire, goal)
-			* ai.empire.CaptureSupplyFactor * goal.owner.CaptureSupplyDifficulty * ai.behavior.attackSupplyEstimate;
+			* ai.empire.CaptureSupplyFactor * owner.CaptureSupplyDifficulty * ai.behavior.attackSupplyEstimate;
 		atk.target.defence = defence;
 
 		//Fleets in the system belong to its defence
