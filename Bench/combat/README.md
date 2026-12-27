@@ -38,10 +38,28 @@ python Bench\combat\staged.py base
 | raid_home | The same, but the 7 fleets are next to the valuable planet | does not raid |
 | recall_strike | The human has 3 fleets next to a valuable planet of the AI and attacks it when the fleets of the AI are at the target | comes back in time, or finishes the capture first |
 | recall_bluff | The same, but the 3 fleets turn back after 40 seconds, three times | goes on with its attack |
+| multi_one | The human attacks a planet of level 3 with 4 fleets. The AI has 3 fleets at home and 3 far away. The planet holds for about 4 minutes | saves the planet |
+| multi_any | The same with a planet of level 1 or 3 that holds for a random time | saves it, or takes it back |
+| multi_two, multi_three | 2 or 3 systems are attacked at the same moment with 4 fleets each. The planets have level 3 and 1 | sends its fleets to the most valuable planet and does not change the goal |
+| multi_near | The same with 2 systems, and all AI fleets are near | the same |
+| multi_home | The same, but one of the 2 systems is the home of the AI | saves its home |
+| multi_split | 2 systems with a planet of level 3, 2 fleets each | divides its fleets |
 
 `save` is piecemeal with a save when the first AI fleet is at the target, `save_defend` is defend_weak with a save while the AI gathers to relieve its planet.
 `run.ps1` then loads the save in a second run (`loaded`, `loaded_defend`) and checks that the fleets still enter together. `-LoadModpackDir` loads it with another version of the mod, for saves made before a change.
 `-Difficulty 0..3` sets the difficulty of the AI (default 2, Hard).
+
+### Two versions on the same map
+
+Maps are random, and they change the result of a fight more than most changes of the AI. `paired.ps1` plays the start once, saves the game before
+the war begins, and lets every version continue from this save. It works with the `multi_` scenarios, which always last 1000 seconds.
+
+```powershell
+pwsh -NoProfile -File Bench\combat\paired.ps1 -Arms "old=C:\temp\old\OpenSR","new=C:\temp\new\OpenSR" -Scenario multi_any,multi_two -Count 5 -Engine <headless exe>
+python Bench\combat\multi.py old new
+```
+
+One pair needs about 2 minutes.
 
 ## Late games (110 game minutes, about 11 minutes with 2 games at once)
 
@@ -91,6 +109,8 @@ against a player is measured in the staged fights.
 
 ### Tried, and not used
 
+The branches named here are not on GitHub, only on the PC where the games ran.
+
 The numbers of the mixed games are averages per empire at minute 105, new against old. Both sides are built on commit 4a0f371.
 
 - **Research by value** (branch `feature/research-choice`): the AI chooses technologies by what they are worth for its planets and fleets, not with
@@ -104,6 +124,11 @@ The numbers of the mixed games are averages per empire at minute 105, new agains
   are emptier, so a rule for the attack changes little. More support ships also cost upkeep.
 - **Support Station from the artifact** (branch `feature/artifacts`): in staged sieges the AI built it in 5 of 5, and won 2 of 5. Without it
   the AI won 5 of 5.
+- **Sharing fleets between two attacked systems** (branch `feature/share-defenders`): fleets leave one defence for another only when that is
+  worth more in total. Staged fights on Hard with 2 or 3 attacked systems, both sides on commit 99f1317, on different maps: 27 of 44 planets held
+  in 20 fights and 27 of 42 in 19 fights with two versions of the rule, 23 of 44 in 20 fights without it. The AI got 75, 71 and 70 % of the income
+  of the attacked planets. The fleets changed their goal 8.9, 12.2 and 9.7 times per fight. No difference is larger than chance. The harness of
+  this branch (`sharing`) promises a clearly better result also with the measured flight times, so it cannot decide this question.
 - **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
   played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
   See `defences` in [Bench/harness](../harness/README.md).

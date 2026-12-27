@@ -28,6 +28,9 @@ So one AI starts at most 2 raids on the same empire in 10 minutes.
 Economy on Hard, 8 games against 8 of master, 45 game minutes: planets -1.0 % (p = 0.76), fleet strength -2.5 % (p = 0.74), number of fleets the same.
 At war 2.8 % of the time against 5.2 %, 2.0 wars per game against 2.1.
 
+Economy on Normal, 5 games against 5 without raids, 45 game minutes: planets -0.7 % (p = 0.75), fleet strength -2.4 % (p = 0.62), number of fleets
+-8.8 % (p = 0.50). No AI was at war in these 10 games, so there were no raids in them. They show only that the code for raids costs nothing in peace.
+
 ## Judging other empires without hidden knowledge
 
 The AI estimates the fleets of another empire from the fleets that it has seen, its points and its military icon. It starts a war when it is
