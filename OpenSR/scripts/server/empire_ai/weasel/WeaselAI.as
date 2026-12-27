@@ -286,6 +286,8 @@ final class AIBehavior {
 	bool defenceSupply = true;
 	//Whether all fleets may attack, and come back when one of our planets needs them more
 	bool recallFleets = true;
+	//Whether a fleet leaves one defence for another only when the planets there need it more
+	bool shareFleets = true;
 	//What every enemy planet is worth to us, without its level
 	double attackPlanetValue = 600.0;
 	//How much more an enemy planet is worth that is in one of our own systems

@@ -24,6 +24,7 @@ import empire_ai.weasel.AttackChoice;
 import empire_ai.weasel.AttackPlanner;
 import empire_ai.weasel.FlightPlan;
 import empire_ai.weasel.TravelTime;
+import empire_ai.weasel.FleetSharing;
 import empire_ai.weasel.Recall;
 import empire_ai.weasel.DefenceSupply;
 
@@ -406,7 +407,7 @@ class Battle {
 				}
 				miss.canceled = true;
 				if(war.log)
-					ai.print("BATTLE: lost fleet "+miss.fleet.obj.name, system.obj);
+					ai.print((miss.fleet.obj.valid ? "BATTLE: another task for fleet " : "BATTLE: lost fleet ")+miss.fleet.obj.name, system.obj);
 				fleets.removeAt(i);
 				--i; --cnt;
 				if(fleets.length == 0)
@@ -803,6 +804,8 @@ class Battle {
 		}
 		if(!isAttack && ai.behavior.recallFleets && enemyStrength > 0)
 			war.addRecalled(this, options, candidates, value, deadline, mustFight);
+		if(!isAttack && ai.behavior.shareFleets && enemyStrength > 0)
+			war.addShared(this, options, candidates, value, deadline, mustFight);
 		shareFTL(options, ai.empire.FTLStored);
 		//Nobody waits that long, except for the home planet
 		if(!mustFight)
@@ -1595,6 +1598,9 @@ class War : AIComponent {
 			auto@ miss = cast<BattleMission>(fleet.mission);
 			if(miss !is null && miss.battleIn is battle.system.obj)
 				return 0.0;
+			//Other defences are asked in addShared(). After their fight the fleets are free
+			if(ai.behavior.shareFleets && miss !is null && miss.priority > MiP_Normal && attackOf(fleet) is null)
+				return 0.0;
 		}
 
 		if(fleet.mission is null && fleet.isHome && fleet.stationed is battle.system.obj) {
@@ -1640,10 +1646,10 @@ class War : AIComponent {
 	//Asks every attack whether its fleets are needed more in this defence, and adds the fleets of the one that helps most
 	void addRecalled(Battle@ battle, array<FightOption@>& options, array<FleetAI@>& candidates, double value, double deadline, bool mustFight) {
 		auto@ rules = ai.behavior.combat;
-		double theirs = sqrt(battle.enemyStrength);
 		array<FightOption@> own = copyOptions(options);
 		shareFTL(own, ai.empire.FTLStored);
-		double without = defenceScore(own, theirs, value, deadline, mustFight, battle.comesIn);
+		DefenceTask task = defenceTask(battle, value, deadline, mustFight);
+		double without = defenceScore(rules, own, task);
 
 		Battle@ best;
 		double bestGain = 0;
@@ -1676,7 +1682,7 @@ class War : AIComponent {
 			question.attackScore = fightScore(rules, strength, sqrt(atk.enemyStrength), atk.attackValue > 0 ? atk.attackValue : ai.behavior.attackValue, question.cost);
 			question.leaveCost = fighting ? question.cost * rules.withdrawLoss : 0.0;
 			question.without = without;
-			question.withThem = defenceScore(all, theirs, value, deadline, mustFight, battle.comesIn);
+			question.withThem = defenceScore(rules, all, task);
 			uint answer = decideRecall(rules, question);
 			if(log && answer != RA_Stay)
 				ai.print("RECALL: "+(answer == RA_Leave ? "come back from " : "wait at ")+atk.system.obj.name+", back in "+int(question.back)+" falls in "+int(min(deadline, 9999.0))
@@ -1695,25 +1701,79 @@ class War : AIComponent {
 		}
 	}
 
-	array<FightOption@> copyOptions(const array<FightOption@>& options) {
-		array<FightOption@> copy;
-		for(uint i = 0, cnt = options.length; i < cnt; ++i) {
-			FightOption option = options[i];
-			copy.insertLast(option);
-		}
-		return copy;
+	DefenceTask@ defenceTask(Battle@ battle, double value, double deadline, bool mustFight) {
+		DefenceTask task;
+		task.theirs = sqrt(battle.enemyStrength);
+		task.value = value;
+		task.deadline = deadline;
+		task.mustFight = mustFight;
+		task.comesIn = battle.comesIn;
+		return task;
 	}
 
-	//What a defence with these fleets is worth
-	double defenceScore(array<FightOption@>& options, double theirs, double value, double deadline, bool mustFight, double comesIn) {
-		array<FightOption@> copy = copyOptions(options);
-		if(comesIn > 0)
-			waitForEnemy(copy, comesIn);
-		copy.sortAsc();
-		auto@ plan = planFight(ai.behavior.combat, copy, theirs, value, deadline, mustFight);
-		if(plan.count != 0)
-			return max(plan.score, -value);
-		return mustFight ? -value : 0.0;
+	//Asks every other defence whether its fleets are needed more here, and adds the fleets of the one where that is true the most
+	void addShared(Battle@ battle, array<FightOption@>& options, array<FleetAI@>& candidates, double value, double deadline, bool mustFight) {
+		auto@ rules = ai.behavior.combat;
+		DefenceTask@ here = defenceTask(battle, value, deadline, mustFight);
+		array<FleetAI@> best;
+		double bestGain = 0;
+		string from;
+		for(uint i = 0, cnt = battles.length; i < cnt; ++i) {
+			auto@ other = battles[i];
+			if(other.isAttack || other is battle || other.fleets.length == 0)
+				continue;
+			array<FleetAI@> list, unused;
+			array<FightOption@> busy, stay;
+			for(uint n = 0, ncnt = other.fleets.length; n < ncnt; ++n) {
+				auto@ fleet = other.fleets[n].fleet;
+				//Fleets that already left to another battle in this tick
+				if(fleet.mission !is other.fleets[n] || !fleet.obj.valid)
+					continue;
+				auto@ option = fightOption(fleet, other.system, unused);
+				option.fighting = fleet.obj.region is other.system.obj && fleet.obj.inCombat;
+				option.index = list.length;
+				stay.insertLast(option);
+				busy.insertLast(fightOption(fleet, battle.system, list));
+			}
+			//The same FTL can be used only once
+			array<FightOption@> all = copyOptions(options);
+			for(uint n = 0, ncnt = busy.length; n < ncnt; ++n)
+				all.insertLast(busy[n]);
+			shareFTL(all, ai.empire.FTLStored);
+			shareFTL(stay, ai.empire.FTLStored);
+			array<FightOption@> free;
+			for(uint n = 0, ncnt = options.length; n < ncnt; ++n)
+				free.insertLast(all[n]);
+			for(int n = int(busy.length) - 1; n >= 0; --n) {
+				if(!canHelp(list[busy[n].index]))
+					busy.removeAt(n);
+			}
+			if(!mustFight)
+				dropLate(busy, ai.behavior.gatherMaxTime);
+			if(busy.length == 0)
+				continue;
+			double thereValue = 0, thereDeadline = INFINITY, gain = 0;
+			bool thereMust = false;
+			stakes(other.system, thereValue, thereDeadline, thereMust);
+			//Without an enemy only the planets that they take back hold them
+			if(other.enemyStrength <= 0) {
+				auto@ def = defenses.get(other.system.obj);
+				thereValue = (def.value - def.owned) * rules.retakeValueFactor;
+				thereMust = false;
+			}
+			uint count = fleetsToTake(rules, here, free, busy, defenceTask(other, thereValue, thereDeadline, thereMust), stay, gain);
+			if(count == 0 || gain <= bestGain)
+				continue;
+			bestGain = gain;
+			from = other.system.obj.name;
+			best.length = 0;
+			for(uint n = 0; n < count; ++n)
+				best.insertLast(list[busy[n].index]);
+		}
+		if(log && best.length != 0)
+			ai.print("SHARE: "+best.length+" fleets of the defence of "+from+", gain "+int(bestGain)+" value "+int(value)+" falls in "+int(min(deadline, 9999.0)), battle.system.obj);
+		for(uint i = 0, cnt = best.length; i < cnt; ++i)
+			options.insertLast(fightOption(best[i], battle.system, candidates));
 	}
 
 	//Whether a fleet can fight to save one of our planets, also when it is not in the best condition
