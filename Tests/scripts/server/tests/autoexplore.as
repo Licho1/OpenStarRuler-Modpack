@@ -182,13 +182,20 @@ Ship@ makeScout(const vec3d& pos) {
 	return createShip(pos, dsg, playerEmpire, free=true);
 }
 
-// Leaves the scouts of the player nothing to do except the given anomaly and systems that are
-// not explored: all other anomalies count as scanned and all foggy systems as searched.
+// Leaves the scouts of the player nothing to do except the given system and its anomaly: all other
+// systems count as explored, all other anomalies as scanned and all foggy systems as searched.
 // A scout that knows another anomaly may fly there first, and one scan takes up to 360 seconds.
-void finishOtherWork(Anomaly@ except) {
+// New systems can appear during a game (influence event Expedition), so a test repeats this.
+// Returns the names of the systems that did not count as explored.
+string finishOtherWork(Region@ target, Anomaly@ except) {
+	string unexplored;
 	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 		Region@ reg = getSystem(i).object;
-		if(isFoggySystem(reg))
+		if(reg !is target && reg.SeenMask & playerEmpire.mask == 0) {
+			reg.SeenMask |= playerEmpire.mask;
+			unexplored += " " + reg.name + " (" + (i + 1) + " of " + cnt + ")";
+		}
+		if(isFoggySystem(reg) && reg.SweptMask.value & playerEmpire.mask == 0)
 			reg.SweptMask |= playerEmpire.mask;
 		array<Anomaly@>@ list = regionAnomalies(reg);
 		for(uint j = 0, jcnt = list.length; j < jcnt; ++j) {
@@ -196,14 +203,17 @@ void finishOtherWork(Anomaly@ except) {
 				list[j].addProgress(playerEmpire, 1.0e6f);
 		}
 	}
+	return unexplored;
 }
 
 // What a scout of the player could do instead of scanning the given anomaly, or "" for nothing.
-string otherWork(Anomaly@ except) {
+string otherWork(Region@ target, Anomaly@ except) {
 	string text;
 	for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
 		Region@ reg = getSystem(i).object;
-		if(isFoggySystem(reg) && reg.SeenMask & playerEmpire.mask != 0 && reg.SweptMask.value & playerEmpire.mask == 0)
+		if(reg !is target && reg.SeenMask & playerEmpire.mask == 0)
+			text += " [explore " + reg.name + "]";
+		else if(isFoggySystem(reg) && reg.SweptMask.value & playerEmpire.mask == 0)
 			text += " [search " + reg.name + "]";
 		array<Anomaly@>@ list = regionAnomalies(reg);
 		for(uint j = 0, jcnt = list.length; j < jcnt; ++j) {
@@ -344,13 +354,7 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 			savedSeen[i] = getSystem(i).object.SeenMask;
 			savedSwept[i] = getSystem(i).object.SweptMask.value;
 		}
-		for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
-			Region@ reg = getSystem(i).object;
-			if(reg is s.target)
-				reg.SeenMask &= ~playerEmpire.mask;
-			else
-				reg.SeenMask |= playerEmpire.mask;
-		}
+		s.target.SeenMask &= ~playerEmpire.mask;
 		// Anomaly and guard behind the system center (not on the star), far from
 		// where the scout arrives
 		@s.anomaly = makeAnomaly(s.target, (s.target.position - home.position).normalize(s.target.radius * 0.2));
@@ -369,7 +373,7 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 		@s.scout = makeScout(planet.position + vec3d(planet.radius + 100.0, 0, 0));
 		if(s.scout is null)
 			return true;
-		finishOtherWork(s.anomaly);
+		finishOtherWork(s.target, s.anomaly);
 		// The scout must see the guard from the system edge
 		s.scout.sightRange = 5000.0;
 		@guarded = s;
@@ -381,13 +385,16 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 	if(!s.ordered) {
 		if((s.scout.region is null || s.anomaly.region is null) && elapsed < 10.0)
 			return false;
-		string other = otherWork(s.anomaly);
+		string other = otherWork(s.target, s.anomaly);
 		testCheck(other.length == 0, "guarded: the scout has nothing else to do, but there is" + other);
 		s.scout.addAutoExploreOrder(true);
 		s.ordered = true;
 		testLog("guarded: auto-explore started, anomaly and guard in " + s.target.name);
 		return false;
 	}
+	string unexplored = finishOtherWork(s.target, s.anomaly);
+	if(unexplored.length != 0)
+		testLog("guarded: t=" + int(elapsed) + " not explored any more, or new:" + unexplored);
 	if(elapsed >= s.nextLog) {
 		s.nextLog = elapsed + 20.0;
 		testLog("guarded: t=" + int(elapsed) + " " + s.describe() + " guardValid=" + guard.valid
@@ -409,7 +416,7 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 			}
 			else if(elapsed > 300.0) {
 				testFail("guarded: scout did not go to the target system, " + s.describe()
-					+ " guard=" + guardName(s.target) + " otherWork=" + otherWork(s.anomaly));
+					+ " guard=" + guardName(s.target) + " otherWork=" + otherWork(s.target, s.anomaly));
 				return finishGuarded();
 			}
 			return false;
@@ -433,7 +440,7 @@ bool test_rescans_anomaly_after_guard_is_gone(double elapsed) {
 	}
 	if(elapsed - guardKilledAt > 400.0) {
 		testFail("guarded: anomaly was not scanned after the guard was removed, " + s.describe()
-			+ " guard=" + guardName(s.target) + " otherWork=" + otherWork(s.anomaly));
+			+ " guard=" + guardName(s.target) + " otherWork=" + otherWork(s.target, s.anomaly));
 		return finishGuarded();
 	}
 	return false;
