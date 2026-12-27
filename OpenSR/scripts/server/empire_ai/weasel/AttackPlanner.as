@@ -1,7 +1,8 @@
 // Attack planner
 // --------------
 // Collects what we know about the enemy systems and lets AttackChoice.as decide which one we attack, and with which fleets.
-// Uses only what a player can know too: fleets where we saw them last, and systems that we have seen.
+// Uses only what a player can know too: fleets where we saw them last, systems that we have seen, and the last level of a planet that
+// we saw.
 //
 
 import empire_ai.weasel.WeaselAI;
@@ -10,19 +11,38 @@ import empire_ai.weasel.Systems;
 import empire_ai.weasel.PlanetValue;
 import empire_ai.weasel.AttackChoice;
 
+import planet_levels;
+
+//The loyalty of a planet. Out of sight it is the usual one for the level that we saw last.
+int seenBaseLoyalty(Empire& emp, Planet& pl) {
+	if(pl.isVisibleTo(emp))
+		return pl.baseLoyalty;
+	return getPlanetLevel(pl, pl.visibleLevelToEmp(emp)).baseLoyalty;
+}
+
+int seenLoyaltyFacing(Empire& emp, Planet& pl) {
+	if(pl.isVisibleTo(emp))
+		return pl.getLoyaltyFacing(emp);
+	return seenBaseLoyalty(emp, pl);
+}
+
 //What the enemy loses with a planet, as money that we would pay for it
 double enemyPlanetLoss(AI& ai, Planet& pl) {
-	return levelIncome(pl, pl.level) * ai.behavior.planetValueCycles * ai.behavior.combat.enemyLossWeight;
+	return levelIncome(pl, pl.visibleLevelToEmp(ai.empire)) * ai.behavior.planetValueCycles * ai.behavior.combat.enemyLossWeight;
 }
 
 //What an enemy planet is worth to us: we win it and they lose it
 double enemyPlanetValue(AI& ai, Planet& pl) {
-	return ai.behavior.attackPlanetValue + levelIncome(pl, pl.level) * ai.behavior.planetValueCycles + enemyPlanetLoss(ai, pl);
+	return ai.behavior.attackPlanetValue + levelIncome(pl, pl.visibleLevelToEmp(ai.empire)) * ai.behavior.planetValueCycles + enemyPlanetLoss(ai, pl);
 }
 
 //How long a capture takes from the start to the end
+double captureSeconds(Planet& pl, int loyalty) {
+	return config::SIEGE_LOYALTY_TIME * max(ceil(double(loyalty) / 10.0), 1.0) * pl.owner.CaptureTimeDifficulty;
+}
+
 double captureSeconds(Planet& pl) {
-	return config::SIEGE_LOYALTY_TIME * max(ceil(double(pl.baseLoyalty) / 10.0), 1.0) * pl.owner.CaptureTimeDifficulty;
+	return captureSeconds(pl, pl.baseLoyalty);
 }
 
 //The enemy fleets that we know, with their flight time to this system
@@ -104,8 +124,8 @@ final class AttackPlanner {
 		atk.target.value = best + (all - best) * 0.5;
 		if(shared)
 			atk.target.value *= ai.behavior.sharedSystemFactor;
-		atk.target.captureTime = captureSeconds(goal);
-		atk.target.supply = config::SIEGE_LOYALTY_SUPPLY_COST * goal.getLoyaltyFacing(ai.empire)
+		atk.target.captureTime = captureSeconds(goal, seenBaseLoyalty(ai.empire, goal));
+		atk.target.supply = config::SIEGE_LOYALTY_SUPPLY_COST * seenLoyaltyFacing(ai.empire, goal)
 			* ai.empire.CaptureSupplyFactor * goal.owner.CaptureSupplyDifficulty * ai.behavior.attackSupplyEstimate;
 		atk.target.defence = defence;
 

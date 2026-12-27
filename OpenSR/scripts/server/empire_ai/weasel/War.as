@@ -1535,7 +1535,7 @@ class War : AIComponent {
 				continue;
 			if(pl.isProtected(ai.empire))
 				continue;
-			w /= 1.0 + double(pl.level);
+			w /= 1.0 + double(pl.visibleLevelToEmp(ai.empire));
 			capturable += 1;
 		}
 
