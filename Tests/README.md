@@ -123,6 +123,11 @@ A test must give the same result alone, after the other tests of its file, and o
   between two lines of the test.
 - A failure message says what the test saw: the distance, the name of the other object, the state of
   the queue. A rare failure can not be explained from "not found" alone.
+- A scout on Auto-explore has more to do than new systems: it scans anomalies that the empire knows
+  (one scan takes 60 to 360 game seconds) and searches nebulas. `finishOtherWork()` in
+  `tests/autoexplore.as` ends all of that except one anomaly.
+- In the first moments of a game the ships of the map have no region yet, so a test that looks for
+  a system without enemies waits until `gameTime` is 5.
 - Support ships without a flagship live for only 180 game seconds. A test that needs one for longer
   makes a new one.
 - A test has to finish well within 120 real seconds on a busy PC. When it only waits for game time
