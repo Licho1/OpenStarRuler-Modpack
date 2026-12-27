@@ -68,6 +68,27 @@ pwsh -NoProfile -File Bench\combat\run.ps1 -Arm B -Count 4 -Max 2 -Late -AiLog -
 python Bench\combat\mixed.py .cache\combat\late\A .cache\combat\late\B
 ```
 
+### The late game changes together
+
+Mixed games on commit 455abcf. New: supply of attacked planets (#66), attacks with all fleets, a longer reach and the recall (#70). Old: all
+of this switched off. Average per empire at minute 105, new / old:
+
+| Game | Planets | Fleet strength | Attacks | Fleets lost |
+|---|---|---|---|---|
+| Hard A-1 | 52 / 46 | 84k / 97k | 2.5 / 4.7 | 10.0 / 2.7 |
+| Hard A-2 | 43 / 52 | 33k / 87k | 1.0 / 3.3 | 0.0 / 3.0 |
+| Hard B-1 | 50 / 50 | 52k / 76k | 6.3 / 3.0 | 4.3 / 2.0 |
+| Hard B-2 | 58 / 27 | 114k / 19k | 12.0 / 2.5 | 26.0 / 1.0 |
+| Normal A-1 | 42 / 47 | 38k / 87k | 2.5 / 3.7 | 2.0 / 1.3 |
+| Normal A-2 | 50 / 41 | 107k / 68k | 6.0 / 2.3 | 0.5 / 3.0 |
+| Normal B-1 | 45 / 44 | 27k / 67k | 3.3 / 3.0 | 2.3 / 0.5 |
+| Normal B-2 | 61 / 29 | 95k / 34k | 5.0 / 0.5 | 0.7 / 1.0 |
+| Mean | 50 / 42 | 69k / 67k | 4.8 / 2.9 | 5.7 / 1.8 |
+
+The new empires attack more and lose more fleets. In B-2 on Hard and Normal they are far ahead at the end. In most other games they have weaker
+fleets than the old ones: stronger fleets in only 3 of 8 games. So the changes are not a proven gain in games between AI empires. What they do
+against a player is measured in the staged fights.
+
 ### Tried, and not used
 
 The numbers of the mixed games are averages per empire at minute 105, new against old. Both sides are built on commit 4a0f371.
