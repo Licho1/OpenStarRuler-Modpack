@@ -1,7 +1,7 @@
 # Fights on the same map with the same fleets for every version of the AI:
 #   paired.ps1 -Arms "m=C:\old\OpenSR","st=C:\new\OpenSR" -Scenario multi_one,multi_two -First 1 -Count 5 -Engine <headless exe>
 # The first version plays until all fleets are there, before the war. The game is saved then, and every version continues it.
-# Read the results with multi.py. -Max: games at once
+# Results go to .cache/combat/<scenario>/<version>-<number>.txt, read them with multi.py. -Max: games at once
 param([string[]]$Arms, [string[]]$Scenario, [int]$First = 1, [int]$Count = 1, [ValidateRange(0,3)][int]$Difficulty = 2, [string]$Engine = '', [int]$Timeout = 900, [int]$Max = 2)
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -43,3 +43,4 @@ foreach ($n in $First..($First + $Count - 1)) { foreach ($sc in $Scenario) {
 		"$using:sc $($_.Name)-$using:n exit=$code"
 	}
 } }
+Remove-Item -Recurse -Force $work

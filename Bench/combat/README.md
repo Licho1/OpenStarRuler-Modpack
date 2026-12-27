@@ -109,9 +109,17 @@ against a player is measured in the staged fights.
 
 ### Tried, and not used
 
-The branches named here are not on GitHub, only on the PC where the games ran.
+What the results are based on, and what they cannot show:
 
-The numbers of the mixed games are averages per empire at minute 105, new against old. Both sides are built on commit 4a0f371.
+| Idea | Measured in | Limits |
+|---|---|---|
+| Research by value, spending all money on Normal | long games between AI empires (110 game minutes, mixed) | 8 games or fewer, no human player. Averages per empire at minute 105, new against old, both sides on commit 4a0f371 |
+| Full support ships before a far attack | counted in the long games of the fleet recall, not built | no fights |
+| Support Station from the artifact | staged sieges | 5 fights per side |
+| Sharing fleets, straight flight to the planet | staged fights, one AI against a scripted enemy with equal fleets of size 64 | the enemy does not react like a human player, only Hard was measured |
+| Defences ahead of time | only a calculation | see below |
+
+The branches `feature/share-defenders` and `feature/straight-relief` are on GitHub. The other branches named here are only on the PC where the games ran.
 
 - **Research by value** (branch `feature/research-choice`): the AI chooses technologies by what they are worth for its planets and fleets, not with
   fixed weights. 4 games on Hard: 50.2 against 51.0 planets, fleet strength 87k against 76k. 4 games on Normal: 45.1 against 50.4 planets, 87k
@@ -142,7 +150,7 @@ The numbers of the mixed games are averages per empire at minute 105, new agains
   | 3 (multi_three) | 14 | 16 / 17 of 42 | 56 / 55 % | 14 / 8 |
 
   For the 42 pairs with 2 or 3 systems the planets are 46 / 55 of 98 (p = 0.15) and the lost fleets 24 / 12 (p = 0.13). The limit for a use in the mod
-  was p = 0.05, set before the last 24 pairs. 9 pairs with an earlier state of the branch are not in the table. In them single fleets jumped
+  was p = 0.05, set after the first 18 of these pairs and before the last 24. 9 pairs with an earlier state of the branch are not in the table. In them single fleets jumped
   ahead of the group: planets 10 / 12 of 18, lost fleets 4 / 4. In the harness it is almost never better to go in without a gathering when the planet falls first.
 - **Defences ahead of time** (outposts and Defense Platforms at valuable planets): a calculation says that they do not pay. No games were
   played, only size 128 early in the game was measured in fights, and the support ships of the planet and a Defense Grid in a fight are not in it.
