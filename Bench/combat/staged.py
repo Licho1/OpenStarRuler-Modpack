@@ -2,6 +2,8 @@
 Strength is sqrt(HP*DPS) summed over the fleets of the scenario. "lost" is the largest drop after the first contact,
 because fleets repair themselves after the fight. Values: median (smallest..largest)."""
 import re, sys, glob, os, statistics as st
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import clock
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.cache', 'combat')
 order = ['counterattack', 'piecemeal', 'together', 'fortress', 'away', 'calloff', 'blind_piecemeal', 'blind_calloff', 'retreat', 'defend_weak', 'defend_strong', 'defend_second', 'defend_food', 'defend_chain', 'loaded']
 def f(a): return '-' if not a else f"{st.median(a):.0f} ({min(a):.0f}..{max(a):.0f})"
@@ -10,10 +12,11 @@ for sc in order:
     for arm in sys.argv[1:] or ['base']:
         ai, hu, con, fl, own, spr, n = [], [], [], [], [], [], 0
         for p in glob.glob(os.path.join(root, sc, arm + '-[0-9]*.txt')):
-            m = re.search(r'RESULT (.*)', open(p, encoding='utf8', errors='replace').read())
+            text = open(p, encoding='utf8', errors='replace').read()
+            if not clock.valid(p, text): continue
+            m = re.search(r'RESULT (.*)', text)
             if not m: print('  no result:', p); continue
             r = dict(x.split('=') for x in m.group(1).split()); n += 1
-            text = open(p, encoding='utf8', errors='replace').read()
             if r["aiStart"] == "0": print("  not measured, the computer was too busy:", p); n -= 1; continue
             if sc.startswith('defend') and r['planet'] == '-': print('  the AI had no planet to defend:', p); n -= 1; continue
             low_ai, low_hu, seen = int(r['aiLeft']), int(r['humanLeft']), False

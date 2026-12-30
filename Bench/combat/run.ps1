@@ -65,13 +65,13 @@ $jobs | ForEach-Object -ThrottleLimit $Max -Parallel {
 	$steps = @(@{ Kind = $_.Kind; Filter = $_.Filter; Mod = $using:ModpackDir; Save = '' })
 	if ($_.Kind -like 'save*') { $steps += @{ Kind = $_.Kind.Replace('save', 'loaded'); Filter = 'staged.loaded'; Mod = $using:LoadModpackDir; Save = 'staged' } }
 	foreach ($step in $steps) {
-		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save -Engine $using:Engine `
+		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save -SyncClock -Engine $using:Engine `
 			-Filter $step.Filter -ProfileDir $p -KeepProfile -TestTimeout ($using:Timeout - 20) -Timeout $using:Timeout *> "$p\runner.txt"
 		$code = $LASTEXITCODE
 		$out = "$using:repo\.cache\combat\$($step.Kind)"
 		New-Item -ItemType Directory -Force $out | Out-Null
 		Copy-Item "$p\stdout.txt" "$p\stdout-$($step.Kind).txt"
-		Select-String -Path "$p\stdout.txt" -Pattern '\[(CB|SC|LATE)\]| AI\] |TEST\].*(FAIL|xception)' -Raw | Set-Content "$out\$($_.Run).txt"
+		Select-String -Path "$p\stdout.txt" -Pattern '\[(CB|SC|LATE|CLOCK)\]| AI\] |TEST\].*(FAIL|xception)' -Raw | Set-Content "$out\$($_.Run).txt"
 		"$($step.Kind) $($_.Run) exit=$code"
 	}
 }

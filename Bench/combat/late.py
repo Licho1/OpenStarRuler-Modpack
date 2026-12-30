@@ -1,6 +1,8 @@
 # Tables from the [LATE] lines of late games:  python late.py .cache/combat/late/m52d2-*.txt
 # One column per 15 game minutes, medians over all empires of all games. Empires that are gone are left out.
-import collections, glob, re, statistics, sys
+import collections, glob, os, re, statistics, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import clock
 
 rows = collections.defaultdict(dict)  # (file, emp, minute) -> values
 galaxy = collections.defaultdict(dict)
@@ -12,6 +14,7 @@ KINDS = [('research bought', 'Purchase research:'), ('research, second cost', 'A
 	('new fleet ordered', 'Ordering a new fleet'), ('war declared', 'Declar.* war '), ('attack planned', 'PLAN: value'), ('raid planned', 'PLAN RAID'),
 	('nothing to develop', 'Develop ran out'), ('capture', 'BATTLE: Capture')]
 files = [f for a in sys.argv[1:] for f in glob.glob(a)]
+files = [f for f in files if clock.valid(f, open(f, encoding='utf8', errors='replace').read())]
 for f in files:
 	for l in open(f, encoding='utf8', errors='replace'):
 		m = re.search(r'\[LATE\] t=(\d+) (\w+)(.*)', l)

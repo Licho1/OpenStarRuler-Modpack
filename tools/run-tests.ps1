@@ -71,8 +71,14 @@ param(
 	[string]$LoadSave = "",
 	# Real seconds before one engine process stops itself.
 	[int]$Timeout = 1200,
-	# Real seconds one test may run.
+	# Real seconds one test may run. The default is 300 with -SyncClock.
 	[int]$TestTimeout = 120,
+	# The game clock waits for the AI, the objects and the projectiles (engine option --sync-clock), so the
+	# result does not depend on the load of the PC. The engine prints [CLOCK] lines at the end.
+	[switch]$SyncClock,
+	# With -SyncClock: game seconds per step of the clock, 0 = the default of the engine (1/16). A line
+	# "// @clock-step <seconds>" in a test file sets it for this file.
+	[double]$ClockStep = 0,
 	# Folder for testScreenshot() images. Default: <repo>\.test-output\screenshots
 	[string]$ScreenshotDir = "",
 	# Print the whole engine output.
@@ -84,6 +90,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\low-load.ps1"
+if ($SyncClock -and -not $PSBoundParameters.ContainsKey("TestTimeout")) { $TestTimeout = 300 }
 if (-not $ModpackDir) { $ModpackDir = Join-Path $repo "OpenSR" }
 if (-not $TestsDir) { $TestsDir = Join-Path $repo "Tests" }
 if (-not $Engine) {
@@ -124,7 +131,9 @@ function Get-TestFiles {
 			$fileFilter = if ($names.Count -eq $all.Count) { "$($file.BaseName).*" } else { $names -join ',' }
 			$steps = @([pscustomobject]@{ Filter = $fileFilter; LoadSave = '' })
 		}
-		[pscustomobject]@{ Name = $file.BaseName; Tests = $names; Steps = $steps }
+		$clockLine = $text | Select-String -CaseSensitive '^//\s*@clock-step\s+([\d.]+)\s*$' | Select-Object -First 1
+		$step = if ($ClockStep -gt 0 -or -not $clockLine) { $ClockStep } else { [double]::Parse($clockLine.Matches[0].Groups[1].Value, [cultureinfo]::InvariantCulture) }
+		[pscustomobject]@{ Name = $file.BaseName; Tests = $names; Steps = $steps; ClockStep = $step }
 	}
 }
 
@@ -137,6 +146,7 @@ function Start-Child([string[]]$extra, [string]$out) {
 	if ($NoModpack) { $childArgs += "-NoModpack" }
 	if ($ShowLog) { $childArgs += "-ShowLog" }
 	if ($CheckWindows) { $childArgs += "-CheckWindows" }
+	if ($SyncClock) { $childArgs += "-SyncClock" }
 	$child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList ($childArgs + $extra) -WindowStyle Hidden `
 		-RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru
 	$null = $child.Handle
@@ -193,6 +203,7 @@ function Invoke-TestFiles($files) {
 					$step = $run.File.Steps[$run.Step]
 					$run.Out = Join-Path $root "$($run.File.Name)-$($run.Step).txt"
 					$extra = @("-Filter", "`"$($step.Filter)`"", "-ProfileDir", "`"$(Join-Path $root $run.File.Name)`"")
+					if ($run.File.ClockStep -gt 0) { $extra += @("-ClockStep", $run.File.ClockStep.ToString([cultureinfo]::InvariantCulture)) }
 					if ($step.LoadSave) { $extra += @("-LoadSave", "`"$($step.LoadSave)`"") }
 					$run.StepSince = Get-Date
 					$run.Child = Start-Child $extra $run.Out
@@ -258,7 +269,7 @@ if (-not $OneGame -and -not $CompileOnly -and -not $NoTestMod -and -not $LoadSav
 	if ($files.Count -gt 1 -or ($files.Count -eq 1 -and $files[0].Steps.Count -gt 1)) {
 		exit (Invoke-TestFiles $files)
 	}
-	if ($files.Count -eq 1) { $Filter = $files[0].Steps[0].Filter }
+	if ($files.Count -eq 1) { $Filter = $files[0].Steps[0].Filter; $ClockStep = $files[0].ClockStep }
 }
 
 $tempProfile = $false
@@ -311,6 +322,11 @@ if ($CompileOnly) {
 	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout", "--test-screenshots", "`"$ScreenshotDir`"")
 }
 
+if ($SyncClock) {
+	$argList += "--sync-clock"
+	if ($ClockStep -gt 0) { $argList += $ClockStep.ToString([cultureinfo]::InvariantCulture) }
+	$argList += "--clock-stats"
+}
 if ($LoadSave) { $argList += @("--load", "`"$LoadSave`"") }
 
 $stdout = Join-Path $ProfileDir "stdout.txt"
@@ -409,7 +425,7 @@ foreach ($name in $links.Keys) {
 if ($ShowLog) {
 	$lines | ForEach-Object { Write-Host $_ }
 } else {
-	$lines | Where-Object { $_ -match '^\[TEST\]|ERROR|Error \(|\.as:$|^ Compiling |Script Exception|Failed to build|Unhandled exception|Exception code|^\s+#\d+ |compile errors' } |
+	$lines | Where-Object { $_ -match '^\[TEST\]|^\[CLOCK\] (mode|STUCK)|ERROR|Error \(|\.as:$|^ Compiling |Script Exception|Failed to build|Unhandled exception|Exception code|^\s+#\d+ |compile errors' } |
 		ForEach-Object { Write-Host $_ }
 }
 
