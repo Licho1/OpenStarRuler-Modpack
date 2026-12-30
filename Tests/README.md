@@ -43,7 +43,8 @@ Modpack) instead of `OpenSR/`, use `.\tools\test-mod.ps1` with the same options.
 runner with `-ModpackDir <parent Modpack> -PackageDir <built mod>`; see `Mod/README.md`.
 
 `-SyncClock` makes the result independent of the load of the PC: the game clock waits until the AI, the objects and the
-projectiles are done with the current time. A busy PC then only makes the tests slower, so raise `-TestTimeout` on a very busy one.
+projectiles are done with the current time. A busy PC then only makes the tests slower. Tests at speed 20 or 30 can take
+longer than without it, so one test may run for 300 real seconds.
 It needs an engine with `--sync-clock` (Licho1/OpenStarRuler, branch `feature/sync-clock`).
 
 Useful options: `-ShowLog` (full engine output), `-KeepProfile`, `-CheckWindows`,

@@ -71,7 +71,7 @@ param(
 	[string]$LoadSave = "",
 	# Real seconds before one engine process stops itself.
 	[int]$Timeout = 1200,
-	# Real seconds one test may run.
+	# Real seconds one test may run. The default is 300 with -SyncClock.
 	[int]$TestTimeout = 120,
 	# The game clock waits for the AI, the objects and the projectiles (engine option --sync-clock), so the
 	# result does not depend on the load of the PC. The engine prints [CLOCK] lines at the end.
@@ -88,6 +88,7 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\low-load.ps1"
 Set-LowLoad
+if ($SyncClock -and -not $PSBoundParameters.ContainsKey("TestTimeout")) { $TestTimeout = 300 }
 if (-not $ModpackDir) { $ModpackDir = Join-Path $repo "OpenSR" }
 if (-not $TestsDir) { $TestsDir = Join-Path $repo "Tests" }
 if (-not $Engine) {
