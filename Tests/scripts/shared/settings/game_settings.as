@@ -329,6 +329,22 @@ class GameSettings : SettingsContainer, Serializable {
 
 		settings.length = 0;
 		namedSettings.deleteAll();
+
+		//The tests of ai_races need races that colonize in their own way
+		if(testFilter.findFirst("ai_races") >= 0) {
+			setRace(1, "Mono", "Theocracy,Gate,Mechanoid,Workshop");
+			setRace(2, "Nylli", "Capitalism,Slipstream,StarChildren,Innovative");
+		}
+	}
+
+	void setRace(uint index, const string& name, const string& traitNames) {
+		EmpireSettings@ emp = empires[index];
+		emp.name = name;
+		emp.raceName = name;
+		emp.traits.length = 0;
+		array<string>@ names = traitNames.split(",");
+		for(uint i = 0; i < names.length; ++i)
+			emp.addTrait(getTrait(names[i]));
 	}
 
 	void setNamed(const string& name, double value) {
