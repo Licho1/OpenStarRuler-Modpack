@@ -22,7 +22,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 # Fixes: support ships and auto-buy
 - **Balanced fleets.** Auto-buy spreads the money evenly between your support ship designs in each fleet, instead of buying mostly one design. New designs catch up with the others. Retired designs are no longer bought or rebuilt.
 - **Refill after battle.** Auto-buy replaces lost ships also when the fleet was full before the battle. Ships you bought by hand come back first, the rest is filled evenly.
-- **Late support ships catch up.** A support ship that is finished after its fleet has left follows and joins it, instead of being destroyed.
+- **Late support ships catch up.** A support ship finished after its fleet has left now joins it, instead of being destroyed.
 - **No idle shipyard.** Auto-buy starts the next support ship right after the previous one.
 
 # Smarter AI
@@ -34,7 +34,8 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **AI plays fair:** AIs do not know hidden ships, where your fleets go, or fleet strengths, planet levels and owners out of sight. They scout before a war if they know too little.
 - **AI knows when to fight and when to leave:** AI empires send fleets straight to a valuable planet that you attack, and support ships too. They give up a cheap one, and leave a lost fight together. Easier AIs react later.
 - **AI finds your weak points:** when your main force is far away, some AI fleets raid a valuable planet behind your border.
-- **Fewer crashes:** AI empires no longer crash the game when several of them order outposts at the same moment, or when they read the orders of a ship that just finished one.
+- **Same AI at every game speed:** AI empires no longer think much slower at high game speed.
+- **Fewer crashes:** two errors of the AI that crashed the game are fixed.
 - The AI uses tractor ships with Auto-collect too.
 
 # Fixes: planet defense
@@ -59,7 +60,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 # Fixes: exploration and more
 - **Auto-explore scans anomalies** that are not guarded. It comes back to guarded ones when the guard is gone.
 - **Scouts stay alive longer.** They do not fly back into a system where they saw an enemy fleet.
-- **Planets tab, Production view:** numbers of 10 and more are shown in full, not cut to "1...".
+- **Planets tab, Production view:** numbers of 10 and more are no longer cut to "1...".
 - **Clicks in the middle column of the screen** and in the highest system go to the point under the cursor.
 - **Auto-explore never ends.** Scouts wait for new systems and search nebulas.
 - Guarded debris and derelict stations stay in place when the ship that guards them is destroyed.
