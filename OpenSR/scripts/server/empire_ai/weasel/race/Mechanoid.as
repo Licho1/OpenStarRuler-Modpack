@@ -144,6 +144,7 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 
 	uint chkInd = 0;
 	array<Planet@> availSources;
+	array<Planet@> neededSources;
 	void focusTick(double time) override {
 		//Check existing lists
 		for(uint i = 0, cnt = popFactories.length; i < cnt; ++i) {
@@ -255,44 +256,31 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 			}
 		}
 
-		//See if we can find something to send population to
+		//Send population where it helps most. First to planets that cannot reach their level without it.
 		availSources = popSources;
+		sendPopulation(neededForLevel=true);
 
-		for(uint i = 0, cnt = popRequests.length; i < cnt; ++i) {
-			Planet@ dest = popRequests[i];
-			if(canBuildPopulation(dest, factor=(availSources.length == 0 ? 2.5 : 1.5))) {
-				Factory@ f = construction.get(dest);
-				if(f !is null) {
-					if(f.active is null) {
-						auto@ build = construction.buildConstruction(buildPop);
-						construction.buildNow(build, f);
-						if(log)
-							ai.print("Build population", f.obj);
-						continue;
-					}
-					else {
-						auto@ cons = cast<BuildConstruction>(f.active);
-						if(cons !is null && cons.consType is buildPop) {
-							if(double(dest.maxPopulation) <= dest.population + 0.0)
-								continue;
-						}
-					}
-				}
+		//Then to colonies whose resource another planet needs. Every planet with more people than its
+		//level needs may give them.
+		if(hasNeededColony()) {
+			neededSources = availSources;
+			for(uint i = 0; i < plCnt; ++i) {
+				Planet@ pl = planets.planets[i].obj;
+				if(canSendToColony(pl) && popSources.find(pl) == -1)
+					neededSources.insertLast(pl);
 			}
-			transferBest(dest, availSources);
+			sendToColonies(neededSources, onlyNeeded=true);
 		}
 
-		if(availSources.length != 0) {
-			//If we have any population left, do stuff from our colonization queue
-			for(uint i = 0, cnt = colonization.awaitingSource.length; i < cnt && availSources.length != 0; ++i) {
-				Planet@ dest = colonization.awaitingSource[i].target;
-				Planet@ source = transferBest(dest, availSources);
-				if(source !is null) {
-					@colonization.awaitingSource[i].colonizeFrom = source;
-					colonization.awaitingSource.removeAt(i);
-					--i; --cnt;
-				}
-			}
+		//Then fill up planets, because more people also work more, and use what is left for other colonies.
+		//A needed colony that still waits keeps the FTL for itself.
+		if(!hasNeededColony()) {
+			sendPopulation(neededForLevel=false);
+			sendToColonies(availSources, onlyNeeded=false);
+		}
+		else {
+			availSources.length = 0;
+			sendPopulation(neededForLevel=false);
 		}
 
 		//Build population on idle planets. Without new population there is no new colony, so while
@@ -350,6 +338,76 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 				count += 1;
 		}
 		return count;
+	}
+
+	//How much population the planet needs for the best level that its resources allow
+	double populationForLevel(Planet& pl) {
+		double required = getPlanetLevelRequiredPop(pl.levelChain, max(pl.level, pl.resourceLevel));
+		return max(min(required, double(pl.maxPopulation)), 1.0);
+	}
+
+	//A colony is worth more than a full planet, but no planet may lose its level or its last population
+	bool canSendToColony(Planet& pl) {
+		return pl.population >= populationForLevel(pl) + 1.0;
+	}
+
+	//Whether the colony was ordered for its resource, and not only to get more planets
+	bool isNeededColony(ColonizeData& data, array<ColonizeQueue@>& queue) {
+		for(uint i = 0, cnt = queue.length; i < cnt; ++i) {
+			if(queue[i].step is data || isNeededColony(data, queue[i].children))
+				return true;
+		}
+		return false;
+	}
+
+	bool hasNeededColony() {
+		for(uint i = 0, cnt = colonization.awaitingSource.length; i < cnt; ++i) {
+			if(isNeededColony(colonization.awaitingSource[i], colonization.queue))
+				return true;
+		}
+		return false;
+	}
+
+	void sendToColonies(array<Planet@>& sources, bool onlyNeeded) {
+		for(uint i = 0, cnt = colonization.awaitingSource.length; i < cnt && sources.length != 0; ++i) {
+			auto@ data = colonization.awaitingSource[i];
+			if(onlyNeeded && !isNeededColony(data, colonization.queue))
+				continue;
+			Planet@ source = transferBest(data.target, sources);
+			if(source !is null) {
+				@data.colonizeFrom = source;
+				colonization.awaitingSource.removeAt(i);
+				--i; --cnt;
+			}
+		}
+	}
+
+	void sendPopulation(bool neededForLevel) {
+		for(uint i = 0, cnt = popRequests.length; i < cnt; ++i) {
+			Planet@ dest = popRequests[i];
+			if((dest.population < populationForLevel(dest)) != neededForLevel)
+				continue;
+			if(canBuildPopulation(dest, factor=(availSources.length == 0 ? 2.5 : 1.5))) {
+				Factory@ f = construction.get(dest);
+				if(f !is null) {
+					if(f.active is null) {
+						auto@ build = construction.buildConstruction(buildPop);
+						construction.buildNow(build, f);
+						if(log)
+							ai.print("Build population", f.obj);
+						continue;
+					}
+					else {
+						auto@ cons = cast<BuildConstruction>(f.active);
+						if(cons !is null && cons.consType is buildPop) {
+							if(double(dest.maxPopulation) <= dest.population + 0.0)
+								continue;
+						}
+					}
+				}
+			}
+			transferBest(dest, availSources);
+		}
 	}
 
 	Planet@ transferBest(Planet& dest, array<Planet@>& availSources) {
