@@ -310,6 +310,8 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 	//Puts money aside for the population of waiting colonies, before flagships take it all
 	void turn() override {
 		int wanted = int(colonization.awaitingSource.length) - int(popSources.length);
+		//The shipyards cannot build more in one budget cycle, and unspent money is lost
+		wanted = min(wanted, int(popFactories.length) * 2);
 		int money = min(max(wanted, 0) * populationCost(), budget.InitialBudget / 2);
 		if(money > 0)
 			budget.claim(BT_Colonization, money);

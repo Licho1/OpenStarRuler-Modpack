@@ -26,7 +26,7 @@ Star Ruler 2 the way it was meant to be played. Licho's Edition brings quality o
 - **No idle shipyard.** Auto-buy starts the next support ship right after the previous one.
 
 # Smarter AI
-- **Stronger AI empires:** in the OpenSR Modpack the AI is weaker than in the original game. Here it is close to the original game again, without extra resources.
+- **Stronger AI empires:** in the OpenSR Modpack the AI is weaker than in the original game. Here it is close to the original game again, without extra resources. Mono and Nylli expand faster.
 - **AI builds the flagships it orders**, most of them on Hard and higher difficulties.
 - **AI fights back:** when you declare war on an AI empire, it attacks your systems if it is strong enough. It also refuses peace after you took its planets or destroyed its fleets, unless you are stronger.
 - **AI attacks as a group:** before an attack, AI empires check the odds and gather their fleets outside your system, also far from their own space. They turn back when you bring in too many fleets, or when a planet of theirs needs them more.
