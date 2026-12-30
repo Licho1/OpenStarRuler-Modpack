@@ -6,7 +6,7 @@ param([string[]]$Arms, [string[]]$Scenario, [int]$First = 1, [int]$Count = 1, [V
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Arms = @($Arms | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+(Get-Process -Id $PID).PriorityClass = 'Idle'
 $work = "C:\temp\osr-combat\paired-$PID"
 New-Item -ItemType Directory -Force $work | Out-Null
 $tests = "$work\tests"
