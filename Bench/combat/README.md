@@ -2,6 +2,7 @@
 
 Games run without a window, on the test engine. Paths and the engine are the same as for `tools/run-tests.ps1`.
 Results go to `.cache/combat` (not in git), raw logs to `C:\temp\osr-combat`.
+The games have the limits of `tools/low-load.ps1`: Idle priority, half of the logical processors, at most 4 games over all worktrees together.
 
 ## Staged fights (about one minute)
 
