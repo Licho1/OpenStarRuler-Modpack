@@ -22,7 +22,8 @@ From the repository root (any Modpack worktree):
 ```
 
 Every test file runs in its own new game, in its own process. Two games run at the same time;
-`-Jobs <n>` changes that. All of them together use half of the logical processors, at Idle priority (`tools/low-load.ps1`). The last lines of the output list the failed tests of all files. A test
+`-Jobs <n>` changes that. Games have Idle priority and use only half of the logical processors, and at most 4 of them run
+in all worktrees together; the next one waits for a free place (`tools/low-load.ps1`). The last lines of the output list the failed tests of all files. A test
 without a result, because its game crashed or ran too long, counts as failed.
 
 `-OneGame` runs all matching tests in one game, in file and function order. Use it to look at how

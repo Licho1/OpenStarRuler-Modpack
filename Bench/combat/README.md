@@ -2,6 +2,7 @@
 
 Games run without a window, on the test engine. Paths and the engine are the same as for `tools/run-tests.ps1`.
 Results go to `.cache/combat` (not in git), raw logs to `C:\temp\osr-combat`.
+The games have the limits of `tools/low-load.ps1`: Idle priority, half of the logical processors, at most 4 games over all worktrees together.
 
 ## The load of the PC
 
@@ -18,8 +19,6 @@ AI ticks per game minute, 20 game minutes at speed 10 (at speed 1: 5 minutes):
 | Speed 10 with `--sync-clock` | 214 | 213 and 214 |
 
 Four games at the same time keep speed 10 on 16 logical processors (Ryzen 9 9950X3D, first 5 minutes of the games).
-
-At most 4 games run at the same time, at Idle priority and on half of the logical processors (`tools/low-load.ps1`).
 
 Every game writes `[CLOCK]` lines about the gaps between ticks. All readers (`staged.py`, `multi.py`, `late.py`, `mixed.py`, `analyze.py`) leave out a game with
 gaps that are too long, or without these lines, and print its name with the reason. `python Bench\clock.py <files>` checks games by hand.

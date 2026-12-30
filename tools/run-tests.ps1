@@ -46,7 +46,7 @@ param(
 	[switch]$CompileOnly,
 	# Run all matching tests in one game, in file and function order.
 	[switch]$OneGame,
-	# How many games run at the same time when the tests are in several files.
+	# How many games run at the same time when the tests are in several files. All worktrees together: at most 4.
 	[int]$Jobs = 2,
 	# Base game data folder (scripts\, data\ of OpenStarRuler-Data). Used as working directory.
 	[string]$DataDir = "C:\work\OpenStarRuler\OpenStarRuler-Data",
@@ -87,7 +87,6 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\low-load.ps1"
-Set-LowLoad
 if ($SyncClock -and -not $PSBoundParameters.ContainsKey("TestTimeout")) { $TestTimeout = 300 }
 if (-not $ModpackDir) { $ModpackDir = Join-Path $repo "OpenSR" }
 if (-not $TestsDir) { $TestsDir = Join-Path $repo "Tests" }
@@ -181,8 +180,11 @@ function Invoke-TestFiles($files) {
 			}
 			foreach ($run in $running) {
 				if ($run.Child) {
-					# The child stops its engine after -Timeout + 60 seconds. This is only for a child that hangs itself
-					if (-not $run.Child.HasExited -and (Get-Date) -gt $run.StepSince.AddSeconds($Timeout + 300)) {
+					# The child stops its engine after -Timeout + 60 seconds. This is only for a child that hangs itself.
+					# The time counts from the start of the engine, because the child can wait for other games before
+					$idFile = Get-Item (Join-Path (Join-Path $root $run.File.Name) "engine-id.txt") -ErrorAction SilentlyContinue
+					$engineSince = if ($idFile -and $idFile.LastWriteTime -gt $run.StepSince) { $idFile.LastWriteTime } else { Get-Date }
+					if (-not $run.Child.HasExited -and (Get-Date) -gt $engineSince.AddSeconds($Timeout + 300)) {
 						Stop-Process -Id $run.Child.Id -Force -Confirm:$false -ErrorAction SilentlyContinue
 					}
 					if (-not $run.Child.HasExited) { continue }
@@ -356,8 +358,11 @@ public static class OsrWindowCheck {
 }
 
 # -WindowStyle Hidden: no console window for the engine process
-$proc = Start-Process -FilePath $Engine -ArgumentList $argList -WorkingDirectory $DataDir `
-	-WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+$place = if ($CompileOnly) { $null } else { Wait-TestGamePlace }
+$proc = Invoke-LowLoad {
+	Start-Process -FilePath $Engine -ArgumentList $argList -WorkingDirectory $DataDir `
+		-WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+}
 # Without an open handle, ExitCode stays empty after the process exits
 $null = $proc.Handle
 Set-Content (Join-Path $ProfileDir "engine-id.txt") "$($proc.Id) $($proc.StartTime.Ticks)"
@@ -389,6 +394,7 @@ while (-not $proc.HasExited) {
 }
 $proc.WaitForExit()
 $code = $proc.ExitCode
+if ($place) { $place.ReleaseMutex() }
 
 $lines = @()
 if (Test-Path $stdout) { $lines = Get-Content $stdout }

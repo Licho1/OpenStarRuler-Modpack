@@ -2,12 +2,11 @@
 #   paired.ps1 -Arms "m=C:\old\OpenSR","st=C:\new\OpenSR" -Scenario multi_one,multi_two -First 1 -Count 5 -Engine <headless exe>
 # The first version plays until all fleets are there, before the war. The game is saved then, and every version continues it.
 # Results go to .cache/combat/<scenario>/<version>-<number>.txt, read them with multi.py. -Max: games at once
-param([string[]]$Arms, [string[]]$Scenario, [int]$First = 1, [int]$Count = 1, [ValidateRange(0,3)][int]$Difficulty = 2, [string]$Engine = '', [int]$Timeout = 900, [ValidateRange(1,4)][int]$Max = 2)
+param([string[]]$Arms, [string[]]$Scenario, [int]$First = 1, [int]$Count = 1, [ValidateRange(0,3)][int]$Difficulty = 2, [string]$Engine = '', [int]$Timeout = 900, [int]$Max = 2)
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Arms = @($Arms | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-. "$repo\tools\low-load.ps1"
-Set-LowLoad
+(Get-Process -Id $PID).PriorityClass = 'Idle'
 $work = "C:\temp\osr-combat\paired-$PID"
 New-Item -ItemType Directory -Force $work | Out-Null
 $tests = "$work\tests"
