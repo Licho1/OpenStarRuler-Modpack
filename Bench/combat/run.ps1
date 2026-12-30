@@ -1,4 +1,4 @@
-# Runs combat bench games without a window, at most -Max at a time, at low priority.
+# Runs combat bench games without a window, at most -Max at a time (4 in all worktrees together), at Idle priority on half of the processors.
 #   natural games (5 AIs, 45 game minutes):  run.ps1 -Arm base -Count 3 [-Aggressive]
 #   late games (the same, 110 game minutes):  run.ps1 -Arm base -Count 3 -Late -AiLog -Timeout 3600
 #   staged fights (1 AI against a human stand-in, about one minute):  run.ps1 -Arm base -Count 3 -Scenario piecemeal,fortress
@@ -14,7 +14,7 @@ param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [int]$Max = 4, [i
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $ModpackDir) { $ModpackDir = "$repo\OpenSR" }
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+(Get-Process -Id $PID).PriorityClass = 'Idle'
 # A copy of the test mod with the wanted game settings
 # One process can call this script several times
 $id = "$PID-$(Get-Date -Format HHmmssfff)"
