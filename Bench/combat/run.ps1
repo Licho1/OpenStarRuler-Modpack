@@ -1,4 +1,4 @@
-# Runs combat bench games without a window, at most -Max at a time, at low priority.
+# Runs combat bench games without a window, at most -Max (1 to 4) at a time, at Idle priority and on half of the processors.
 #   natural games (5 AIs, 45 game minutes):  run.ps1 -Arm base -Count 3 [-Aggressive]
 #   late games (the same, 110 game minutes):  run.ps1 -Arm base -Count 3 -Late -AiLog -Timeout 3600
 #   staged fights (1 AI against a human stand-in, about one minute):  run.ps1 -Arm base -Count 3 -Scenario piecemeal,fortress
@@ -8,13 +8,14 @@
 # -AiLog adds the messages of the AI about war, relations, military and fleets
 # The scenarios save and save_defend also load their save in a second run (scenarios loaded and loaded_defend), with the mod in -LoadModpackDir if it is set
 # Raw output: C:\temp\osr-combat\<run>. The [CB] and [SC] lines go to .cache\combat\<natural|scenario>\<run>.txt
-param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [int]$Max = 4, [int]$Timeout = 1200,
+param([string]$Arm = 'base', [int]$Count = 3, [int]$First = 1, [ValidateRange(1,4)][int]$Max = 4, [int]$Timeout = 1200,
 	[string[]]$Scenario = @(), [switch]$Aggressive, [ValidateSet('Aggressive','Default','Passive')][string]$Behavior = 'Aggressive', [string]$ModpackDir = '', [switch]$AiLog, [switch]$Late,
 	[ValidateRange(0,3)][int]$Difficulty = 2, [string]$LoadModpackDir = '', [string]$Engine = '')
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $ModpackDir) { $ModpackDir = "$repo\OpenSR" }
 $Scenario = @($Scenario | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+. "$repo\tools\low-load.ps1"
+Set-LowLoad
 # A copy of the test mod with the wanted game settings
 # One process can call this script several times
 $id = "$PID-$(Get-Date -Format HHmmssfff)"
@@ -65,13 +66,13 @@ $jobs | ForEach-Object -ThrottleLimit $Max -Parallel {
 	$steps = @(@{ Kind = $_.Kind; Filter = $_.Filter; Mod = $using:ModpackDir; Save = '' })
 	if ($_.Kind -like 'save*') { $steps += @{ Kind = $_.Kind.Replace('save', 'loaded'); Filter = 'staged.loaded'; Mod = $using:LoadModpackDir; Save = 'staged' } }
 	foreach ($step in $steps) {
-		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save -Engine $using:Engine `
+		& pwsh -NoProfile -File "$using:repo\tools\run-tests.ps1" -ModpackDir $step.Mod -TestsDir $using:tests -LoadSave $step.Save -SyncClock -Engine $using:Engine `
 			-Filter $step.Filter -ProfileDir $p -KeepProfile -TestTimeout ($using:Timeout - 20) -Timeout $using:Timeout *> "$p\runner.txt"
 		$code = $LASTEXITCODE
 		$out = "$using:repo\.cache\combat\$($step.Kind)"
 		New-Item -ItemType Directory -Force $out | Out-Null
 		Copy-Item "$p\stdout.txt" "$p\stdout-$($step.Kind).txt"
-		Select-String -Path "$p\stdout.txt" -Pattern '\[(CB|SC|LATE)\]| AI\] |TEST\].*(FAIL|xception)' -Raw | Set-Content "$out\$($_.Run).txt"
+		Select-String -Path "$p\stdout.txt" -Pattern '\[(CB|SC|LATE|CLOCK)\]| AI\] |TEST\].*(FAIL|xception)' -Raw | Set-Content "$out\$($_.Run).txt"
 		"$($step.Kind) $($_.Run) exit=$code"
 	}
 }

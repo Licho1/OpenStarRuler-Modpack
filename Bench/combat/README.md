@@ -3,6 +3,27 @@
 Games run without a window, on the test engine. Paths and the engine are the same as for `tools/run-tests.ps1`.
 Results go to `.cache/combat` (not in git), raw logs to `C:\temp\osr-combat`.
 
+## The load of the PC
+
+The scripts use the engine option `--sync-clock` (`run-tests.ps1 -SyncClock`). The game clock then moves in steps of 1/16 second and waits in every
+step until the AI, the objects and the projectiles are done. A busy PC makes a game slower, but the AI gets the same number of ticks.
+The engine must have this option (Licho1/OpenStarRuler, branch `feature/sync-clock`); give it with `-Engine` if the default engine does not have it.
+
+AI ticks per game minute, 20 game minutes at speed 10 (at speed 1: 5 minutes):
+
+| | Free PC | 48 busy threads on 32 cores |
+|---|---|---|
+| Speed 1 | 212 | not measured |
+| Speed 10 | 121 | 90 and 88 |
+| Speed 10 with `--sync-clock` | 214 | 213 and 214 |
+
+Four games at the same time keep speed 10 on 16 logical processors (Ryzen 9 9950X3D, first 5 minutes of the games).
+
+At most 4 games run at the same time, at Idle priority and on half of the logical processors (`tools/low-load.ps1`).
+
+Every game writes `[CLOCK]` lines about the gaps between ticks. All readers (`staged.py`, `multi.py`, `late.py`, `mixed.py`, `analyze.py`) leave out a game with
+gaps that are too long, or without these lines, and print its name with the reason. `python Bench\clock.py <files>` checks games by hand.
+
 ## Staged fights (about one minute)
 
 One Hard AI against an empire without AI that stands in for a human player. All fleets are equal: one Dreadnaught (size 64) with full support ships.
@@ -76,7 +97,7 @@ One game says little, because five empires in one game depend on each other. Com
 
 ### Mixed games: new and old AI in one galaxy
 
-Random maps and the load of the computer change the results of long games more than most changes of the AI. To compare two versions, let
+Random maps change the results of long games more than most changes of the AI. To compare two versions, let
 them play in the same game. Make two copies of `OpenSR` with the new code, in which some empires switch it off in `AI::init` of `WeaselAI.as`
 (`if(emp.index % 2 == 0) behavior.recallFleets = false;`): the empires 1, 3 and 5 in copy A, the empires 2 and 4 in copy B
 (`emp.index % 2 == 1`). Play the same number of games with both and at least 8 in total.

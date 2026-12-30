@@ -1,6 +1,8 @@
 # Fights in which the human attacks several systems at the same moment:  python multi.py own new
 # Reads .cache/combat/multi_*/<arm>-*.txt. "income kept": how much of the income of the attacked planets the AI got in the 1000 seconds
 import collections, glob, os, re, statistics as st, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import clock
 
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.cache', 'combat')
 print('scenario | arm | fights | income kept % | planets at the end | changes of goal per fight | first fight after (s) | AI strength left % | human strength left % | AI fleets lost')
@@ -10,6 +12,8 @@ for folder in sorted(glob.glob(os.path.join(root, 'multi_*'))) + ['all']:
 		sums = total[arm] if folder == 'all' else collections.defaultdict(list)
 		for name in sorted(glob.glob(os.path.join(folder, arm + '-*.txt'))):
 			text = open(name, encoding='utf8', errors='replace').read()
+			if not clock.valid(name, text):
+				continue
 			multi = re.search(r'MULTI held=(\d+)/(\d+) planets=(\S+) changes=(\d+) flown=\d+ income=(\d+)', text)
 			result = re.search(r'RESULT (.*)', text)
 			if not multi or not result or re.search(r'script_exceptions=[1-9]', text):

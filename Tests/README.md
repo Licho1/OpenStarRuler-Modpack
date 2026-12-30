@@ -22,7 +22,7 @@ From the repository root (any Modpack worktree):
 ```
 
 Every test file runs in its own new game, in its own process. Two games run at the same time;
-`-Jobs <n>` changes that. The last lines of the output list the failed tests of all files. A test
+`-Jobs <n>` changes that. All of them together use half of the logical processors, at Idle priority (`tools/low-load.ps1`). The last lines of the output list the failed tests of all files. A test
 without a result, because its game crashed or ran too long, counts as failed.
 
 `-OneGame` runs all matching tests in one game, in file and function order. Use it to look at how
@@ -41,6 +41,10 @@ are engine crashes (the log path is printed; a crash prints a native stack trace
 To test the built Workshop mod (`dist/LichosEdition` on top of the Workshop version of the
 Modpack) instead of `OpenSR/`, use `.\tools\test-mod.ps1` with the same options. It calls this
 runner with `-ModpackDir <parent Modpack> -PackageDir <built mod>`; see `Mod/README.md`.
+
+`-SyncClock` makes the result independent of the load of the PC: the game clock waits until the AI, the objects and the
+projectiles are done with the current time. A busy PC then only makes the tests slower, so raise `-TestTimeout` on a very busy one.
+It needs an engine with `--sync-clock` (Licho1/OpenStarRuler, branch `feature/sync-clock`).
 
 Useful options: `-ShowLog` (full engine output), `-KeepProfile`, `-CheckWindows`,
 `-TestTimeout <s>`, `-Timeout <s>` (for one game), `-ModpackDir`, `-TestsDir`, `-DataDir`, `-Engine`.

@@ -1,6 +1,8 @@
 # New against old AI empires in the same long games:  python mixed.py .cache/combat/late/A .cache/combat/late/B
 # In the games A-* the empires 1, 3 and 5 use the old code, in the games B-* the empires 2 and 4. Every game prints new / old.
 import collections, glob, os, re, statistics as st, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import clock
 
 MARKS = (25, 45, 60, 75, 90, 105)
 KEYS = {'planets': 'planets', 'str': 'fleet strength', 'fleets': 'fleets', 'size': 'size of the flagships', 'total': 'income', 'rem': 'money left',
@@ -12,6 +14,8 @@ means = collections.defaultdict(list)
 for parity, prefix in enumerate(sys.argv[1:3]):
 	for name in sorted(glob.glob(prefix + '-*.txt')):
 		text = open(name, encoding='utf8', errors='replace').read()
+		if not clock.valid(name, text):
+			continue
 		rows = collections.defaultdict(dict)
 		for t, emp, rest in re.findall(r'\[LATE\] t=(\d+) (?:ECO|MIL|DEF) emp=(\d+) (.*)', text):
 			for k, v in re.findall(r'(\S+)=(-?\d+)(?!\S)', rest):

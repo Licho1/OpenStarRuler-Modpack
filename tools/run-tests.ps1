@@ -73,6 +73,9 @@ param(
 	[int]$Timeout = 1200,
 	# Real seconds one test may run.
 	[int]$TestTimeout = 120,
+	# The game clock waits for the AI, the objects and the projectiles (engine option --sync-clock), so the
+	# result does not depend on the load of the PC. The engine prints [CLOCK] lines at the end.
+	[switch]$SyncClock,
 	# Folder for testScreenshot() images. Default: <repo>\.test-output\screenshots
 	[string]$ScreenshotDir = "",
 	# Print the whole engine output.
@@ -83,6 +86,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot\low-load.ps1"
+Set-LowLoad
 if (-not $ModpackDir) { $ModpackDir = Join-Path $repo "OpenSR" }
 if (-not $TestsDir) { $TestsDir = Join-Path $repo "Tests" }
 if (-not $Engine) {
@@ -136,6 +141,7 @@ function Start-Child([string[]]$extra, [string]$out) {
 	if ($NoModpack) { $childArgs += "-NoModpack" }
 	if ($ShowLog) { $childArgs += "-ShowLog" }
 	if ($CheckWindows) { $childArgs += "-CheckWindows" }
+	if ($SyncClock) { $childArgs += "-SyncClock" }
 	$child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList ($childArgs + $extra) -WindowStyle Hidden `
 		-RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru
 	$null = $child.Handle
@@ -307,6 +313,7 @@ if ($CompileOnly) {
 	$argList += @("--test", "`"$Filter`"", "--test-timeout", "$TestTimeout", "--test-screenshots", "`"$ScreenshotDir`"")
 }
 
+if ($SyncClock) { $argList += @("--sync-clock", "--clock-stats") }
 if ($LoadSave) { $argList += @("--load", "`"$LoadSave`"") }
 
 $stdout = Join-Path $ProfileDir "stdout.txt"
@@ -401,7 +408,7 @@ foreach ($name in $links.Keys) {
 if ($ShowLog) {
 	$lines | ForEach-Object { Write-Host $_ }
 } else {
-	$lines | Where-Object { $_ -match '^\[TEST\]|ERROR|Error \(|\.as:$|^ Compiling |Script Exception|Failed to build|Unhandled exception|Exception code|^\s+#\d+ |compile errors' } |
+	$lines | Where-Object { $_ -match '^\[TEST\]|^\[CLOCK\] (mode|STUCK)|ERROR|Error \(|\.as:$|^ Compiling |Script Exception|Failed to build|Unhandled exception|Exception code|^\s+#\d+ |compile errors' } |
 		ForEach-Object { Write-Host $_ }
 }
 

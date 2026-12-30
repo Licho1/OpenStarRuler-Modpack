@@ -5,6 +5,8 @@ An attack = one empire enters a system with planets of an enemy and without own 
 that empire was in the system for 60 seconds. Strength is sqrt(HP*DPS), so fleets can be added."""
 import re, sys, glob, os, statistics as st
 from collections import defaultdict
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import clock
 
 GAP = 60
 
@@ -32,6 +34,7 @@ def quant(name, a, d=2):
 files = []
 for a in sys.argv[1:] or ['.']:
     files += sorted(glob.glob(os.path.join(a, '*.txt'))) if os.path.isdir(a) else [a]
+files = [f for f in files if clock.valid(f, open(f, encoding='utf8', errors='replace').read())]
 
 attacks, sieges, lost, mins, planets, leaves = [], [], [], [], [], []
 for f in files:
