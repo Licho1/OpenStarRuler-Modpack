@@ -7,6 +7,8 @@ import empire_ai.weasel.Construction;
 import empire_ai.weasel.Movement;
 import empire_ai.weasel.Planets;
 import empire_ai.weasel.Budget;
+import empire_ai.weasel.Fleets;
+import empire_ai.weasel.Military;
 
 import resources;
 import abilities;
@@ -291,7 +293,7 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 			for(int i = popFactories.length-1; i >= 0; --i) {
 				Planet@ dest = popFactories[i];
 				Factory@ f = construction.get(dest);
-				if(f is null || f.active !is null)
+				if(f is null || f.active !is null || isKeptForFlagship(f))
 					continue;
 				if(dest.population >= double(dest.maxPopulation) + 1.0)
 					continue;
@@ -320,6 +322,23 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 	bool canPayForColony(int cost) {
 		//Orders with a high priority borrow, so the free money can be negative while our part is still there
 		return budget.parts[BT_Colonization].remaining >= cost || budget.canSpend(BT_Colonization, cost, priority=2.0);
+	}
+
+	//The AI orders a flagship only while its main shipyard is idle. If population is always in work there,
+	//the empire has no fleet. So the shipyard stays free at the start of a budget cycle, until the
+	//military has decided, while there are fewer fleets than one plus one more for every 15 minutes.
+	bool isKeptForFlagship(Factory& f) {
+		if(f !is construction.primaryFactory || budget.Progress > 0.33 || gameTime < 10.0 * 60.0)
+			return false;
+		if(cast<Military>(ai.military).spentMoney)
+			return false;
+		auto@ fleets = cast<Fleets>(ai.fleets);
+		uint count = 0;
+		for(uint i = 0, cnt = fleets.fleets.length; i < cnt; ++i) {
+			if(fleets.fleets[i].fleetClass == FC_Combat)
+				count += 1;
+		}
+		return count < 1 + uint(gameTime / (15.0 * 60.0));
 	}
 
 	int populationCost() {
@@ -392,6 +411,8 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 			if(canBuildPopulation(dest, factor=(availSources.length == 0 ? 2.5 : 1.5))) {
 				Factory@ f = construction.get(dest);
 				if(f !is null) {
+					if(isKeptForFlagship(f))
+						continue;
 					if(f.active is null) {
 						auto@ build = construction.buildConstruction(buildPop);
 						construction.buildNow(build, f);

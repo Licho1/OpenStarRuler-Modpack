@@ -72,8 +72,9 @@ final class SettleStage {
 	AI@ ai;
 	Colonization@ colonization;
 	array<Planet@> targets;
+	//In the order they were settled. The AI may give a planet up later, for example one that only has food
+	array<Planet@> settled;
 	Planet@ needed;
-	uint settled = 0;
 	double readyAt = 0, cycle = -1;
 	bool ordered = false;
 
@@ -116,7 +117,7 @@ final class SettleStage {
 				colonization.queue.insertLast(queue);
 			}
 		}
-		//Nobody to spare at the start
+		//An empire starts with more people than its homeworld can hold. Take them away, so that nobody is to spare
 		home.addPopulation(double(home.maxPopulation) - home.population);
 		return true;
 	}
@@ -163,22 +164,22 @@ bool test_mechanoid_pays_for_people_without_free_money(double elapsed) {
 		}
 	}
 
-	uint own = 0;
 	for(uint i = 0; i < settle.targets.length; ++i) {
-		if(settle.targets[i].owner is playerEmpire)
-			own += 1;
+		Planet@ pl = settle.targets[i];
+		if(pl.owner !is playerEmpire || settle.settled.find(pl) != -1)
+			continue;
+		settle.settled.insertLast(pl);
+		testLog("after " + int(gameTime - settle.readyAt) + " seconds: " + pl.name + " is settled, money " + playerEmpire.RemainingBudget);
+		if(settle.settled.length == 1)
+			testCheck(pl is settle.needed, "the planet with the needed resource is settled first");
 	}
-	if(own > settle.settled) {
-		testLog("game time " + int(gameTime) + ": " + own + " of 3 planets settled, money " + playerEmpire.RemainingBudget);
-		if(settle.settled == 0)
-			testCheck(settle.needed.owner is playerEmpire, "the planet with the needed resource is settled first");
-		settle.settled = own;
-	}
-	if(own == settle.targets.length)
+	//The first person is one that the homeworld does not need for its level, the others have to be paid
+	if(settle.settled.length == settle.targets.length)
 		return true;
 	if(gameTime > settle.readyAt + 900.0) {
-		testFail("only " + own + " of 3 planets settled in 15 minutes, population " + playerEmpire.Homeworld.population
-			+ " of " + playerEmpire.Homeworld.maxPopulation + ", money " + playerEmpire.RemainingBudget + ", FTL " + int(playerEmpire.FTLStored));
+		testFail("only " + settle.settled.length + " of " + settle.targets.length + " planets settled in 15 minutes, population "
+			+ playerEmpire.Homeworld.population + " of " + playerEmpire.Homeworld.maxPopulation + ", money " + playerEmpire.RemainingBudget
+			+ ", FTL " + int(playerEmpire.FTLStored));
 		return true;
 	}
 	return false;
