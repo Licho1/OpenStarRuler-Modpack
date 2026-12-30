@@ -32,8 +32,9 @@ class HabitatMission : Mission {
 	}
 
 	void start(AI& ai, FleetAI& fleet) override {
+		//A full storage wastes all new FTL, so the reserve for emergencies may be used then
 		uint prior = MP_Normal;
-		if(gameTime < 30.0 * 60.0)
+		if(gameTime < 30.0 * 60.0 || ai.empire.FTLStored >= ai.empire.FTLCapacity * 0.95)
 			prior = MP_Critical;
 		@move = cast<Movement>(ai.movement).move(fleet.obj, target, prior);
 	}
@@ -69,7 +70,8 @@ class HabitatMission : Mission {
 
 			if(gameTime >= timer) {
 				int popStatus = cast<StarChildren>(ai.race).popStatus;
-				if(target.getStatusStackCountAny(popStatus) >= 5) {
+				//The mothership has people to give and the planet still does not take them
+				if(fleet.obj.getStatusStackCountAny(popStatus) >= 5) {
 					canceled = true;
 					return;
 				}
@@ -120,7 +122,7 @@ class LaborMission : Mission {
 			if(gameTime >= timer) {
 				int popStatus = cast<StarChildren>(ai.race).popStatus;
 				timer = gameTime + 10.0;
-				if(target.getStatusStackCountAny(popStatus) >= 10) {
+				if(fleet.obj.getStatusStackCountAny(popStatus) >= 10) {
 					completed = true;
 					return;
 				}
@@ -314,7 +316,7 @@ class StarChildren : Race {
 		uint totalCount = popRequests.length + colonization.awaitingSource.length;
 		uint motherCount = idleMothershipCount();
 
-		/*if(motherCount > totalCount) {*/
+		if(motherCount > totalCount) {
 			for(uint i = 0, cnt = popRequests.length; i < cnt; ++i) {
 				Planet@ dest = popRequests[i];
 				if(isColonizing(dest))
@@ -332,18 +334,19 @@ class StarChildren : Race {
 
 				colonizeBest(dest);
 			}
-		/*}*/
-		/*else {*/
-		/*	for(uint i = 0, cnt = motherships.length; i < cnt; ++i) {*/
-		/*		auto@ flAI = motherships[i];*/
-		/*		if(flAI.mission !is null)*/
-		/*			continue;*/
-		/*		if(isBuildingWithLabor(flAI))*/
-		/*			continue;*/
+		}
+		else {
+			//More planets are waiting than motherships are free: each takes the closest one
+			for(uint i = 0, cnt = motherships.length; i < cnt; ++i) {
+				auto@ flAI = motherships[i];
+				if(flAI.mission !is null)
+					continue;
+				if(isBuildingWithLabor(flAI))
+					continue;
 
-		/*		colonizeBest(flAI);*/
-		/*	}*/
-		/*}*/
+				colonizeBest(flAI);
+			}
+		}
 
 		if(totalCount != 0)
 			idleSince = gameTime;
@@ -413,7 +416,7 @@ class StarChildren : Race {
 	}
 
 	bool isAtLaborPlanet(FleetAI& flAI) {
-		auto@ miss = cast<LaborMission>(flAI);
+		auto@ miss = cast<LaborMission>(flAI.mission);
 		if(miss !is null)
 			return true;
 
@@ -425,19 +428,20 @@ class StarChildren : Race {
 	}
 
 	bool isBuildingWithLabor(FleetAI& flAI) {
-		auto@ f = construction.get(flAI.obj);
-		if(f !is null && f.active !is null)
+		//The only mothership has to colonize, whatever it builds
+		if(motherships.length <= 1)
 			return false;
-		if(isAtLaborPlanet(flAI))
-			return true;
-		return false;
+		auto@ f = construction.get(flAI.obj);
+		if(f is null || f.active is null)
+			return false;
+		return isAtLaborPlanet(flAI);
 	}
 
 	bool hasMothershipAt(Planet& pl) {
 		for(uint i = 0, cnt = motherships.length; i < cnt; ++i) {
 			auto@ flAI = motherships[i];
 
-			auto@ miss = cast<LaborMission>(flAI);
+			auto@ miss = cast<LaborMission>(flAI.mission);
 			if(miss !is null && miss.target is pl)
 				return true;
 
