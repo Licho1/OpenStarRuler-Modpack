@@ -295,8 +295,11 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 			}
 		}
 
-		//Build population on idle planets
-		if(budget.canSpend(BT_Development, 100)) {
+		//Build population on idle planets. Without new population there is no new colony, so while
+		//colonies wait for it, it is paid before everything else.
+		int popCost = populationCost();
+		bool forColony = colonization.awaitingSource.length > popSources.length + populationInProgress();
+		if(forColony ? canPayForColony(popCost) : budget.canSpend(BT_Development, popCost)) {
 			for(int i = popFactories.length-1; i >= 0; --i) {
 				Planet@ dest = popFactories[i];
 				Factory@ f = construction.get(dest);
@@ -307,11 +310,46 @@ class Mechanoid : Race, RaceResources, RaceColonization {
 
 				auto@ build = construction.buildConstruction(buildPop);
 				construction.buildNow(build, f);
+				if(forColony)
+					budget.spend(BT_Colonization, popCost);
 				if(log)
 					ai.print("Build population for idle", f.obj);
 				break;
 			}
 		}
+	}
+
+	//Puts money aside for the population of waiting colonies, before flagships take it all
+	void turn() override {
+		int wanted = int(colonization.awaitingSource.length) - int(popSources.length);
+		int money = min(max(wanted, 0) * populationCost(), budget.InitialBudget / 2);
+		if(money > 0)
+			budget.claim(BT_Colonization, money);
+	}
+
+	bool canPayForColony(int cost) {
+		//Orders with a high priority borrow, so the free money can be negative while our part is still there
+		return budget.parts[BT_Colonization].remaining >= cost || budget.canSpend(BT_Colonization, cost, priority=2.0);
+	}
+
+	int populationCost() {
+		if(popFactories.length == 0)
+			return 100;
+		return buildPop.getBuildCost(popFactories[0]);
+	}
+
+	//How many planets are building population now
+	uint populationInProgress() {
+		uint count = 0;
+		for(uint i = 0, cnt = popFactories.length; i < cnt; ++i) {
+			Factory@ f = construction.get(popFactories[i]);
+			if(f is null)
+				continue;
+			auto@ cons = cast<BuildConstruction>(f.active);
+			if(cons !is null && cons.consType is buildPop)
+				count += 1;
+		}
+		return count;
 	}
 
 	Planet@ transferBest(Planet& dest, array<Planet@>& availSources) {

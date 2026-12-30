@@ -17,6 +17,8 @@ const double SS_MIN_DISTANCE_STAGE = 0;
 const double SS_MIN_DISTANCE_DEVELOP = 10000;
 const double SS_MIN_TIMER = 3.0 * 60.0;
 const double SS_MAX_DISTANCE = 3000.0;
+//The drive has to charge for 15 seconds, so a mothership flies short distances without it
+const double SS_MIN_OWN_DISTANCE = 1500.0;
 
 class SSRegion : Savable {
 	Region@ region;
@@ -110,18 +112,20 @@ class Slipstream : FTL {
 		if(!targetPosition(ord, toPosition))
 			return F_Pass;
 
-		//Check if we have a slipstream generator in this region
+		//Find a generator to use: the one stationed in this region, or the ship's own
+		Object@ ssGen;
 		auto@ gt = get(ord.obj.region);
-		if(gt is null || gt.obj is null || !gt.arrived)
+		if(gt !is null && gt.obj !is null && gt.arrived && canSlipstream(gt.obj))
+			@ssGen = gt.obj;
+		else if(isMothership(ord.obj) && canSlipstream(ord.obj))
+			@ssGen = ord.obj;
+		if(ssGen is null)
 			return F_Pass;
-
-		//Make sure our generator is usable
-		Object@ ssGen = gt.obj;
-		if(!canSlipstream(ssGen))
+		if(ssGen is ord.obj && ord.obj.position.distanceTo(toPosition) < SS_MIN_OWN_DISTANCE)
 			return F_Pass;
 
 		//Check if we already have a link
-		if(hasOddityLink(gt.region, toPosition, SS_MAX_DISTANCE, minDuration=60.0))
+		if(ord.obj.region !is null && hasOddityLink(ord.obj.region, toPosition, SS_MAX_DISTANCE, minDuration=60.0))
 			return F_Pass;
 
 		//See if we have the FTL to make a link
@@ -141,6 +145,11 @@ class Slipstream : FTL {
 		}
 
 		return F_Continue;
+	}
+
+	bool isMothership(Object& obj) {
+		Ship@ ship = cast<Ship>(obj);
+		return ship !is null && ship.blueprint.design.hasTag(ST_Mothership);
 	}
 
 	SSRegion@ get(Region@ reg) {
