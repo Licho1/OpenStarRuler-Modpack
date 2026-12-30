@@ -46,8 +46,8 @@ runner with `-ModpackDir <parent Modpack> -PackageDir <built mod>`; see `Mod/REA
 `-SyncClock` makes the result independent of the load of the PC: the game clock waits until the AI, the objects and the
 projectiles are done with the current time. A busy PC then only makes the tests slower. Tests at speed 20 or 30 can take
 longer than without it, so one test may run for 300 real seconds.
-`autobuy.autobuy_fast_yard` measures gaps of about one tick at speed 1. The steps of this clock (1/16 second) make them longer,
-so this test fails in about half of the runs with `-SyncClock`. Run it without.
+The clock moves in steps of 1/16 second. A test file that measures shorter times sets its own step with a line
+`// @clock-step <seconds>` (example: `autobuy.as`), and `-ClockStep <seconds>` sets it for all files.
 It needs an engine with `--sync-clock` (Licho1/OpenStarRuler, branch `feature/sync-clock`).
 
 Useful options: `-ShowLog` (full engine output), `-KeepProfile`, `-CheckWindows`,

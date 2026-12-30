@@ -3,6 +3,8 @@
 // while and measures:
 //  - the time the planet's support slot is idle while the leader still has room,
 //  - the labor of the built supports compared with the labor the slot received.
+// The gaps are about one tick long, so the clock of -SyncClock needs shorter steps than usual:
+// @clock-step 0.015625
 import object_creation;
 import resources;
 import ship_groups;
