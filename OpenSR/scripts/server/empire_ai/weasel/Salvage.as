@@ -11,6 +11,7 @@ import empire_ai.weasel.Fleets;
 import empire_ai.weasel.Systems;
 import empire_ai.weasel.Construction;
 import empire_ai.weasel.Budget;
+import empire_ai.weasel.Colonization;
 
 import orders;
 import tractor_tow;
@@ -206,6 +207,9 @@ class Salvage : AIComponent {
 			return;
 		//The maintenance is high, so the empire needs a good budget also after it pays for the ship.
 		if(ai.empire.EstNextBudget - int(ceil(dsg.total(HV_MaintainCost))) < budget.highThreshold)
+			return;
+		//Mechanoids build every person in the same shipyards. A tractor ship takes one for many minutes.
+		if(ai.empire.hasTrait(getTraitID("Mechanoid")) && cast<Colonization>(ai.colonization).awaitingSource.length != 0)
 			return;
 		if(log)
 			ai.print("Build tractor ship for "+knownCargo+" free objects");
