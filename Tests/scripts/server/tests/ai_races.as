@@ -1,5 +1,10 @@
 // How AI empires colonize with the two races that cannot send colony ships: Mechanoid and Star Children.
-// The game settings of the test mod give these races to the AI empires when this file runs.
+// The game settings of the test mod give these races to the player and an AI empire when this file runs.
+import empire_ai.weasel.WeaselAI;
+import empire_ai.weasel.Colonization;
+import empire_ai.weasel.Resources;
+import settings.game_settings;
+import systems;
 import orders;
 from traits import getTraitID;
 import resources;
@@ -33,7 +38,7 @@ uint nylliPlanets = 0;
 bool test_mothership_jumps_to_colonies(double elapsed) {
 	if(elapsed == 0) {
 		ai_full_speed.value = 1.0;
-		gameSpeed = 10.0;
+		gameSpeed = 20.0;
 		@nylli = empireWithTrait("StarChildren");
 		if(nylli is null) {
 			testFail("no AI empire with the race Star Children");
@@ -52,7 +57,7 @@ bool test_mothership_jumps_to_colonies(double elapsed) {
 		testLog("game time " + int(gameTime) + ": the mothership opens a slipstream, FTL " + int(nylli.FTLStored));
 		return true;
 	}
-	if(elapsed > 1200.0) {
+	if(elapsed > 1000.0) {
 		testFail("the mothership never used its drive, FTL " + int(nylli.FTLStored) + " of " + int(nylli.FTLCapacity)
 			+ ", planets " + nylliPlanets + " -> " + nylli.planetCount);
 		return true;
@@ -60,39 +65,120 @@ bool test_mothership_jumps_to_colonies(double elapsed) {
 	return false;
 }
 
-//Mechanoids need new population for every colony. Other orders take all money right after the
-//budget cycle starts: the test takes it away all the time. The AI must still pay for the
-//population of the planets that wait, and so get new planets.
-Empire@ mono;
-uint monoPlanets = 0;
-double monoStart = 0;
-bool test_mechanoid_colonizes_without_free_money(double elapsed) {
-	if(elapsed == 0) {
-		ai_full_speed.value = 1.0;
-		gameSpeed = 10.0;
-		@mono = empireWithTrait("Mechanoid");
-		if(mono is null) {
-			testFail("no AI empire with the race Mechanoid");
-			return true;
-		}
-		//Enough income that the AI may borrow
-		mono.modTotalBudget(+1500, MoT_Misc);
-		monoStart = gameTime + 200.0;
-		return false;
-	}
-	if(gameTime < monoStart) {
-		monoPlanets = mono.planetCount;
-		return false;
-	}
-	if(mono.RemainingBudget > 0)
-		mono.addBonusBudget(-mono.RemainingBudget - 50);
+//Mechanoids need a new person for every colony. The test runs the parts of its own AI that settle
+//planets for the empire of the player, and takes all free money away, like flagships do. The AI must
+//still pay for the people, and settle the planet whose resource it needs before the others.
+final class SettleStage {
+	AI@ ai;
+	Colonization@ colonization;
+	array<Planet@> targets;
+	Planet@ needed;
+	uint settled = 0;
+	double readyAt = 0, cycle = -1;
+	bool ordered = false;
 
-	if(mono.planetCount >= monoPlanets + 3) {
-		testLog("game time " + int(gameTime) + ": planets " + monoPlanets + " -> " + mono.planetCount);
+	void begin() {
+		@ai = AI();
+		EmpireSettings settings;
+		ai.init(playerEmpire, settings);
+		ai.init(playerEmpire);
+		@colonization = cast<Colonization>(ai.colonization);
+		readyAt = gameTime + 30.0;
+	}
+
+	//Colonies without a resource that the empire asked for come first in the list, the needed one is last
+	bool order() {
+		Planet@ home = playerEmpire.Homeworld;
+		while(targets.length < 3) {
+			Planet@ best;
+			for(uint i = 0, cnt = systemCount; i < cnt; ++i) {
+				Region@ reg = getSystem(i).object;
+				for(uint n = 0, ncnt = reg.planetCount; n < ncnt; ++n) {
+					Planet@ pl = reg.planets[n];
+					if(pl is null || pl.owner.valid || pl.quarantined || targets.find(pl) != -1)
+						continue;
+					if(best is null || pl.position.distanceTo(home.position) < best.position.distanceTo(home.position))
+						@best = pl;
+				}
+			}
+			if(best is null)
+				return false;
+			targets.insertLast(best);
+		}
+		@needed = targets[2];
+		for(uint i = 0; i < targets.length; ++i) {
+			auto@ data = colonization.colonize(targets[i]);
+			if(targets[i] is needed) {
+				ColonizeQueue queue;
+				@queue.spec = ResourceSpec();
+				@queue.target = needed;
+				@queue.step = data;
+				colonization.queue.insertLast(queue);
+			}
+		}
+		//Nobody to spare at the start
+		home.addPopulation(double(home.maxPopulation) - home.population);
 		return true;
 	}
-	if(gameTime > monoStart + 720.0) {
-		testFail("planets " + monoPlanets + " -> " + mono.planetCount + " in 12 minutes, money " + mono.RemainingBudget);
+
+	void think(double time) {
+		array<IAIComponent@> parts = {ai.budget, ai.planets, ai.construction, ai.race};
+		if(playerEmpire.BudgetCycleId != cycle) {
+			for(uint i = 0; i < parts.length; ++i)
+				parts[i].turn();
+			cycle = playerEmpire.BudgetCycleId;
+		}
+		if(ordered && playerEmpire.RemainingBudget > 0)
+			playerEmpire.addBonusBudget(-playerEmpire.RemainingBudget - 50);
+		for(uint i = 0; i < parts.length; ++i)
+			parts[i].tick(time);
+		for(uint i = 0; i < parts.length; ++i)
+			parts[i].focusTick(time);
+	}
+};
+
+SettleStage@ settle;
+double lastThought = 0;
+bool test_mechanoid_pays_for_people_without_free_money(double elapsed) {
+	if(settle is null) {
+		gameSpeed = 10.0;
+		//Enough income that the empire may borrow
+		playerEmpire.modTotalBudget(+1500, MoT_Misc);
+		@settle = SettleStage();
+		settle.begin();
+		lastThought = gameTime;
+		return false;
+	}
+	if(gameTime < lastThought + 1.0)
+		return false;
+	settle.think(gameTime - lastThought);
+	lastThought = gameTime;
+	if(!settle.ordered) {
+		if(gameTime < settle.readyAt)
+			return false;
+		settle.ordered = true;
+		if(!settle.order()) {
+			testFail("not enough free planets");
+			return true;
+		}
+	}
+
+	uint own = 0;
+	for(uint i = 0; i < settle.targets.length; ++i) {
+		if(settle.targets[i].owner is playerEmpire)
+			own += 1;
+	}
+	if(own > settle.settled) {
+		testLog("game time " + int(gameTime) + ": " + own + " of 3 planets settled, money " + playerEmpire.RemainingBudget);
+		if(settle.settled == 0)
+			testCheck(settle.needed.owner is playerEmpire, "the planet with the needed resource is settled first");
+		settle.settled = own;
+	}
+	if(own == settle.targets.length)
+		return true;
+	if(gameTime > settle.readyAt + 900.0) {
+		testFail("only " + own + " of 3 planets settled in 15 minutes, population " + playerEmpire.Homeworld.population
+			+ " of " + playerEmpire.Homeworld.maxPopulation + ", money " + playerEmpire.RemainingBudget + ", FTL " + int(playerEmpire.FTLStored));
 		return true;
 	}
 	return false;

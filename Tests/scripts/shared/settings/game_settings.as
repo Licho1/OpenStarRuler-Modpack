@@ -332,7 +332,7 @@ class GameSettings : SettingsContainer, Serializable {
 
 		//The tests of ai_races need races that colonize in their own way
 		if(testFilter.findFirst("ai_races") >= 0) {
-			setRace(1, "Mono", "Theocracy,Gate,Mechanoid,Workshop");
+			setRace(0, "Mono", "Theocracy,Gate,Mechanoid,Workshop");
 			setRace(2, "Nylli", "Capitalism,Slipstream,StarChildren,Innovative");
 		}
 	}
